@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "aarideev | SunoSync Connector",
-  "version": "0.3.14",
-  "description": "Conecta el reproductor de Suno con aarideev | SunoSync.",
+  "name": "SunoSync Connector by aarideev",
+  "version": "0.3.17",
+  "description": "Conecta el reproductor de Suno con SunoSync by aarideev.",
   "permissions": [],
   "host_permissions": [
     "https://suno.com/*",
@@ -37,7 +37,7 @@
     }
   ],
   "action": {
-    "default_title": "Conectar aarideev | SunoSync",
+    "default_title": "Conectar SunoSync by aarideev",
     "default_popup": "popup.html"
   }
 }

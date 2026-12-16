@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
+using MediaColor = System.Windows.Media.Color;
 
 namespace ArideevSunoPresence;
 
@@ -70,6 +71,17 @@ public partial class MainWindow : Window
         _presence.StatusChanged += message => Dispatcher.BeginInvoke(new Action(() =>
         {
             DiscordStatus.Text = $"Discord: {message}";
+            var normalized = message.ToLowerInvariant();
+            DiscordDot.Fill = normalized.Contains("error", StringComparison.Ordinal)
+                || normalized.Contains("desconectado", StringComparison.Ordinal)
+                || normalized.Contains("rejected", StringComparison.Ordinal)
+                ? new SolidColorBrush(MediaColor.FromRgb(255, 112, 133))
+                : normalized.Contains("actualizado", StringComparison.Ordinal)
+                    || normalized.Contains("conectado", StringComparison.Ordinal)
+                    || normalized.Contains("aceptó", StringComparison.Ordinal)
+                    || normalized.Contains("funcionan", StringComparison.Ordinal)
+                    ? new SolidColorBrush(MediaColor.FromRgb(115, 224, 176))
+                    : new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
             LogText.Text = message;
         }));
         _uiTimer.Tick += (_, _) => RefreshPlaybackUi();
@@ -119,7 +131,7 @@ public partial class MainWindow : Window
     private void InitializeTray()
     {
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Abrir aarideev | SunoSync", null, (_, _) => Dispatcher.BeginInvoke(new Action(ShowFromTray)));
+        menu.Items.Add("Abrir SunoSync by aarideev", null, (_, _) => Dispatcher.BeginInvoke(new Action(ShowFromTray)));
         menu.Items.Add(new Forms.ToolStripSeparator());
         _trayPresenceItem = new Forms.ToolStripMenuItem("Rich Presence activado", null, (_, _) => Dispatcher.BeginInvoke(new Action(() =>
         {
@@ -138,7 +150,7 @@ public partial class MainWindow : Window
         _tray = new Forms.NotifyIcon
         {
             Icon = _trayAppIcon,
-            Text = "aarideev | SunoSync",
+            Text = "SunoSync by aarideev",
             Visible = true,
             ContextMenuStrip = menu
         };
@@ -169,7 +181,7 @@ public partial class MainWindow : Window
             e.Cancel = true;
             Hide();
             ShowInTaskbar = false;
-            _tray?.ShowBalloonTip(1800, "aarideev | SunoSync", "La aplicación sigue activa en la bandeja del sistema.", Forms.ToolTipIcon.Info);
+            _tray?.ShowBalloonTip(1800, "SunoSync by aarideev", "La aplicación sigue activa en la bandeja del sistema.", Forms.ToolTipIcon.Info);
             return;
         }
         base.OnClosing(e);
@@ -188,8 +200,9 @@ public partial class MainWindow : Window
             })));
             await _bridge.StartAsync();
             ConnectionText.Text = "Conector local activo";
+            StatusDot.Fill = new SolidColorBrush(MediaColor.FromRgb(115, 224, 176));
             BrowserStatus.Text = "Navegador: conector escuchando (Chrome + Edge)";
-            StatusDot.Fill = System.Windows.Media.Brushes.LimeGreen;
+            BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
             LogText.Text = "Esperando el primer mensaje de la extensión";
             BrowserStatus.Text = "Extensión: abre su popup y pulsa «Conectar con Arideev» para autorizar el puente local.";
             await _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled);
@@ -197,6 +210,8 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             ConnectionText.Text = "Error del conector local";
+            StatusDot.Fill = new SolidColorBrush(MediaColor.FromRgb(255, 112, 133));
+            BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(255, 112, 133));
             BrowserStatus.Text = "Navegador: no disponible";
             LogText.Text = ex.Message;
         }
@@ -237,6 +252,7 @@ public partial class MainWindow : Window
             }
 
             BrowserStatus.Text = $"Extensión conectada · Suno detectado (pestaña {sourceId})";
+            BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(115, 224, 176));
             LogText.Text = next.IsPlaying ? "Pista recibida desde Suno" : "Pista recibida desde Suno (pausa)";
         }
         else
@@ -249,11 +265,14 @@ public partial class MainWindow : Window
             }
 
             BrowserStatus.Text = "Extensión conectada · esperando una pista reproducible";
+            BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(115, 224, 176));
             if (_track is null)
             {
                 SourceText.Text = "EXTENSIÓN";
                 PlaybackText.Text = "Extensión comunicando · sin pista detectada";
-                PlaybackDot.Fill = System.Windows.Media.Brushes.Goldenrod;
+                PlaybackDetail.Text = PlaybackText.Text;
+                PlaybackDot.Fill = new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
+                Equalizer.Opacity = 0.35;
                 LogText.Text = "Datos de Suno recibidos; todavía no hay una pista activa";
             }
         }
@@ -283,9 +302,12 @@ public partial class MainWindow : Window
             _startedAt = null;
             TrackTitle.Text = "Esperando una canción...";
             TrackArtist.Text = "Abre Suno en Chrome o Edge";
+            TrackAlbum.Text = "La canción aparecerá aquí en cuanto empiece a sonar.";
             SourceText.Text = "SIN FUENTE";
             PlaybackText.Text = "Sin reproducción detectada";
-            PlaybackDot.Fill = System.Windows.Media.Brushes.Gray;
+            PlaybackDetail.Text = PlaybackText.Text;
+            PlaybackDot.Fill = new SolidColorBrush(MediaColor.FromRgb(105, 103, 115));
+            Equalizer.Opacity = 0.35;
             TrackProgress.Value = 0;
             ElapsedText.Text = "00:00";
             DurationText.Text = "--:--";
@@ -313,11 +335,19 @@ public partial class MainWindow : Window
 
         TrackTitle.Text = track.Title;
         TrackArtist.Text = track.Artist;
+        TrackAlbum.Text = string.IsNullOrWhiteSpace(track.Album)
+            ? "Reproduciendo desde Suno"
+            : track.Album;
         SourceText.Text = track.Source.ToUpperInvariant();
         DurationText.Text = track.DurationSeconds > 0 ? TimeSpan.FromSeconds(track.DurationSeconds).ToString(@"mm\:ss") : "--:--";
         PlaybackText.Text = track.IsPlaying ? "Reproduciendo ahora" : "En pausa";
-        PlaybackDot.Fill = track.IsPlaying ? System.Windows.Media.Brushes.LimeGreen : System.Windows.Media.Brushes.Goldenrod;
+        PlaybackDetail.Text = track.IsPlaying ? "Reproduciendo ahora" : "En pausa";
+        PlaybackDot.Fill = track.IsPlaying
+            ? new SolidColorBrush(MediaColor.FromRgb(115, 224, 176))
+            : new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
+        Equalizer.Opacity = track.IsPlaying ? 1 : 0.35;
         BrowserStatus.Text = "Navegador: Suno detectado";
+        BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(115, 224, 176));
 
         // Publish metadata immediately; loading an artwork URL must never delay a song switch.
         var coverTask = UpdateCoverAsync(track.CoverUrl);
@@ -368,6 +398,7 @@ public partial class MainWindow : Window
         if (!_lastExtensionReport.HasValue || now - _lastExtensionReport.Value > TimeSpan.FromSeconds(8))
         {
             BrowserStatus.Text = "Extensión: sin mensajes recientes. Recarga la pestaña de Suno.";
+            BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
         }
         var hasExpiredSources = _tracksBySource.Any(entry =>
             (entry.Value.StopRequestedAt.HasValue && now - entry.Value.StopRequestedAt.Value > TimeSpan.FromSeconds(4))
@@ -432,6 +463,13 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        CheckUpdatesButton.IsEnabled = false;
+        try { await CheckForUpdatesAsync(_updateCheckCancellation.Token); }
+        finally { CheckUpdatesButton.IsEnabled = true; }
+    }
+
     private static bool IsInstalledBuild()
     {
         var executablePath = Environment.ProcessPath;
@@ -476,7 +514,7 @@ public partial class MainWindow : Window
         try { SaveSettingsFromUi(); }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show($"No se pudo guardar la configuración: {ex.Message}", "aarideev | SunoSync", MessageBoxButton.OK, MessageBoxImage.Error);
+            System.Windows.MessageBox.Show($"No se pudo guardar la configuración: {ex.Message}", "SunoSync by aarideev", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
         await _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled);
@@ -488,7 +526,7 @@ public partial class MainWindow : Window
         try { SaveSettingsFromUi(); }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show($"No se pudo guardar la configuración: {ex.Message}", "aarideev | SunoSync", MessageBoxButton.OK, MessageBoxImage.Error);
+            System.Windows.MessageBox.Show($"No se pudo guardar la configuración: {ex.Message}", "SunoSync by aarideev", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
 
@@ -511,7 +549,7 @@ public partial class MainWindow : Window
     {
         if (!Directory.Exists(ExtensionPath))
         {
-            System.Windows.MessageBox.Show("No se encuentra la extensión extraída en AppData. Cierra y vuelve a abrir la aplicación para regenerarla.", "aarideev | SunoSync", MessageBoxButton.OK, MessageBoxImage.Warning);
+            System.Windows.MessageBox.Show("No se encuentra la extensión extraída en AppData. Cierra y vuelve a abrir la aplicación para regenerarla.", "SunoSync by aarideev", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         Process.Start(new ProcessStartInfo("explorer.exe", ExtensionPath) { UseShellExecute = true });
@@ -549,7 +587,7 @@ public partial class MainWindow : Window
             }
             catch (Exception ex)
             {
-                System.Windows.MessageBox.Show($"No se pudo iniciar la actualización: {ex.Message}", "aarideev | SunoSync", MessageBoxButton.OK, MessageBoxImage.Error);
+                System.Windows.MessageBox.Show($"No se pudo iniciar la actualización: {ex.Message}", "SunoSync by aarideev", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
         Close();

@@ -110,8 +110,8 @@ public sealed class LocalBridge : IDisposable
                     var healthJson = JsonSerializer.Serialize(new
                     {
                         ok = true,
-                        service = "aarideev | SunoSync",
-                        version = "0.3.14"
+                        service = "SunoSync by aarideev",
+                        version = "0.3.17"
                     });
                     await WriteResponseAsync(stream, 200, "OK", healthJson,
                         corsHeaders, cancellationToken).ConfigureAwait(false);

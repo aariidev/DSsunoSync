@@ -1,6 +1,6 @@
-#define MyAppName "aarideev | SunoSync"
+#define MyAppName "SunoSync by aarideev"
 #ifndef MyAppVersion
-#define MyAppVersion "0.3.14"
+#define MyAppVersion "0.3.17"
 #endif
 #define MyAppPublisher "aarideev"
 #define MyAppExeName "ArideevSunoPresence.exe"
@@ -11,7 +11,7 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={localappdata}\Programs\Arideev\Suno Presence
-DefaultGroupName=aarideev SunoSync
+DefaultGroupName=SunoSync by aarideev
 UninstallDisplayIcon={app}\{#MyAppExeName}
 OutputDir=..\dist
 OutputBaseFilename=ArideevSunoPresence-Setup-x64-{#MyAppVersion}
@@ -30,11 +30,11 @@ Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"; Group
 Source: "..\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\aarideev SunoSync"; Filename: "{app}\{#MyAppExeName}"
-Name: "{autodesktop}\aarideev SunoSync"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{group}\SunoSync by aarideev"; Filename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\SunoSync by aarideev"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Abrir aarideev | SunoSync"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "Abrir SunoSync by aarideev"; Flags: postinstall nowait skipifsilent
 
 [Code]
 procedure CurStepChanged(CurStep: TSetupStep);
