@@ -128,7 +128,11 @@ public partial class MainWindow : Window
         ClientIdBox.Text = _settings.DiscordApplicationId;
         PresenceEnabled.IsChecked = _settings.Enabled;
         StartWithWindows.IsChecked = _settings.StartWithWindows;
+        PlayingDetailsTemplateBox.Text = _settings.PlayingDetailsTemplate;
+        PlayingStateTemplateBox.Text = _settings.PlayingStateTemplate;
+        PausedDetailsTemplateBox.Text = _settings.PausedDetailsTemplate;
         PausedPresenceTextBox.Text = _settings.PausedPresenceText;
+        ChangelogsButton.Visibility = _settings.DeveloperModeEnabled ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void InitializeTray()
@@ -141,7 +145,7 @@ public partial class MainWindow : Window
             PresenceEnabled.IsChecked = !(PresenceEnabled.IsChecked == true);
             _settings.Enabled = PresenceEnabled.IsChecked == true;
             SaveSettings();
-            _ = _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled, _settings.PausedPresenceText);
+            _ = _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled, _settings.GetPresenceTemplates());
             UpdateTrayLabel();
         }))) { Checked = true, CheckOnClick = false };
         menu.Items.Add(_trayPresenceItem);
@@ -219,7 +223,7 @@ public partial class MainWindow : Window
             BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
             LogText.Text = "Esperando el primer mensaje de la extensión";
             BrowserStatus.Text = "Extensión: abre su popup y pulsa «Conectar con Arideev» para autorizar el puente local.";
-            await _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled, _settings.PausedPresenceText);
+            await _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled, _settings.GetPresenceTemplates());
         }
         catch (Exception ex)
         {
@@ -328,7 +332,7 @@ public partial class MainWindow : Window
             _lastCoverUrl = null;
             CoverImage.Source = null;
             CoverImage.Visibility = Visibility.Collapsed;
-            await _presence.UpdateTrackAsync(new TrackInfo { HasTrack = false }, _settings.DiscordApplicationId, _settings.Enabled, _settings.PausedPresenceText);
+            await _presence.UpdateTrackAsync(new TrackInfo { HasTrack = false }, _settings.DiscordApplicationId, _settings.Enabled, _settings.GetPresenceTemplates());
             return;
         }
 
@@ -365,7 +369,7 @@ public partial class MainWindow : Window
 
         // Publish metadata immediately; loading an artwork URL must never delay a song switch.
         var coverTask = UpdateCoverAsync(track.CoverUrl);
-        await _presence.UpdateTrackAsync(track, _settings.DiscordApplicationId, _settings.Enabled, _settings.PausedPresenceText);
+        await _presence.UpdateTrackAsync(track, _settings.DiscordApplicationId, _settings.Enabled, _settings.GetPresenceTemplates());
         await coverTask;
     }
 
@@ -586,6 +590,9 @@ public partial class MainWindow : Window
         _settings.DiscordApplicationId = ClientIdBox.Text.Trim();
         _settings.Enabled = PresenceEnabled.IsChecked == true;
         _settings.StartWithWindows = StartWithWindows.IsChecked == true;
+        _settings.PlayingDetailsTemplate = PlayingDetailsTemplateBox.Text.Trim();
+        _settings.PlayingStateTemplate = PlayingStateTemplateBox.Text.Trim();
+        _settings.PausedDetailsTemplate = PausedDetailsTemplateBox.Text.Trim();
         _settings.PausedPresenceText = PausedPresenceTextBox.Text.Trim();
         SaveSettings();
         UpdateStartupRegistration(_settings.StartWithWindows);
@@ -615,7 +622,7 @@ public partial class MainWindow : Window
             System.Windows.MessageBox.Show($"No se pudo guardar la configuración: {ex.Message}", "SunoSync by aarideev", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
-        await _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled, _settings.PausedPresenceText);
+        await _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled, _settings.GetPresenceTemplates());
         LogText.Text = "Configuración guardada";
     }
 
@@ -645,6 +652,25 @@ public partial class MainWindow : Window
 
     private void OpenSuno() => Process.Start(new ProcessStartInfo("https://suno.com") { UseShellExecute = true });
 
+    private void OpenDeveloperMenu_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new DeveloperMenuWindow(_settings.DeveloperModeEnabled) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        _settings.DeveloperModeEnabled = dialog.DeveloperModeEnabled;
+        SaveSettings();
+        ChangelogsButton.Visibility = _settings.DeveloperModeEnabled ? Visibility.Visible : Visibility.Collapsed;
+        if (dialog.OpenChangelogsRequested) OpenChangelogs();
+    }
+
+    private void OpenChangelogs_Click(object sender, RoutedEventArgs e) => OpenChangelogs();
+
+    private void OpenChangelogs()
+    {
+        if (!_settings.DeveloperModeEnabled) return;
+        var window = new ChangelogWindow { Owner = this };
+        window.ShowDialog();
+    }
+
     private void OpenExtensionPage_Click(object sender, RoutedEventArgs e)
     {
         if (!Directory.Exists(ExtensionPath))
@@ -666,7 +692,7 @@ public partial class MainWindow : Window
         _bridge?.Dispose();
         try
         {
-            await _presence.ConfigureAsync(_settings.DiscordApplicationId, enabled: false, pausedPresenceText: _settings.PausedPresenceText);
+            await _presence.ConfigureAsync(_settings.DiscordApplicationId, enabled: false, templates: _settings.GetPresenceTemplates());
             await _presence.DisposeAsync();
         }
         catch { }
@@ -699,5 +725,17 @@ public sealed class AppSettings
     public string DiscordApplicationId { get; set; } = "";
     public bool Enabled { get; set; } = true;
     public bool StartWithWindows { get; set; }
+    public string PlayingDetailsTemplate { get; set; } = "{cancion}";
+    public string PlayingStateTemplate { get; set; } = "{artista}";
+    public string PausedDetailsTemplate { get; set; } = "{cancion}";
     public string PausedPresenceText { get; set; } = "En pausa · {artista}";
+    public bool DeveloperModeEnabled { get; set; }
+
+    public PresenceTemplates GetPresenceTemplates() => new()
+    {
+        PlayingDetails = PlayingDetailsTemplate,
+        PlayingState = PlayingStateTemplate,
+        PausedDetails = PausedDetailsTemplate,
+        PausedState = PausedPresenceText
+    };
 }

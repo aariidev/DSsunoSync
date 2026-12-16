@@ -7,7 +7,7 @@ public sealed class PresenceCoordinator : IAsyncDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private TrackInfo? _latest;
     private string _appId = "";
-    private string _pausedPresenceText = "En pausa · {artista}";
+    private PresenceTemplates _templates = new();
     private DateTimeOffset? _startedAt;
     private DateTimeOffset _lastSentAt = DateTimeOffset.MinValue;
     private DateTimeOffset _lastPositionAt = DateTimeOffset.MinValue;
@@ -18,7 +18,7 @@ public sealed class PresenceCoordinator : IAsyncDisposable
 
     public PresenceCoordinator() => _rpc.ConnectionChanged += message => StatusChanged?.Invoke(message);
 
-    public async Task ConfigureAsync(string appId, bool enabled, string? pausedPresenceText = null, CancellationToken cancellationToken = default)
+    public async Task ConfigureAsync(string appId, bool enabled, PresenceTemplates? templates = null, CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -30,7 +30,7 @@ public sealed class PresenceCoordinator : IAsyncDisposable
                 try { await _rpc.ClearActivityAsync(previousAppId, cancellationToken).ConfigureAwait(false); } catch { }
             }
             _appId = requestedAppId;
-            _pausedPresenceText = NormalizePausedPresenceText(pausedPresenceText);
+            _templates = (templates ?? new PresenceTemplates()).Sanitized();
             if (!enabled || !IsValidId(_appId))
             {
                 var clearId = IsValidId(_appId) ? _appId : previousAppId;
@@ -49,13 +49,13 @@ public sealed class PresenceCoordinator : IAsyncDisposable
         finally { _gate.Release(); }
     }
 
-    public async Task UpdateTrackAsync(TrackInfo incoming, string appId, bool enabled, string? pausedPresenceText = null, CancellationToken cancellationToken = default)
+    public async Task UpdateTrackAsync(TrackInfo incoming, string appId, bool enabled, PresenceTemplates? templates = null, CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             _appId = appId.Trim();
-            _pausedPresenceText = NormalizePausedPresenceText(pausedPresenceText);
+            _templates = (templates ?? new PresenceTemplates()).Sanitized();
             var track = incoming.Sanitized();
             if (!track.HasTrack)
             {
@@ -161,7 +161,7 @@ public sealed class PresenceCoordinator : IAsyncDisposable
         if (!force && DateTimeOffset.UtcNow - _lastSentAt < TimeSpan.FromSeconds(20)) return;
         try
         {
-            await _rpc.SetActivityAsync(_appId, _latest, _startedAt, cancellationToken, _pausedPresenceText).ConfigureAwait(false);
+            await _rpc.SetActivityAsync(_appId, _latest, _startedAt, cancellationToken, _templates).ConfigureAwait(false);
             _lastSentAt = DateTimeOffset.UtcNow;
             _lastFingerprint = _latest.Fingerprint;
             StatusChanged?.Invoke("Rich Presence actualizado");
@@ -170,12 +170,6 @@ public sealed class PresenceCoordinator : IAsyncDisposable
     }
 
     private static bool IsValidId(string value) => value.Length is >= 17 and <= 20 && value.All(char.IsDigit);
-
-    private static string NormalizePausedPresenceText(string? value)
-    {
-        var normalized = (value ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim();
-        return normalized.Length == 0 ? "En pausa · {artista}" : normalized[..Math.Min(normalized.Length, 120)];
-    }
 
     public async ValueTask DisposeAsync()
     {

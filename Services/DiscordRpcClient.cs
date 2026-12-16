@@ -22,18 +22,19 @@ public sealed class DiscordRpcClient : IAsyncDisposable
     public bool IsConnected => _ready && _pipe?.IsConnected == true;
     public event Action<string>? ConnectionChanged;
 
-    public async Task SetActivityAsync(string appId, TrackInfo track, DateTimeOffset? playbackStartedAt, CancellationToken cancellationToken = default, string? pausedPresenceText = null)
+    public async Task SetActivityAsync(string appId, TrackInfo track, DateTimeOffset? playbackStartedAt, CancellationToken cancellationToken = default, PresenceTemplates? templates = null)
     {
         await EnsureConnectedAsync(appId, cancellationToken).ConfigureAwait(false);
+        var activeTemplates = (templates ?? new PresenceTemplates()).Sanitized();
+        var detailsTemplate = track.IsPlaying ? activeTemplates.PlayingDetails : activeTemplates.PausedDetails;
+        var stateTemplate = track.IsPlaying ? activeTemplates.PlayingState : activeTemplates.PausedState;
 
         var activity = new Dictionary<string, object?>
         {
             ["name"] = "Suno",
             ["type"] = 2,
-            ["details"] = Limit(track.Title, 128),
-            ["state"] = track.IsPlaying
-                ? Limit(track.Artist, 128)
-                : FormatPausedPresence(pausedPresenceText, track),
+            ["details"] = FormatTemplate(detailsTemplate, track),
+            ["state"] = FormatTemplate(stateTemplate, track),
             ["assets"] = BuildAssets(track)
         };
 
@@ -55,16 +56,17 @@ public sealed class DiscordRpcClient : IAsyncDisposable
             cancellationToken).ConfigureAwait(false);
     }
 
-    private static string FormatPausedPresence(string? template, TrackInfo track)
+    private static string FormatTemplate(string template, TrackInfo track)
     {
-        var state = string.IsNullOrWhiteSpace(template) ? "En pausa · {artista}" : template.Trim();
-        state = state
+        var state = template
             .Replace("{artista}", track.Artist, StringComparison.OrdinalIgnoreCase)
             .Replace("{cancion}", track.Title, StringComparison.OrdinalIgnoreCase)
+            .Replace("{album}", track.Album, StringComparison.OrdinalIgnoreCase)
+            .Replace("{estado}", track.IsPlaying ? "Reproduciendo" : "En pausa", StringComparison.OrdinalIgnoreCase)
             .Replace('\r', ' ')
             .Replace('\n', ' ')
             .Trim();
-        return Limit(string.IsNullOrWhiteSpace(state) ? "En pausa" : state, 128);
+        return Limit(state, 128);
     }
 
     public async Task ClearActivityAsync(string appId, CancellationToken cancellationToken = default)

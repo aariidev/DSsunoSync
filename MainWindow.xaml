@@ -199,7 +199,7 @@
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Background="#17161E" BorderBrush="#34313C" BorderThickness="1" CornerRadius="999" Padding="10,7" Margin="0,0,12,0">
-                        <TextBlock x:Name="VersionText" Text="0.3.18" Foreground="#8C8795" FontSize="10" FontFamily="Consolas"/>
+                        <TextBlock x:Name="VersionText" Text="0.3.19" Foreground="#8C8795" FontSize="10" FontFamily="Consolas"/>
                     </Border>
                     <Border Background="#17161E" BorderBrush="#34313C" BorderThickness="1" CornerRadius="999" Padding="13,9">
                         <StackPanel Orientation="Horizontal">
@@ -313,9 +313,11 @@
                                     <TextBlock Text="PERSONALIZA TU PRESENCIA" Foreground="#807C89" FontSize="9" FontFamily="Consolas"/>
                                     <TextBlock Text="Configuración" FontSize="19" FontWeight="SemiBold" Margin="0,5,0,0"/>
                                 </StackPanel>
-                                <Border Grid.Column="1" Width="34" Height="34" HorizontalAlignment="Right" Background="#211B26" BorderBrush="#3A303C" BorderThickness="1" CornerRadius="9">
-                                    <TextBlock Text="✳" Foreground="#D39CAF" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
+                                <Button Grid.Column="1" Width="36" Height="36" Padding="0" Background="Transparent" BorderThickness="0" Click="OpenDeveloperMenu_Click" ToolTip="Menú avanzado">
+                                    <Border Width="34" Height="34" Background="#211B26" BorderBrush="#3A303C" BorderThickness="1" CornerRadius="9">
+                                        <TextBlock Text="⚙" Foreground="#D39CAF" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                </Button>
                             </Grid>
                             <TextBlock Text="DISCORD APPLICATION ID" Foreground="#AAA5B1" FontSize="9" FontFamily="Consolas" Margin="0,22,0,8"/>
                             <TextBox x:Name="ClientIdBox" MaxLength="20" ToolTip="Application ID de Discord Developer Portal"/>
@@ -337,9 +339,16 @@
                             </StackPanel>
 
                             <StackPanel Margin="0,15,0,0">
-                                <TextBlock Text="TEXTO DE DISCORD AL PAUSAR" Foreground="#AAA5B1" FontSize="9" FontFamily="Consolas" Margin="0,0,0,7"/>
-                                <TextBox x:Name="PausedPresenceTextBox" MaxLength="120" ToolTip="Texto que aparece en Discord cuando Suno está pausado"/>
-                                <TextBlock Text="Puedes usar {artista} y {cancion}. Déjalo vacío para usar el texto predeterminado." Foreground="#777380" FontSize="9" TextWrapping="Wrap" Margin="1,6,0,0"/>
+                                <TextBlock Text="PLANTILLAS DE DISCORD" Foreground="#AAA5B1" FontSize="9" FontFamily="Consolas" Margin="0,0,0,8"/>
+                                <TextBlock Text="Reproduciendo · Detalles" Foreground="#8C8795" FontSize="9" Margin="0,0,0,5"/>
+                                <TextBox x:Name="PlayingDetailsTemplateBox" MaxLength="120" ToolTip="Primera línea de Rich Presence mientras se reproduce"/>
+                                <TextBlock Text="Reproduciendo · Estado" Foreground="#8C8795" FontSize="9" Margin="0,9,0,5"/>
+                                <TextBox x:Name="PlayingStateTemplateBox" MaxLength="120" ToolTip="Segunda línea de Rich Presence mientras se reproduce"/>
+                                <TextBlock Text="Pausado · Detalles" Foreground="#8C8795" FontSize="9" Margin="0,9,0,5"/>
+                                <TextBox x:Name="PausedDetailsTemplateBox" MaxLength="120" ToolTip="Primera línea de Rich Presence mientras está pausado"/>
+                                <TextBlock Text="Pausado · Estado" Foreground="#8C8795" FontSize="9" Margin="0,9,0,5"/>
+                                <TextBox x:Name="PausedPresenceTextBox" MaxLength="120" ToolTip="Segunda línea de Rich Presence mientras está pausado"/>
+                                <TextBlock Text="Variables: {cancion}, {artista}, {album}, {estado}. Si una plantilla queda vacía, se usa la predeterminada." Foreground="#777380" FontSize="9" TextWrapping="Wrap" Margin="1,7,0,0"/>
                             </StackPanel>
 
                             <Button x:Name="SaveButton" Click="SaveButton_Click" Background="{StaticResource PrimaryFill}" BorderThickness="0" Margin="0,12,0,0" Padding="12,12">
@@ -381,6 +390,7 @@
                             </Border>
                             <TextBlock x:Name="BrowserDiagnostics" Text="Diagnóstico: esperando datos del reproductor." Foreground="#777380" FontSize="9" TextWrapping="Wrap" MaxHeight="34" Margin="0,2,0,9"/>
                             <Button Content="Configurar extensión  →" Click="OpenExtensionPage_Click" Background="#1A1921" BorderBrush="#302D39" Foreground="#B8AEBD" FontSize="10" Padding="10,8"/>
+                            <Button x:Name="ChangelogsButton" Content="Changelogs &amp; more  →" Click="OpenChangelogs_Click" Background="#211B26" BorderBrush="#3A303C" Foreground="#D39CAF" FontSize="10" Padding="10,8" Margin="0,7,0,0" Visibility="Collapsed"/>
                             <Grid Margin="0,8,0,0">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <TextBlock x:Name="UpdateStatus" Text="Actualizaciones: comprobando…" Foreground="#777380" FontSize="9" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>

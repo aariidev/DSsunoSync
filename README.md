@@ -107,6 +107,10 @@ El puente local escucha únicamente en loopback. La extensión solicita acceso a
 
 SunoSync comprueba GitHub Releases y verifica la descarga del instalador con SHA-256. La aplicación se actualiza al instalar una nueva versión. Como la extensión se carga localmente, puede ser necesario pulsar **Recargar** en la página de extensiones después de actualizar.
 
+### Firma de releases
+
+El workflow de GitHub firma el ejecutable y el instalador antes de publicarlos. En **Settings → Secrets and variables → Actions** del repositorio deben existir los secretos `WINDOWS_SIGNING_PFX_BASE64` y `WINDOWS_SIGNING_PFX_PASSWORD`. El primero contiene el certificado PFX codificado en Base64 y el segundo su contraseña. Si faltan, el workflow detiene la publicación en vez de crear una release sin firma.
+
 ### Compilación desde el código
 
 Requiere Windows x64 y [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Para generar el instalador también se necesita [Inno Setup 6](https://jrsoftware.org/isinfo.php).

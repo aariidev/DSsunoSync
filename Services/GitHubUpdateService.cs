@@ -16,6 +16,7 @@ public enum UpdateCheckStatus
 
 public sealed record UpdateCheckResult(UpdateCheckStatus Status, Version? Version, string? InstallerPath, string? ReleaseNotes = null);
 public sealed record UpdateDownloadProgress(long DownloadedBytes, long? TotalBytes);
+public sealed record GitHubReleaseNotes(string Tag, string Name, string Body, DateTimeOffset? PublishedAt, Uri PageUri);
 
 public sealed class GitHubUpdateService
 {
@@ -24,6 +25,47 @@ public sealed class GitHubUpdateService
     private static readonly Uri LatestReleaseUri = new("https://api.github.com/repos/aariidev/DSsunoSync/releases/latest");
     private static readonly Uri LatestReleasePageUri = new("https://github.com/aariidev/DSsunoSync/releases/latest");
     private static readonly HttpClient Http = CreateHttpClient();
+
+    public async Task<IReadOnlyList<GitHubReleaseNotes>> GetRecentReleaseNotesAsync(
+        int count = 12, CancellationToken cancellationToken = default)
+    {
+        count = Math.Clamp(count, 1, 25);
+        var uri = new Uri($"https://api.github.com/repos/aariidev/DSsunoSync/releases?per_page={count}");
+        using var response = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("GitHub devolvió una lista de publicaciones no válida.");
+
+        var releases = new List<GitHubReleaseNotes>();
+        foreach (var item in document.RootElement.EnumerateArray())
+        {
+            var tag = ReadString(item, "tag_name");
+            if (string.IsNullOrWhiteSpace(tag)) continue;
+            var rawUrl = ReadString(item, "html_url");
+            if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var pageUri)
+                || pageUri.Scheme != Uri.UriSchemeHttps
+                || !string.Equals(pageUri.Host, "github.com", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var name = ReadString(item, "name");
+            var body = ReadString(item, "body");
+            if (body.Length > 12000) body = body[..12000] + "\n…";
+            DateTimeOffset? publishedAt = null;
+            var dateText = ReadString(item, "published_at");
+            if (DateTimeOffset.TryParse(dateText, out var parsedDate)) publishedAt = parsedDate;
+            releases.Add(new GitHubReleaseNotes(tag, string.IsNullOrWhiteSpace(name) ? tag : name, body, publishedAt, pageUri));
+        }
+        return releases;
+    }
+
+    private static string ReadString(JsonElement element, string propertyName)
+    {
+        return element.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() ?? ""
+            : "";
+    }
 
     public async Task<UpdateCheckResult> CheckAndDownloadAsync(
         Version currentVersion,
