@@ -10,6 +10,9 @@
     <Window.Resources>
         <SolidColorBrush x:Key="PanelLine" Color="#292731"/>
         <SolidColorBrush x:Key="MutedText" Color="#898694"/>
+        <SolidColorBrush x:Key="ThemeAccentBrush" Color="#B56C91"/>
+        <SolidColorBrush x:Key="ThemeAccentStrongBrush" Color="#D985A6"/>
+        <SolidColorBrush x:Key="ThemeControlFillBrush" Color="#211B26"/>
         <LinearGradientBrush x:Key="AppBackdrop" StartPoint="0,0" EndPoint="1,1">
             <GradientStop Color="#211728" Offset="0"/>
             <GradientStop Color="#0B0B10" Offset="0.42"/>
@@ -114,13 +117,116 @@
                         <Border x:Name="Surface" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="9" Padding="{TemplateBinding Padding}">
+                                CornerRadius="9" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Border.RenderTransform>
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.86"/></Trigger>
-                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.72"/></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard><Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="Opacity" To="0.94" Duration="0:0:0.12"/>
+                                        <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.012" Duration="0:0:0.12"/>
+                                        <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.012" Duration="0:0:0.12"/>
+                                    </Storyboard></BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard><Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14"/>
+                                        <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.14"/>
+                                        <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.14"/>
+                                    </Storyboard></BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard><Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.985" Duration="0:0:0.06"/>
+                                        <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.985" Duration="0:0:0.06"/>
+                                    </Storyboard></BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard><Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.1"/>
+                                        <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.1"/>
+                                    </Storyboard></BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
                             <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value="0.45"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="#F4EEF5"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="ItemSurface" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="ItemSurface" Property="Background" Value="{DynamicResource ThemeControlFillBrush}"/></Trigger>
+                            <Trigger Property="IsSelected" Value="True"><Setter TargetName="ItemSurface" Property="Background" Value="{DynamicResource ThemeAccentBrush}"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ItemSurface" Property="Opacity" Value="0.5"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ComboBox">
+            <Setter Property="Foreground" Value="#F4EEF5"/>
+            <Setter Property="Background" Value="{DynamicResource ThemeControlFillBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}"/>
+            <Setter Property="Padding" Value="10,9"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <Border x:Name="ComboSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="9">
+                                <Grid>
+                                    <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                                      Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                                      IsHitTestVisible="False"/>
+                                    <ToggleButton x:Name="DropDownToggle" HorizontalAlignment="Stretch" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" Focusable="False" Background="Transparent" BorderThickness="0">
+                                        <ToggleButton.Template>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border Background="Transparent" CornerRadius="8">
+                                                    <TextBlock Text="⌄" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0" RenderTransformOrigin="0.5,0.5">
+                                                        <TextBlock.RenderTransform><RotateTransform x:Name="ArrowRotation" Angle="0"/></TextBlock.RenderTransform>
+                                                    </TextBlock>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="ArrowRotation" Storyboard.TargetProperty="Angle" To="180" Duration="0:0:0.16"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+                                                    </Trigger>
+                                                    <Trigger Property="IsChecked" Value="False">
+                                                        <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="ArrowRotation" Storyboard.TargetProperty="Angle" To="0" Duration="0:0:0.16"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </ToggleButton.Template>
+                                    </ToggleButton>
+                                </Grid>
+                            </Border>
+                            <Popup x:Name="Popup" Placement="Bottom" AllowsTransparency="True" Focusable="False"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}" PopupAnimation="Fade">
+                                <Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                        Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}"
+                                        BorderThickness="1" CornerRadius="9" Margin="0,4,0,0" Padding="4">
+                                    <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto">
+                                        <ItemsPresenter/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="ComboSurface" Property="BorderBrush" Value="{DynamicResource ThemeAccentStrongBrush}"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ComboSurface" Property="Opacity" Value="0.5"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -143,7 +249,7 @@
                             <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#B56C91"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}"/></Trigger>
                             <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value="0.5"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -169,8 +275,8 @@
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="SwitchTrack" Property="Background" Value="#A94E71"/>
-                                <Setter TargetName="SwitchTrack" Property="BorderBrush" Value="#C06081"/>
+                                <Setter TargetName="SwitchTrack" Property="Background" Value="{DynamicResource ThemeAccentBrush}"/>
+                                <Setter TargetName="SwitchTrack" Property="BorderBrush" Value="{DynamicResource ThemeAccentStrongBrush}"/>
                                 <Setter TargetName="SwitchThumb" Property="Fill" Value="#FFFFFF"/>
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
@@ -199,7 +305,7 @@
         </Style>
     </Window.Resources>
 
-    <Grid x:Name="AnimatedRoot" Background="{StaticResource AppBackdrop}" Opacity="0" RenderTransformOrigin="0.5,0.5">
+    <Grid x:Name="AnimatedRoot" Background="{DynamicResource AppBackdrop}" Opacity="0" RenderTransformOrigin="0.5,0.5">
         <Grid.RenderTransform>
             <TranslateTransform x:Name="WindowEnterTransform" Y="10"/>
         </Grid.RenderTransform>
@@ -216,12 +322,12 @@
                     <Image Source="pack://application:,,,/Assets/Arideev.png" Stretch="Uniform"/>
                 </Border>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,0,0">
-                    <TextBlock Text="AARIDEEV  /  LISTENING EXPERIENCE" Foreground="#D9A5B5" FontSize="9" FontFamily="Consolas"/>
+                    <TextBlock Text="AARIDEEV  /  LISTENING EXPERIENCE" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontFamily="Consolas"/>
                     <TextBlock FontSize="21" FontWeight="SemiBold" Margin="0,2,0,0"><Run Text="Suno"/><Run Text="Sync" Foreground="#A49AAA" FontWeight="Normal"/></TextBlock>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Background="#17161E" BorderBrush="#34313C" BorderThickness="1" CornerRadius="999" Padding="10,7" Margin="0,0,12,0">
-                        <TextBlock x:Name="VersionText" Text="0.3.20" Foreground="#8C8795" FontSize="10" FontFamily="Consolas"/>
+                        <TextBlock x:Name="VersionText" Text="0.3.21" Foreground="#8C8795" FontSize="10" FontFamily="Consolas"/>
                     </Border>
                     <Border Background="#17161E" BorderBrush="#34313C" BorderThickness="1" CornerRadius="999" Padding="13,9">
                         <StackPanel Orientation="Horizontal">
@@ -240,7 +346,7 @@
                 <ColumnDefinition Width="0.76*"/>
             </Grid.ColumnDefinitions>
 
-            <Border Grid.Column="0" Background="{StaticResource PanelFill}" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="20" Padding="28">
+            <Border Grid.Column="0" Background="{DynamicResource PanelFill}" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="20" Padding="28">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Grid>
@@ -285,12 +391,12 @@
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="28,0,0,0">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <StackPanel x:Name="Equalizer" Orientation="Horizontal" Height="13" VerticalAlignment="Center" Margin="0,0,9,0">
-                                    <Border Width="2" Height="5" Background="#FD6C8C" CornerRadius="2" Margin="0,4,2,4"/>
-                                    <Border Width="2" Height="10" Background="#FD6C8C" CornerRadius="2" Margin="0,1,2,1"/>
-                                    <Border Width="2" Height="7" Background="#FD6C8C" CornerRadius="2" Margin="0,3,2,3"/>
-                                    <Border Width="2" Height="12" Background="#FD6C8C" CornerRadius="2" Margin="0,0,0,0"/>
+                                    <Border Width="2" Height="5" Background="{DynamicResource ThemeAccentStrongBrush}" CornerRadius="2" Margin="0,4,2,4"/>
+                                    <Border Width="2" Height="10" Background="{DynamicResource ThemeAccentStrongBrush}" CornerRadius="2" Margin="0,1,2,1"/>
+                                    <Border Width="2" Height="7" Background="{DynamicResource ThemeAccentStrongBrush}" CornerRadius="2" Margin="0,3,2,3"/>
+                                    <Border Width="2" Height="12" Background="{DynamicResource ThemeAccentStrongBrush}" CornerRadius="2" Margin="0,0,0,0"/>
                                 </StackPanel>
-                                <TextBlock x:Name="PlaybackText" Text="Ari, pon una canción y la detecto" Foreground="#D7ADBF" FontSize="9" FontFamily="Consolas"/>
+                                <TextBlock x:Name="PlaybackText" Text="Ari, pon una canción y la detecto" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontFamily="Consolas"/>
                             </StackPanel>
                             <TextBlock x:Name="TrackTitle" Text="Ponle banda sonora a tu perfil." FontSize="27" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,15,0,6"/>
                             <TextBlock x:Name="TrackArtist" Text="Abre Suno en Brave, Chrome o Edge" Foreground="#D3CED8" FontSize="14" TextWrapping="Wrap"/>
@@ -305,7 +411,7 @@
                     </Grid>
 
                     <StackPanel Grid.Row="2" Margin="0,0,0,20">
-                        <ProgressBar x:Name="TrackProgress" Height="6" Maximum="100" Value="0" Background="#393641" Foreground="{StaticResource ProgressFill}" BorderThickness="0"/>
+                        <ProgressBar x:Name="TrackProgress" Height="6" Maximum="100" Value="0" Background="#393641" Foreground="{DynamicResource ProgressFill}" BorderThickness="0"/>
                         <Grid Margin="0,10,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <TextBlock x:Name="ElapsedText" Text="00:00" Foreground="#A9A3B1" FontSize="10" FontFamily="Consolas"/>
@@ -327,7 +433,7 @@
 
             <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>
-                    <Border Background="{StaticResource PanelFill}" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="20" Padding="22,20,22,18">
+                    <Border Background="{DynamicResource PanelFill}" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="20" Padding="22,20,22,18">
                         <StackPanel>
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -337,7 +443,7 @@
                                 </StackPanel>
                                 <Button Grid.Column="1" Width="36" Height="36" Padding="0" Background="Transparent" BorderThickness="0" Click="OpenDeveloperMenu_Click" ToolTip="Menú avanzado">
                                     <Border Width="34" Height="34" Background="#211B26" BorderBrush="#3A303C" BorderThickness="1" CornerRadius="9">
-                                        <TextBlock Text="⚙" Foreground="#D39CAF" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <TextBlock Text="⚙" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Border>
                                 </Button>
                             </Grid>
@@ -361,6 +467,39 @@
                             </StackPanel>
 
                             <StackPanel Margin="0,15,0,0">
+                                <TextBlock Text="APARIENCIA" Foreground="#AAA5B1" FontSize="9" FontFamily="Consolas" Margin="0,0,0,8"/>
+                                <ComboBox x:Name="ThemeSelector" SelectedValuePath="Tag" SelectionChanged="ThemeSelector_SelectionChanged" ToolTip="Elige una paleta para SunoSync">
+                                    <ComboBoxItem Content="Rosa noche" Tag="rose"/>
+                                    <ComboBoxItem Content="Lavanda" Tag="lavender"/>
+                                    <ComboBoxItem Content="Océano" Tag="ocean"/>
+                                </ComboBox>
+                                <TextBlock Text="Ari, cambia los colores y la interfaz hará una transición suave." Foreground="#777380" FontSize="9" TextWrapping="Wrap" Margin="1,7,0,0"/>
+                            </StackPanel>
+
+                            <StackPanel Margin="0,15,0,0">
+                                <TextBlock Text="NOTIFICACIONES" Foreground="#AAA5B1" FontSize="9" FontFamily="Consolas" Margin="0,0,0,5"/>
+                                <CheckBox x:Name="NotifyOnUpdates" IsChecked="True">
+                                    <StackPanel>
+                                        <TextBlock Text="Nuevas versiones" Foreground="#E5E0E8" FontSize="11" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Avisarme cuando haya una actualización" Foreground="#7E7A86" FontSize="9" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="NotifyOnErrors" IsChecked="True">
+                                    <StackPanel>
+                                        <TextBlock Text="Errores importantes" Foreground="#E5E0E8" FontSize="11" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Avisarme si Discord o el conector fallan" Foreground="#7E7A86" FontSize="9" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="NotifyOnTrackChanges" IsChecked="False">
+                                    <StackPanel>
+                                        <TextBlock Text="Canciones detectadas" Foreground="#E5E0E8" FontSize="11" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Avisarme al empezar una canción" Foreground="#7E7A86" FontSize="9" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </CheckBox>
+                                <TextBlock Text="Ari, guarda los avisos con «Guardar cambios»." Foreground="#777380" FontSize="9" TextWrapping="Wrap" Margin="1,2,0,0"/>
+                            </StackPanel>
+
+                            <StackPanel Margin="0,15,0,0">
                                 <TextBlock Text="PLANTILLAS DE DISCORD" Foreground="#AAA5B1" FontSize="9" FontFamily="Consolas" Margin="0,0,0,8"/>
                                 <TextBlock Text="Reproduciendo · Detalles" Foreground="#8C8795" FontSize="9" Margin="0,0,0,5"/>
                                 <TextBox x:Name="PlayingDetailsTemplateBox" MaxLength="120" ToolTip="Primera línea de Rich Presence mientras se reproduce"/>
@@ -373,7 +512,7 @@
                                 <TextBlock Text="Variables: {cancion}, {artista}, {album}, {estado}. Si una plantilla queda vacía, se usa la predeterminada." Foreground="#777380" FontSize="9" TextWrapping="Wrap" Margin="1,7,0,0"/>
                             </StackPanel>
 
-                            <Button x:Name="SaveButton" Click="SaveButton_Click" Background="{StaticResource PrimaryFill}" BorderThickness="0" Margin="0,12,0,0" Padding="12,12">
+                            <Button x:Name="SaveButton" Click="SaveButton_Click" Background="{DynamicResource PrimaryFill}" BorderThickness="0" Margin="0,12,0,0" Padding="12,12">
                                 <Grid Width="230"><TextBlock Text="Guardar cambios" HorizontalAlignment="Center"/><TextBlock Text="↗" HorizontalAlignment="Right" Foreground="#F6D4E5" FontSize="15" Margin="0,-2,2,0"/></Grid>
                             </Button>
                             <Button Click="TestDiscord_Click" Margin="0,8,0,0" Background="#26242D" BorderBrush="#34313B" Padding="12,10">
@@ -387,11 +526,11 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Background="{StaticResource PanelFill}" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="20" Padding="22,18,22,15" Margin="0,15,0,0">
+                    <Border Background="{DynamicResource PanelFill}" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="20" Padding="22,18,22,15" Margin="0,15,0,0">
                         <StackPanel>
                             <Grid Margin="0,0,0,9">
                                 <StackPanel>
-                                    <TextBlock Text="TODO EN SU SITIO" Foreground="#807C89" FontSize="9" FontFamily="Consolas"/>
+                                    <TextBlock Text="ARI, TODO EN ORDEN" Foreground="#807C89" FontSize="9" FontFamily="Consolas"/>
                                     <TextBlock Text="Estado del sistema" FontSize="18" FontWeight="SemiBold" Margin="0,5,0,0"/>
                                 </StackPanel>
                                 <TextBlock Text="◌" HorizontalAlignment="Right" Foreground="#9F80AD" FontSize="23"/>
@@ -410,15 +549,20 @@
                                     <Ellipse x:Name="DiscordDot" Grid.Column="2" Width="7" Height="7" Fill="#696773" VerticalAlignment="Center" Margin="8,0,2,0"/>
                                 </Grid>
                             </Border>
-                            <TextBlock x:Name="BrowserDiagnostics" Text="Diagnóstico: esperando datos del reproductor." Foreground="#777380" FontSize="9" TextWrapping="Wrap" MaxHeight="34" Margin="0,2,0,9"/>
+                            <Border Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="10" Padding="11,10" Margin="0,2,0,9">
+                                <StackPanel>
+                                    <TextBlock Text="ARI TE AYUDA" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="8" FontFamily="Consolas" Margin="0,0,0,5"/>
+                                    <TextBlock x:Name="BrowserDiagnostics" Text="Ari, esperando que conectes la extensión y abras Suno." Foreground="#D3CED8" FontSize="10" TextWrapping="Wrap" MaxHeight="72" LineHeight="15"/>
+                                </StackPanel>
+                            </Border>
                             <Button Content="Configurar extensión  →" Click="OpenExtensionPage_Click" Background="#1A1921" BorderBrush="#302D39" Foreground="#B8AEBD" FontSize="10" Padding="10,8"/>
-                            <Button x:Name="ChangelogsButton" Content="Changelogs &amp; more  →" Click="OpenChangelogs_Click" Background="#211B26" BorderBrush="#3A303C" Foreground="#D39CAF" FontSize="10" Padding="10,8" Margin="0,7,0,0" Visibility="Collapsed"/>
+                            <Button x:Name="ChangelogsButton" Content="Changelogs &amp; more  →" Click="OpenChangelogs_Click" Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="10" Padding="10,8" Margin="0,7,0,0" Visibility="Collapsed"/>
                             <Grid Margin="0,8,0,0">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <TextBlock x:Name="UpdateStatus" Text="Ari, comprobando actualizaciones…" Foreground="#777380" FontSize="9" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 <Button x:Name="CheckUpdatesButton" Grid.Column="1" Content="↻" Click="CheckUpdates_Click" Background="Transparent" BorderThickness="0" Foreground="#A9A2B0" FontSize="16" Padding="5,0" ToolTip="Comprobar actualizaciones"/>
                             </Grid>
-                            <ProgressBar x:Name="UpdateProgress" Height="4" Margin="0,5,0,0" Minimum="0" Maximum="100" Value="0" Visibility="Collapsed"/>
+                            <ProgressBar x:Name="UpdateProgress" Height="4" Margin="0,5,0,0" Minimum="0" Maximum="100" Value="0" Foreground="{DynamicResource ProgressFill}" Visibility="Collapsed"/>
                             <TextBlock x:Name="UpdateDetailsText" Text="El instalador se verifica con SHA-256 antes de instalarse." Foreground="#777380" FontSize="9" TextWrapping="Wrap" MaxHeight="50" Margin="0,5,0,0"/>
                             <Button x:Name="InstallUpdateButton" Content="Instalar actualización y salir" Click="InstallUpdate_Click" Background="#26242D" BorderBrush="#34313B" Foreground="#E5E0E8" FontSize="10" Padding="9,8" Margin="0,7,0,0" Visibility="Collapsed"/>
                         </StackPanel>
@@ -431,9 +575,9 @@
             <Grid Margin="38,9,38,10">
                 <TextBlock Text="Ari, tienes un gusto musical increíble." Foreground="#A59DAA" FontSize="10"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <Ellipse Width="5" Height="5" Fill="#B579A2" Margin="0,0,7,0"/>
+                    <Ellipse Width="5" Height="5" Fill="{DynamicResource ThemeAccentBrush}" Margin="0,0,7,0"/>
                     <TextBlock Text="HECHO PARA LOS QUE CREAN" Foreground="#77737F" FontSize="8" FontFamily="Consolas"/>
-                    <TextBlock Text=" ✦" Foreground="#DB84A3" FontSize="11"/>
+                    <TextBlock Text=" ✦" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="11"/>
                     <TextBlock x:Name="LogText" Text="Preparado." Foreground="#696673" FontSize="9" Margin="15,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="250"/>
                 </StackPanel>
             </Grid>

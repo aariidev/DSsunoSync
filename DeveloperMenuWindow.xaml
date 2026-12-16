@@ -6,27 +6,27 @@
         ResizeMode="NoResize" ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Opacity="0">
     <Grid x:Name="AnimatedRoot" RenderTransformOrigin="0.5,0.5">
         <Grid.RenderTransform><TranslateTransform x:Name="EntryTransform" Y="12"/></Grid.RenderTransform>
-        <Border Background="#14131B" BorderBrush="#423442" BorderThickness="1" CornerRadius="20" Padding="25">
+        <Border Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="20" Padding="25">
             <StackPanel>
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="AARIDEEV  /  AJUSTES" Foreground="#D9A5B5" FontSize="9" FontFamily="Consolas"/>
+                        <TextBlock Text="AARIDEEV  /  AJUSTES" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontFamily="Consolas"/>
                         <TextBlock Text="Menú avanzado" Foreground="#F5F2F7" FontSize="22" FontWeight="SemiBold" Margin="0,5,0,0"/>
                     </StackPanel>
-                    <Button Grid.Column="1" Content="×" Click="Close_Click" Width="34" Height="34" Padding="0" Background="#211B26" Foreground="#D9A5B5" FontSize="19"/>
+                    <Button Grid.Column="1" Content="×" Click="Close_Click" Width="34" Height="34" Padding="0" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="19"/>
                 </Grid>
                 <TextBlock Text="Funciones opcionales para personalizar SunoSync." Foreground="#928D9B" FontSize="11" Margin="0,12,0,18"/>
-                <Border Background="#1B1922" BorderBrush="#302B38" BorderThickness="1" CornerRadius="12" Padding="16,15">
+                <Border Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="12" Padding="16,15">
                     <StackPanel>
                         <CheckBox x:Name="EnableChangelogsCheckBox" Content="activar changelogs &amp; more" Foreground="#F0ECF3" FontSize="12" FontWeight="SemiBold" Checked="FeatureCheckBox_Changed" Unchecked="FeatureCheckBox_Changed"/>
                         <TextBlock Text="Muestra dentro de la app los changelogs y las notas de parche publicadas en GitHub." Foreground="#85808D" FontSize="10" TextWrapping="Wrap" Margin="25,7,0,0"/>
                     </StackPanel>
                 </Border>
-                <Button x:Name="OpenChangelogsButton" Content="Ver changelogs &amp; more  →" Click="OpenChangelogs_Click" IsEnabled="False" Background="#28232F" Foreground="#E5DCEB" BorderBrush="#403544" Margin="0,12,0,0" Padding="12,10"/>
+                <Button x:Name="OpenChangelogsButton" Content="Ver changelogs &amp; more  →" Click="OpenChangelogs_Click" IsEnabled="False" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#E5DCEB" BorderBrush="{DynamicResource ThemeAccentBrush}" Margin="0,12,0,0" Padding="12,10"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
                     <Button Content="Cancelar" Click="Cancel_Click" Background="Transparent" Foreground="#9B96A2" BorderBrush="#393440" Margin="0,0,8,0" Padding="12,9"/>
-                    <Button Content="Guardar" Click="Save_Click" Background="#A84F74" Foreground="White" Padding="16,9"/>
+                    <Button Content="Guardar" Click="Save_Click" Background="{DynamicResource PrimaryFill}" Foreground="White" Padding="16,9"/>
                 </StackPanel>
             </StackPanel>
         </Border>

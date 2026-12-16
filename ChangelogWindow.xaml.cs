@@ -41,8 +41,26 @@ public partial class ChangelogWindow : Window
             }
 
             StatusText.Text = $"¡Listo, Ari! Hay {releases.Count} publicaciones de GitHub.";
-            foreach (var release in releases)
-                ReleaseCardsPanel.Children.Add(CreateReleaseCard(release));
+            for (var index = 0; index < releases.Count; index++)
+            {
+                var card = CreateReleaseCard(releases[index]);
+                ReleaseCardsPanel.Children.Add(card);
+                var delay = TimeSpan.FromMilliseconds(index * 28);
+                card.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220))
+                {
+                    BeginTime = delay,
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                    FillBehavior = FillBehavior.Stop
+                });
+                var cardTransform = new TranslateTransform();
+                card.RenderTransform = cardTransform;
+                cardTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(220))
+                {
+                    BeginTime = delay,
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                    FillBehavior = FillBehavior.Stop
+                });
+            }
         }
         catch (OperationCanceledException) when (_loadCancellation.IsCancellationRequested) { }
         catch (Exception ex)
@@ -66,6 +84,12 @@ public partial class ChangelogWindow : Window
 
     private static Border CreateReleaseCard(GitHubReleaseNotes release)
     {
+        var accent = System.Windows.Application.Current.Resources["ThemeAccentStrongBrush"] as System.Windows.Media.Brush
+            ?? new SolidColorBrush(MediaColor.FromRgb(211, 156, 175));
+        var accentBorder = System.Windows.Application.Current.Resources["ThemeAccentBrush"] as System.Windows.Media.Brush
+            ?? new SolidColorBrush(MediaColor.FromRgb(58, 48, 60));
+        var cardFill = System.Windows.Application.Current.Resources["ThemeControlFillBrush"] as System.Windows.Media.Brush
+            ?? new SolidColorBrush(MediaColor.FromRgb(24, 22, 31));
         var content = new StackPanel();
         var heading = new Grid();
         heading.ColumnDefinitions.Add(new ColumnDefinition());
@@ -108,8 +132,8 @@ public partial class ChangelogWindow : Window
             Content = "Ver publicación en GitHub  ↗",
             Tag = release.PageUri,
             Background = System.Windows.Media.Brushes.Transparent,
-            Foreground = new SolidColorBrush(MediaColor.FromRgb(211, 156, 175)),
-            BorderBrush = new SolidColorBrush(MediaColor.FromRgb(58, 48, 60)),
+            Foreground = accent,
+            BorderBrush = accentBorder,
             FontSize = 10,
             Padding = new Thickness(10, 7, 10, 7),
             HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
@@ -124,8 +148,8 @@ public partial class ChangelogWindow : Window
 
         return new Border
         {
-            Background = new SolidColorBrush(MediaColor.FromRgb(24, 22, 31)),
-            BorderBrush = new SolidColorBrush(MediaColor.FromRgb(48, 43, 56)),
+            Background = cardFill,
+            BorderBrush = accentBorder,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(13),
             Padding = new Thickness(17),

@@ -50,7 +50,23 @@ public partial class MainWindow : Window
     private bool _reallyExit;
     private bool _closingToTray;
     private bool _equalizerAnimating;
+    private bool _loadingSettings = true;
+    private string? _lastErrorNotification;
+    private DateTimeOffset _lastErrorNotificationAt = DateTimeOffset.MinValue;
     private AppSettings _settings = new();
+    private sealed record ThemePalette(
+        string BackgroundStart, string BackgroundMid, string BackgroundEnd,
+        string PanelStart, string PanelEnd,
+        string PrimaryStart, string PrimaryEnd,
+        string ProgressStart, string ProgressEnd,
+        string Accent, string AccentStrong, string ControlFill);
+
+    private static readonly IReadOnlyDictionary<string, ThemePalette> ThemePalettes = new Dictionary<string, ThemePalette>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["rose"] = new("#211728", "#0B0B10", "#11101B", "#17161F", "#111118", "#A84F74", "#855AA5", "#FF647D", "#C183FF", "#B56C91", "#D985A6", "#211B26"),
+        ["lavender"] = new("#211938", "#0B0A13", "#151126", "#1B1928", "#12111C", "#7659D8", "#A45AA7", "#927CFF", "#D278D5", "#9A83E8", "#C1A9FF", "#211D31"),
+        ["ocean"] = new("#10242A", "#090E14", "#101A23", "#14212A", "#10161E", "#247D8D", "#5660B8", "#47C4CC", "#7983FF", "#55B8C6", "#8BDFE5", "#17262E")
+    };
 
     private static HttpClient CreateCoverHttpClient()
     {
@@ -65,6 +81,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         LoadSettings();
+        _loadingSettings = false;
+        ApplyTheme(_settings.Theme);
         InitializeTray();
         if (_startInBackground)
         {
@@ -78,9 +96,8 @@ public partial class MainWindow : Window
         {
             SetAnimatedText(DiscordStatus, AriMessages.ForStatus(message));
             var normalized = message.ToLowerInvariant();
-            DiscordDot.Fill = normalized.Contains("error", StringComparison.Ordinal)
-                || normalized.Contains("desconectado", StringComparison.Ordinal)
-                || normalized.Contains("rejected", StringComparison.Ordinal)
+            var isError = IsErrorMessage(message);
+            DiscordDot.Fill = isError
                 ? new SolidColorBrush(MediaColor.FromRgb(255, 112, 133))
                 : normalized.Contains("actualizado", StringComparison.Ordinal)
                     || normalized.Contains("conectado", StringComparison.Ordinal)
@@ -89,6 +106,7 @@ public partial class MainWindow : Window
                     ? new SolidColorBrush(MediaColor.FromRgb(115, 224, 176))
                     : new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
             SetAnimatedText(LogText, AriMessages.ForStatus(message));
+            if (isError) NotifyError("Ari, Discord necesita atención", message);
         }));
         _uiTimer.Tick += (_, _) => RefreshPlaybackUi();
         _retryTimer.Tick += async (_, _) => await RetryDiscordAsync();
@@ -139,7 +157,120 @@ public partial class MainWindow : Window
         PlayingStateTemplateBox.Text = _settings.PlayingStateTemplate;
         PausedDetailsTemplateBox.Text = _settings.PausedDetailsTemplate;
         PausedPresenceTextBox.Text = _settings.PausedPresenceText;
+        NotifyOnUpdates.IsChecked = _settings.NotifyOnUpdates;
+        NotifyOnErrors.IsChecked = _settings.NotifyOnErrors;
+        NotifyOnTrackChanges.IsChecked = _settings.NotifyOnTrackChanges;
+        _settings.Theme = ThemePalettes.ContainsKey(_settings.Theme) ? _settings.Theme : "rose";
+        ThemeSelector.SelectedValue = _settings.Theme;
         ChangelogsButton.Visibility = _settings.DeveloperModeEnabled ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static MediaColor ParseThemeColor(string value) =>
+        (MediaColor)System.Windows.Media.ColorConverter.ConvertFromString(value);
+
+    private static LinearGradientBrush CreateThemeGradient(params string[] stops)
+    {
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new System.Windows.Point(0, 0),
+            EndPoint = new System.Windows.Point(1, 1)
+        };
+        for (var index = 0; index < stops.Length; index++)
+            brush.GradientStops.Add(new GradientStop(ParseThemeColor(stops[index]), stops.Length == 1 ? 0 : (double)index / (stops.Length - 1)));
+        return brush;
+    }
+
+    private void ApplyTheme(string themeName)
+    {
+        if (!ThemePalettes.TryGetValue(themeName, out var theme))
+            theme = ThemePalettes["rose"];
+
+        var appBackdrop = CreateThemeGradient(theme.BackgroundStart, theme.BackgroundMid, theme.BackgroundEnd);
+        var panelFill = CreateThemeGradient(theme.PanelStart, theme.PanelEnd);
+        var primaryFill = CreateThemeGradient(theme.PrimaryStart, theme.PrimaryEnd);
+        var progressFill = CreateThemeGradient(theme.ProgressStart, theme.ProgressEnd);
+        var accent = new SolidColorBrush(ParseThemeColor(theme.Accent));
+        var accentStrong = new SolidColorBrush(ParseThemeColor(theme.AccentStrong));
+        var controlFill = new SolidColorBrush(ParseThemeColor(theme.ControlFill));
+
+        foreach (var resources in new[] { Resources, System.Windows.Application.Current.Resources })
+        {
+            resources["AppBackdrop"] = appBackdrop;
+            resources["PanelFill"] = panelFill;
+            resources["PrimaryFill"] = primaryFill;
+            resources["ProgressFill"] = progressFill;
+            resources["ThemeAccentBrush"] = accent;
+            resources["ThemeAccentStrongBrush"] = accentStrong;
+            resources["ThemeControlFillBrush"] = controlFill;
+            resources["Accent"] = accent;
+            resources["Panel"] = panelFill;
+            resources["Background"] = appBackdrop;
+        }
+    }
+
+    private void NotifyError(string title, string details)
+    {
+        if (!_settings.NotifyOnErrors || _tray is null) return;
+        var now = DateTimeOffset.UtcNow;
+        if (string.Equals(_lastErrorNotification, details, StringComparison.Ordinal)
+            && now - _lastErrorNotificationAt < TimeSpan.FromMinutes(3)) return;
+
+        _lastErrorNotification = details;
+        _lastErrorNotificationAt = now;
+        var body = AriMessages.Error(details);
+        if (body.Length > 240) body = body[..237] + "…";
+        _tray.ShowBalloonTip(4000, title, body, Forms.ToolTipIcon.Error);
+    }
+
+    private static bool IsErrorMessage(string message)
+    {
+        var normalized = message.ToLowerInvariant();
+        return normalized.Contains("error", StringComparison.Ordinal)
+            || normalized.Contains("desconectado", StringComparison.Ordinal)
+            || normalized.Contains("rejected", StringComparison.Ordinal)
+            || normalized.Contains("rechaz", StringComparison.Ordinal)
+            || normalized.Contains("no se pudo", StringComparison.Ordinal)
+            || normalized.Contains("no responde", StringComparison.Ordinal)
+            || normalized.Contains("no funciona", StringComparison.Ordinal)
+            || normalized.Contains("falló", StringComparison.Ordinal)
+            || normalized.Contains("fallo", StringComparison.Ordinal)
+            || normalized.Contains("failed", StringComparison.Ordinal);
+    }
+
+    private void ThemeSelector_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (_loadingSettings || ThemeSelector.SelectedValue is not string themeName || !ThemePalettes.ContainsKey(themeName)) return;
+        if (string.Equals(_settings.Theme, themeName, StringComparison.OrdinalIgnoreCase)) return;
+
+        _settings.Theme = themeName;
+        if (IsLoaded && AnimatedRoot.Opacity > 0.1 && !_closingToTray)
+        {
+            var fadeOut = new DoubleAnimation(AnimatedRoot.Opacity, 0.72, TimeSpan.FromMilliseconds(90))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+            };
+            fadeOut.Completed += (_, _) =>
+            {
+                ApplyTheme(themeName);
+                AnimatedRoot.BeginAnimation(OpacityProperty, new DoubleAnimation(0.72, 1, TimeSpan.FromMilliseconds(190))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                    FillBehavior = FillBehavior.Stop
+                });
+            };
+            AnimatedRoot.BeginAnimation(OpacityProperty, fadeOut);
+        }
+        else ApplyTheme(themeName);
+
+        try
+        {
+            SaveSettings();
+            SetAnimatedText(LogText, AriMessages.Success("tema actualizado y guardado."));
+        }
+        catch (Exception ex)
+        {
+            SetAnimatedText(LogText, AriMessages.Error($"no pude guardar el tema: {ex.Message}"));
+        }
     }
 
     private void InitializeTray()
@@ -254,6 +385,7 @@ public partial class MainWindow : Window
             BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
             SetAnimatedText(LogText, "Ari, esperando el primer mensaje de la extensión");
             SetAnimatedText(BrowserStatus, "Ari, abre el popup y pulsa «Conectar con Arideev» para autorizar el puente.");
+            SetAnimatedText(BrowserDiagnostics, "Ari, abre Suno, conecta la extensión desde su popup y recarga la pestaña con Ctrl+R.");
             await _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled, _settings.GetPresenceTemplates());
         }
         catch (Exception ex)
@@ -263,6 +395,7 @@ public partial class MainWindow : Window
             BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(255, 112, 133));
             SetAnimatedText(BrowserStatus, "Ari, el navegador no está disponible");
             SetAnimatedText(LogText, AriMessages.Error(ex.Message));
+            NotifyError("Ari, no pude iniciar el conector", ex.Message);
         }
     }
 
@@ -282,9 +415,10 @@ public partial class MainWindow : Window
         var now = DateTimeOffset.UtcNow;
         _lastExtensionReport = now;
 
-        BrowserDiagnostics.Text = string.IsNullOrWhiteSpace(next.DiagnosticMessage)
-            ? $"Ari, diagnóstico: MediaSession={next.MediaSessionState}; audio={next.AudioElementCount}; vídeo={next.VideoElementCount}; reproduciendo={next.PlayingMediaCount}"
-            : $"Ari, diagnóstico: {next.DiagnosticMessage}";
+        SetAnimatedText(BrowserDiagnostics, BuildPlaybackDiagnosis(next));
+
+        if (next.DiagnosticMessage.StartsWith("Error", StringComparison.OrdinalIgnoreCase))
+            NotifyError("Ari, falló el detector de Suno", next.DiagnosticMessage);
 
         if (next.HasTrack)
         {
@@ -330,6 +464,41 @@ public partial class MainWindow : Window
         await RefreshSelectedTrackAsync();
     }
 
+    private static string BuildPlaybackDiagnosis(TrackInfo track)
+    {
+        var diagnostic = track.DiagnosticMessage ?? "";
+        if (diagnostic.StartsWith("Error en el detector", StringComparison.OrdinalIgnoreCase)
+            || diagnostic.StartsWith("Error en detector", StringComparison.OrdinalIgnoreCase))
+        {
+            var detail = diagnostic.Length > 210 ? diagnostic[..210] + "…" : diagnostic;
+            return AriMessages.Error($"el detector de Suno encontró un problema. Recarga la pestaña; detalle: {detail}");
+        }
+
+        if (track.HasTrack)
+            return track.IsPlaying
+                ? $"¡Listo, Ari! Detecté «{track.Title}» de {track.Artist} y ya puedo compartirlo en Discord."
+                : $"Ari, encontré «{track.Title}», pero Suno indica que está en pausa. Reanúdala para actualizar Discord.";
+
+        var state = track.MediaSessionState.ToLowerInvariant();
+        if (!track.MediaSessionAvailable && track.AudioElementCount == 0 && track.VideoElementCount == 0)
+            return "Ari, la extensión ya habla con la app, pero aún no ve el reproductor. Abre Suno, recarga con Ctrl+R y pulsa reproducir.";
+
+        if (track.MediaSessionState.Equals("paused", StringComparison.OrdinalIgnoreCase)
+            || track.AudioElementCount > 0 && track.PlayingMediaCount == 0)
+            return "Ari, encontré audio pero parece pausado. Reanuda la canción y comprueba que el volumen de la pestaña no esté silenciado.";
+
+        if (track.VideoElementCount > 0 && track.AudioElementCount == 0)
+            return "Ari, veo contenido en Suno, pero no una pista de audio. Abre una canción y espera a que empiece a sonar.";
+
+        if (track.MediaSessionHasMetadata)
+            return "Ari, Suno ya comparte los datos de la canción, pero la reproducción aún no arrancó. Pulsa Play y espera unos segundos.";
+
+        if (!track.MediaSessionAvailable || state is "unknown" or "no disponible")
+            return "Ari, el navegador no comparte el estado de reproducción. Usa Brave, Chrome o Edge, recarga Suno y vuelve a conectar la extensión.";
+
+        return "Ari, la extensión está conectada y espera una canción reproducible. Abre Suno y pulsa Play.";
+    }
+
     private async Task RefreshSelectedTrackAsync()
     {
         var now = DateTimeOffset.UtcNow;
@@ -354,7 +523,7 @@ public partial class MainWindow : Window
             SetAnimatedText(TrackArtist, "Abre Suno en Brave, Chrome o Edge");
             SetAnimatedText(TrackAlbum, "En cuanto empiece a sonar, aparecerá aquí.");
             SourceText.Text = "SIN FUENTE";
-            SetAnimatedText(PlaybackText, "Sin reproducción detectada");
+            SetAnimatedText(PlaybackText, "Ari, no detecto reproducción");
             SetAnimatedText(PlaybackDetail, PlaybackText.Text);
             PlaybackDot.Fill = new SolidColorBrush(MediaColor.FromRgb(105, 103, 115));
             Equalizer.Opacity = 0.35;
@@ -400,6 +569,8 @@ public partial class MainWindow : Window
         AnimateEqualizer(track.IsPlaying);
         SetAnimatedText(BrowserStatus, "Ari, Suno está conectado");
         BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(115, 224, 176));
+        if (changed && track.IsPlaying && _settings.NotifyOnTrackChanges)
+            _tray?.ShowBalloonTip(3000, "Ari, canción detectada", $"{track.Title} · {track.Artist}", Forms.ToolTipIcon.Info);
 
         // Publish metadata immediately; loading an artwork URL must never delay a song switch.
         var coverTask = UpdateCoverAsync(track.CoverUrl);
@@ -455,7 +626,13 @@ public partial class MainWindow : Window
         var now = DateTimeOffset.UtcNow;
         if (!_lastExtensionReport.HasValue || now - _lastExtensionReport.Value > TimeSpan.FromSeconds(8))
         {
-            SetAnimatedText(BrowserStatus, "Ari, no llegan datos recientes; recarga Suno en el navegador.");
+            var hasNeverReported = !_lastExtensionReport.HasValue;
+            SetAnimatedText(BrowserStatus, hasNeverReported
+                ? "Ari, esperando la extensión del navegador"
+                : "Ari, se perdió la señal del navegador");
+            SetAnimatedText(BrowserDiagnostics, hasNeverReported
+                ? "Ari, abre el icono de la extensión, pulsa Conectar y luego recarga Suno con Ctrl+R."
+                : "Ari, la extensión dejó de enviar datos. Comprueba que Suno siga abierto y recarga la pestaña.");
             BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
         }
         var hasExpiredSources = _tracksBySource.Any(entry =>
@@ -551,7 +728,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            _tray?.ShowBalloonTip(3500, "Ari, Discord no respondió", ex.Message, Forms.ToolTipIcon.Error);
+            NotifyError("Ari, Discord no respondió", ex.Message);
         }
     }
 
@@ -613,12 +790,12 @@ public partial class MainWindow : Window
                 case UpdateCheckStatus.NoRelease:
                     UpdateStatus.Text = "Ari, todavía no hay versiones publicadas.";
                     UpdateDetailsText.Text = "En cuanto salga una, te aviso por aquí.";
-                    if (notifyInTray) _tray?.ShowBalloonTip(2500, "SunoSync", "Ari, todavía no hay versiones publicadas.", Forms.ToolTipIcon.Info);
+                    if (notifyInTray && _settings.NotifyOnUpdates) _tray?.ShowBalloonTip(2500, "SunoSync", "Ari, todavía no hay versiones publicadas.", Forms.ToolTipIcon.Info);
                     break;
                 case UpdateCheckStatus.UpToDate:
                     UpdateStatus.Text = $"Ari, ya tienes la versión {result.Version}.";
                     UpdateDetailsText.Text = "Todo al día; puedes seguir escuchando.";
-                    if (notifyInTray) _tray?.ShowBalloonTip(2500, "SunoSync", $"Ari, ya tienes la versión {result.Version}.", Forms.ToolTipIcon.Info);
+                    if (notifyInTray && _settings.NotifyOnUpdates) _tray?.ShowBalloonTip(2500, "SunoSync", $"Ari, ya tienes la versión {result.Version}.", Forms.ToolTipIcon.Info);
                     break;
                 case UpdateCheckStatus.Downloaded:
                     _pendingUpdateInstaller = result.InstallerPath
@@ -631,7 +808,8 @@ public partial class MainWindow : Window
                     InstallUpdateButton.Visibility = Visibility.Visible;
                     _trayInstallUpdateItem!.Enabled = true;
                     _trayInstallUpdateItem.Visible = true;
-                    _tray?.ShowBalloonTip(3500, "Actualización lista", $"Ari, la versión {result.Version} ya está lista para instalar.", Forms.ToolTipIcon.Info);
+                    if (_settings.NotifyOnUpdates)
+                        _tray?.ShowBalloonTip(3500, "Actualización lista", $"Ari, la versión {result.Version} ya está lista para instalar.", Forms.ToolTipIcon.Info);
                     break;
             }
         }
@@ -642,6 +820,7 @@ public partial class MainWindow : Window
             UpdateProgress.Visibility = Visibility.Collapsed;
             UpdateDetailsText.Text = AriMessages.Error(ex.Message.Length > 240 ? ex.Message[..240] : ex.Message);
             SetAnimatedText(LogText, AriMessages.Error($"falló la comprobación de actualizaciones: {ex.Message}"));
+            NotifyError("Ari, falló la actualización", ex.Message);
         }
         finally { _updateCheckGate.Release(); }
     }
@@ -656,7 +835,8 @@ public partial class MainWindow : Window
         _settings.LastNotifiedUpdateVersion = version;
         try { SaveSettings(); }
         catch (Exception ex) { SetAnimatedText(LogText, AriMessages.Error($"no pude guardar el aviso de actualización: {ex.Message}")); }
-        _tray?.ShowBalloonTip(4500, "Hay una versión nueva", $"Ari, ya está disponible la versión {version}. Estoy descargándola.", Forms.ToolTipIcon.Info);
+        if (_settings.NotifyOnUpdates)
+            _tray?.ShowBalloonTip(4500, "Hay una versión nueva", $"Ari, ya está disponible la versión {version}. Estoy descargándola.", Forms.ToolTipIcon.Info);
     }
 
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
@@ -711,6 +891,11 @@ public partial class MainWindow : Window
         _settings.PlayingStateTemplate = PlayingStateTemplateBox.Text.Trim();
         _settings.PausedDetailsTemplate = PausedDetailsTemplateBox.Text.Trim();
         _settings.PausedPresenceText = PausedPresenceTextBox.Text.Trim();
+        _settings.NotifyOnUpdates = NotifyOnUpdates.IsChecked == true;
+        _settings.NotifyOnErrors = NotifyOnErrors.IsChecked == true;
+        _settings.NotifyOnTrackChanges = NotifyOnTrackChanges.IsChecked == true;
+        if (ThemeSelector.SelectedValue is string selectedTheme && ThemePalettes.ContainsKey(selectedTheme))
+            _settings.Theme = selectedTheme;
         SaveSettings();
         UpdateStartupRegistration(_settings.StartWithWindows);
     }
@@ -760,6 +945,7 @@ public partial class MainWindow : Window
         {
             SetAnimatedText(DiscordStatus, AriMessages.Error($"Discord no pasó la prueba: {ex.Message}"));
             SetAnimatedText(LogText, AriMessages.Error("falló la prueba de Rich Presence."));
+            NotifyError("Ari, Discord no pasó la prueba", ex.Message);
         }
     }
 
@@ -849,6 +1035,10 @@ public sealed class AppSettings
     public string PausedPresenceText { get; set; } = "En pausa · {artista}";
     public bool DeveloperModeEnabled { get; set; }
     public string LastNotifiedUpdateVersion { get; set; } = "";
+    public string Theme { get; set; } = "rose";
+    public bool NotifyOnUpdates { get; set; } = true;
+    public bool NotifyOnErrors { get; set; } = true;
+    public bool NotifyOnTrackChanges { get; set; }
 
     public PresenceTemplates GetPresenceTemplates() => new()
     {
