@@ -34,23 +34,15 @@ jobs:
         shell: pwsh
         run: .\Scripts\Build-Windows.ps1 -SkipInstaller
 
-      - name: Sign application and build signed installer
+      - name: Build installer and optionally sign binaries
         shell: pwsh
         env:
           SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
           SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:SIGNING_PFX_BASE64) -or [string]::IsNullOrWhiteSpace($env:SIGNING_PFX_PASSWORD)) {
-            throw "Configure WINDOWS_SIGNING_PFX_BASE64 and WINDOWS_SIGNING_PFX_PASSWORD in GitHub Actions secrets before publishing a release."
-          }
-
+          $hasSigningSecrets = -not [string]::IsNullOrWhiteSpace($env:SIGNING_PFX_BASE64) -and
+            -not [string]::IsNullOrWhiteSpace($env:SIGNING_PFX_PASSWORD)
           $programFilesX86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
-          $signtoolPattern = Join-Path $programFilesX86 "Windows Kits\10\bin\*\x64\signtool.exe"
-          $signtool = Get-ChildItem -Path $signtoolPattern -File -ErrorAction SilentlyContinue |
-            Sort-Object FullName -Descending |
-            Select-Object -First 1
-          if (-not $signtool) { throw "Windows SDK SignTool was not found on the runner." }
-
           $isccCandidates = @(
             (Join-Path $programFilesX86 "Inno Setup 7\ISCC.exe"),
             (Join-Path $programFilesX86 "Inno Setup 6\ISCC.exe"),
@@ -65,26 +57,38 @@ jobs:
           $pfxPath = Join-Path $env:RUNNER_TEMP "sunosync-signing.pfx"
           $importedCerts = @()
           try {
-            $pfxBytes = [Convert]::FromBase64String($env:SIGNING_PFX_BASE64)
-            [IO.File]::WriteAllBytes($pfxPath, $pfxBytes)
-            $securePassword = ConvertTo-SecureString $env:SIGNING_PFX_PASSWORD -AsPlainText -Force
-            $importedCerts = @(Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation Cert:\CurrentUser\My -Password $securePassword)
-            $signingCert = $importedCerts | Where-Object { $_.HasPrivateKey } | Select-Object -First 1
-            if (-not $signingCert) { throw "The PFX does not contain an accessible private key." }
-            if ($signingCert.Subject -notmatch "CN=aarideev") { throw "The signing certificate subject must be CN=aarideev." }
-            if ($signingCert.NotAfter -le (Get-Date)) { throw "The signing certificate has expired." }
-            $signingThumbprint = $signingCert.Thumbprint
+            if ($hasSigningSecrets) {
+              $signtoolPattern = Join-Path $programFilesX86 "Windows Kits\10\bin\*\x64\signtool.exe"
+              $signtool = Get-ChildItem -Path $signtoolPattern -File -ErrorAction SilentlyContinue |
+                Sort-Object FullName -Descending |
+                Select-Object -First 1
+              if (-not $signtool) { throw "Windows SDK SignTool was not found on the runner." }
 
-            $appExe = Join-Path $env:GITHUB_WORKSPACE "publish\ArideevSunoPresence.exe"
-            & $signtool.FullName sign /sha1 $signingThumbprint /s My /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $appExe
-            if ($LASTEXITCODE -ne 0) { throw "SignTool failed to sign the application (exit code $LASTEXITCODE)." }
+              $pfxBytes = [Convert]::FromBase64String($env:SIGNING_PFX_BASE64)
+              [IO.File]::WriteAllBytes($pfxPath, $pfxBytes)
+              $securePassword = ConvertTo-SecureString $env:SIGNING_PFX_PASSWORD -AsPlainText -Force
+              $importedCerts = @(Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation Cert:\CurrentUser\My -Password $securePassword)
+              $signingCert = $importedCerts | Where-Object { $_.HasPrivateKey } | Select-Object -First 1
+              if (-not $signingCert) { throw "The PFX does not contain an accessible private key." }
+              if ($signingCert.Subject -notmatch "CN=aarideev") { throw "The signing certificate subject must be CN=aarideev." }
+              if ($signingCert.NotAfter -le (Get-Date)) { throw "The signing certificate has expired." }
+              $signingThumbprint = $signingCert.Thumbprint
+
+              $appExe = Join-Path $env:GITHUB_WORKSPACE "publish\ArideevSunoPresence.exe"
+              & $signtool.FullName sign /sha1 $signingThumbprint /s My /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $appExe
+              if ($LASTEXITCODE -ne 0) { throw "SignTool failed to sign the application (exit code $LASTEXITCODE)." }
+            } else {
+              Write-Warning "Signing secrets are not configured; publishing an unsigned installer."
+            }
 
             & $iscc ".\Installer\ArideevSunoPresence.iss" "/DMyAppVersion=$releaseVersion"
             if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE." }
 
-            $installer = Join-Path $env:GITHUB_WORKSPACE "dist\ArideevSunoPresence-Setup-x64-$releaseVersion.exe"
-            & $signtool.FullName sign /sha1 $signingThumbprint /s My /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $installer
-            if ($LASTEXITCODE -ne 0) { throw "SignTool failed to sign the installer (exit code $LASTEXITCODE)." }
+            if ($hasSigningSecrets) {
+              $installer = Join-Path $env:GITHUB_WORKSPACE "dist\ArideevSunoPresence-Setup-x64-$releaseVersion.exe"
+              & $signtool.FullName sign /sha1 $signingThumbprint /s My /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $installer
+              if ($LASTEXITCODE -ne 0) { throw "SignTool failed to sign the installer (exit code $LASTEXITCODE)." }
+            }
           }
           finally {
             foreach ($cert in $importedCerts) {
