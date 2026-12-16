@@ -248,7 +248,7 @@ public partial class MainWindow : Window
                     SetAnimatedText(BrowserStatus, AriMessages.ForStatus(message));
             })));
             await _bridge.StartAsync();
-            SetAnimatedText(ConnectionText, "Puente local activo · Ari, ya casi está");
+            SetAnimatedText(ConnectionText, "Ari, el puente local ya está activo");
             StatusDot.Fill = new SolidColorBrush(MediaColor.FromRgb(115, 224, 176));
             SetAnimatedText(BrowserStatus, "Ari, el puente escucha en Chrome y Edge");
             BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
