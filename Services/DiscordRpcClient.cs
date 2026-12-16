@@ -22,7 +22,7 @@ public sealed class DiscordRpcClient : IAsyncDisposable
     public bool IsConnected => _ready && _pipe?.IsConnected == true;
     public event Action<string>? ConnectionChanged;
 
-    public async Task SetActivityAsync(string appId, TrackInfo track, DateTimeOffset? playbackStartedAt, CancellationToken cancellationToken = default)
+    public async Task SetActivityAsync(string appId, TrackInfo track, DateTimeOffset? playbackStartedAt, CancellationToken cancellationToken = default, string? pausedPresenceText = null)
     {
         await EnsureConnectedAsync(appId, cancellationToken).ConfigureAwait(false);
 
@@ -33,7 +33,7 @@ public sealed class DiscordRpcClient : IAsyncDisposable
             ["details"] = Limit(track.Title, 128),
             ["state"] = track.IsPlaying
                 ? Limit(track.Artist, 128)
-                : Limit($"En pausa · {track.Artist}", 128),
+                : FormatPausedPresence(pausedPresenceText, track),
             ["assets"] = BuildAssets(track)
         };
 
@@ -53,6 +53,18 @@ public sealed class DiscordRpcClient : IAsyncDisposable
         await SendCommandAndWaitAsync("SET_ACTIVITY",
             new Dictionary<string, object?> { ["pid"] = Environment.ProcessId, ["activity"] = activity },
             cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string FormatPausedPresence(string? template, TrackInfo track)
+    {
+        var state = string.IsNullOrWhiteSpace(template) ? "En pausa · {artista}" : template.Trim();
+        state = state
+            .Replace("{artista}", track.Artist, StringComparison.OrdinalIgnoreCase)
+            .Replace("{cancion}", track.Title, StringComparison.OrdinalIgnoreCase)
+            .Replace('\r', ' ')
+            .Replace('\n', ' ')
+            .Trim();
+        return Limit(string.IsNullOrWhiteSpace(state) ? "En pausa" : state, 128);
     }
 
     public async Task ClearActivityAsync(string appId, CancellationToken cancellationToken = default)

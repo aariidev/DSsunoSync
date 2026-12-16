@@ -1,6 +1,6 @@
 #define MyAppName "SunoSync by aarideev"
 #ifndef MyAppVersion
-#define MyAppVersion "0.3.17"
+#define MyAppVersion "0.3.18"
 #endif
 #define MyAppPublisher "aarideev"
 #define MyAppExeName "ArideevSunoPresence.exe"

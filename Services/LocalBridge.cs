@@ -111,7 +111,7 @@ public sealed class LocalBridge : IDisposable
                     {
                         ok = true,
                         service = "SunoSync by aarideev",
-                        version = "0.3.17"
+                        version = "0.3.18"
                     });
                     await WriteResponseAsync(stream, 200, "OK", healthJson,
                         corsHeaders, cancellationToken).ConfigureAwait(false);

@@ -14,7 +14,8 @@ public enum UpdateCheckStatus
     Downloaded
 }
 
-public sealed record UpdateCheckResult(UpdateCheckStatus Status, Version? Version, string? InstallerPath);
+public sealed record UpdateCheckResult(UpdateCheckStatus Status, Version? Version, string? InstallerPath, string? ReleaseNotes = null);
+public sealed record UpdateDownloadProgress(long DownloadedBytes, long? TotalBytes);
 
 public sealed class GitHubUpdateService
 {
@@ -24,13 +25,16 @@ public sealed class GitHubUpdateService
     private static readonly Uri LatestReleasePageUri = new("https://github.com/aariidev/DSsunoSync/releases/latest");
     private static readonly HttpClient Http = CreateHttpClient();
 
-    public async Task<UpdateCheckResult> CheckAndDownloadAsync(Version currentVersion, CancellationToken cancellationToken = default)
+    public async Task<UpdateCheckResult> CheckAndDownloadAsync(
+        Version currentVersion,
+        CancellationToken cancellationToken = default,
+        IProgress<UpdateDownloadProgress>? progress = null)
     {
         using var releaseResponse = await Http.GetAsync(LatestReleaseUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (releaseResponse.StatusCode == HttpStatusCode.NotFound)
             return new UpdateCheckResult(UpdateCheckStatus.NoRelease, null, null);
         if (await IsRateLimitResponseAsync(releaseResponse, cancellationToken))
-            return await CheckAndDownloadFromReleasePageAsync(currentVersion, cancellationToken);
+            return await CheckAndDownloadFromReleasePageAsync(currentVersion, cancellationToken, progress);
         releaseResponse.EnsureSuccessStatusCode();
 
         await using var releaseStream = await releaseResponse.Content.ReadAsStreamAsync(cancellationToken);
@@ -41,6 +45,9 @@ public sealed class GitHubUpdateService
         var latestVersion = ParseReleaseVersion(tag);
         if (IsUpToDate(currentVersion, latestVersion))
             return new UpdateCheckResult(UpdateCheckStatus.UpToDate, latestVersion, null);
+        var releaseNotes = root.TryGetProperty("body", out var bodyElement) && bodyElement.ValueKind == JsonValueKind.String
+            ? bodyElement.GetString()
+            : null;
 
         var installerName = $"ArideevSunoPresence-Setup-x64-{latestVersion}.exe";
         var installerAsset = FindAsset(root, installerName)
@@ -62,11 +69,11 @@ public sealed class GitHubUpdateService
                 throw new InvalidDataException("El archivo SHA-256 publicado es demasiado grande.");
             checksumUri = GetDownloadUri(checksumAsset);
         }
-        return await DownloadAndVerifyAsync(latestVersion, installerUri, expectedHash, checksumUri, cancellationToken);
+        return await DownloadAndVerifyAsync(latestVersion, installerUri, expectedHash, checksumUri, cancellationToken, progress, releaseNotes);
     }
 
     private static async Task<UpdateCheckResult> CheckAndDownloadFromReleasePageAsync(
-        Version currentVersion, CancellationToken cancellationToken)
+        Version currentVersion, CancellationToken cancellationToken, IProgress<UpdateDownloadProgress>? progress)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, LatestReleasePageUri);
         request.Headers.Accept.Clear();
@@ -93,7 +100,9 @@ public sealed class GitHubUpdateService
             GetReleaseAssetUri(tag, installerName),
             expectedHash: null,
             GetReleaseAssetUri(tag, installerName + ".sha256"),
-            cancellationToken);
+            cancellationToken,
+            progress,
+            releaseNotes: null);
     }
 
     private static bool IsUpToDate(Version currentVersion, Version latestVersion)
@@ -113,7 +122,7 @@ public sealed class GitHubUpdateService
 
     private static async Task<UpdateCheckResult> DownloadAndVerifyAsync(
         Version version, Uri installerUri, string? expectedHash, Uri? checksumUri,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IProgress<UpdateDownloadProgress>? progress, string? releaseNotes)
     {
         if (expectedHash is null)
         {
@@ -132,7 +141,7 @@ public sealed class GitHubUpdateService
         var temporaryPath = installerPath + ".download";
         try
         {
-            await DownloadInstallerAsync(installerUri, temporaryPath, cancellationToken);
+            await DownloadInstallerAsync(installerUri, temporaryPath, cancellationToken, progress);
             string actualHash;
             await using (var file = File.OpenRead(temporaryPath))
                 actualHash = Convert.ToHexString(await SHA256.HashDataAsync(file, cancellationToken));
@@ -145,7 +154,7 @@ public sealed class GitHubUpdateService
             if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
         }
 
-        return new UpdateCheckResult(UpdateCheckStatus.Downloaded, version, installerPath);
+        return new UpdateCheckResult(UpdateCheckStatus.Downloaded, version, installerPath, releaseNotes);
     }
 
     private static async Task<string> DownloadChecksumAsync(Uri checksumUri, CancellationToken cancellationToken)
@@ -231,7 +240,8 @@ public sealed class GitHubUpdateService
             : null;
     }
 
-    private static async Task DownloadInstallerAsync(Uri uri, string destination, CancellationToken cancellationToken)
+    private static async Task DownloadInstallerAsync(
+        Uri uri, string destination, CancellationToken cancellationToken, IProgress<UpdateDownloadProgress>? progress)
     {
         using var response = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         response.EnsureSuccessStatusCode();
@@ -242,6 +252,8 @@ public sealed class GitHubUpdateService
         await using var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
         var buffer = new byte[81920];
         long totalBytes = 0;
+        var expectedBytes = response.Content.Headers.ContentLength;
+        progress?.Report(new UpdateDownloadProgress(0, expectedBytes));
         int bytesRead;
         while ((bytesRead = await input.ReadAsync(buffer, cancellationToken)) > 0)
         {
@@ -249,6 +261,7 @@ public sealed class GitHubUpdateService
             if (totalBytes > MaxInstallerBytes)
                 throw new InvalidDataException("El instalador supera el tamaño máximo permitido.");
             await output.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
+            progress?.Report(new UpdateDownloadProgress(totalBytes, expectedBytes));
         }
         if (totalBytes == 0) throw new InvalidDataException("GitHub entregó un instalador vacío.");
     }

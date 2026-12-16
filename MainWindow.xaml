@@ -199,7 +199,7 @@
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Background="#17161E" BorderBrush="#34313C" BorderThickness="1" CornerRadius="999" Padding="10,7" Margin="0,0,12,0">
-                        <TextBlock x:Name="VersionText" Text="0.3.17" Foreground="#8C8795" FontSize="10" FontFamily="Consolas"/>
+                        <TextBlock x:Name="VersionText" Text="0.3.18" Foreground="#8C8795" FontSize="10" FontFamily="Consolas"/>
                     </Border>
                     <Border Background="#17161E" BorderBrush="#34313C" BorderThickness="1" CornerRadius="999" Padding="13,9">
                         <StackPanel Orientation="Horizontal">
@@ -336,6 +336,12 @@
                                 </CheckBox>
                             </StackPanel>
 
+                            <StackPanel Margin="0,15,0,0">
+                                <TextBlock Text="TEXTO DE DISCORD AL PAUSAR" Foreground="#AAA5B1" FontSize="9" FontFamily="Consolas" Margin="0,0,0,7"/>
+                                <TextBox x:Name="PausedPresenceTextBox" MaxLength="120" ToolTip="Texto que aparece en Discord cuando Suno está pausado"/>
+                                <TextBlock Text="Puedes usar {artista} y {cancion}. Déjalo vacío para usar el texto predeterminado." Foreground="#777380" FontSize="9" TextWrapping="Wrap" Margin="1,6,0,0"/>
+                            </StackPanel>
+
                             <Button x:Name="SaveButton" Click="SaveButton_Click" Background="{StaticResource PrimaryFill}" BorderThickness="0" Margin="0,12,0,0" Padding="12,12">
                                 <Grid Width="230"><TextBlock Text="Guardar cambios" HorizontalAlignment="Center"/><TextBlock Text="↗" HorizontalAlignment="Right" Foreground="#F6D4E5" FontSize="15" Margin="0,-2,2,0"/></Grid>
                             </Button>
@@ -380,6 +386,9 @@
                                 <TextBlock x:Name="UpdateStatus" Text="Actualizaciones: comprobando…" Foreground="#777380" FontSize="9" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 <Button x:Name="CheckUpdatesButton" Grid.Column="1" Content="↻" Click="CheckUpdates_Click" Background="Transparent" BorderThickness="0" Foreground="#A9A2B0" FontSize="16" Padding="5,0" ToolTip="Comprobar actualizaciones"/>
                             </Grid>
+                            <ProgressBar x:Name="UpdateProgress" Height="4" Margin="0,5,0,0" Minimum="0" Maximum="100" Value="0" Visibility="Collapsed"/>
+                            <TextBlock x:Name="UpdateDetailsText" Text="El instalador se verifica con SHA-256 antes de instalarse." Foreground="#777380" FontSize="9" TextWrapping="Wrap" MaxHeight="50" Margin="0,5,0,0"/>
+                            <Button x:Name="InstallUpdateButton" Content="Instalar actualización y salir" Click="InstallUpdate_Click" Background="#26242D" BorderBrush="#34313B" Foreground="#E5E0E8" FontSize="10" Padding="9,8" Margin="0,7,0,0" Visibility="Collapsed"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>

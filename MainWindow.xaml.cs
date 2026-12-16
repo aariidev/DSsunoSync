@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private LocalBridge? _bridge;
     private readonly PresenceCoordinator _presence = new();
     private readonly GitHubUpdateService _updateService = new();
+    private readonly SemaphoreSlim _updateCheckGate = new(1, 1);
     private readonly CancellationTokenSource _updateCheckCancellation = new();
     private string? _pendingUpdateInstaller;
     private static readonly HttpClient CoverHttp = CreateCoverHttpClient();
@@ -32,6 +33,7 @@ public partial class MainWindow : Window
     private Forms.NotifyIcon? _tray;
     private System.Drawing.Icon? _trayAppIcon;
     private Forms.ToolStripMenuItem? _trayPresenceItem;
+    private Forms.ToolStripMenuItem? _trayInstallUpdateItem;
     private sealed class BrowserTrackState
     {
         public required TrackInfo Track { get; set; }
@@ -126,6 +128,7 @@ public partial class MainWindow : Window
         ClientIdBox.Text = _settings.DiscordApplicationId;
         PresenceEnabled.IsChecked = _settings.Enabled;
         StartWithWindows.IsChecked = _settings.StartWithWindows;
+        PausedPresenceTextBox.Text = _settings.PausedPresenceText;
     }
 
     private void InitializeTray()
@@ -138,11 +141,22 @@ public partial class MainWindow : Window
             PresenceEnabled.IsChecked = !(PresenceEnabled.IsChecked == true);
             _settings.Enabled = PresenceEnabled.IsChecked == true;
             SaveSettings();
-            _ = _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled);
+            _ = _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled, _settings.PausedPresenceText);
             UpdateTrayLabel();
         }))) { Checked = true, CheckOnClick = false };
         menu.Items.Add(_trayPresenceItem);
-        menu.Items.Add("Salir", null, (_, _) => Dispatcher.BeginInvoke(new Action(ExitApplication)));
+        menu.Items.Add("Abrir Suno", null, (_, _) => Dispatcher.BeginInvoke(new Action(OpenSuno)));
+        menu.Items.Add("Probar conexión con Discord", null, (_, _) => Dispatcher.BeginInvoke(new Action(() => _ = TestDiscordFromTrayAsync())));
+        menu.Items.Add("Comprobar actualizaciones", null, (_, _) => Dispatcher.BeginInvoke(new Action(() => _ = CheckForUpdatesAsync(_updateCheckCancellation.Token, notifyInTray: true))));
+        _trayInstallUpdateItem = new Forms.ToolStripMenuItem("Instalar actualización y salir")
+        {
+            Enabled = false,
+            Visible = false
+        };
+        _trayInstallUpdateItem.Click += (_, _) => Dispatcher.BeginInvoke(new Action(() => _ = ExitApplicationAsync(installUpdate: true)));
+        menu.Items.Add(_trayInstallUpdateItem);
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("Salir", null, (_, _) => Dispatcher.BeginInvoke(new Action(() => _ = ExitApplicationAsync())));
         var executablePath = Environment.ProcessPath;
         _trayAppIcon = !string.IsNullOrWhiteSpace(executablePath)
             ? System.Drawing.Icon.ExtractAssociatedIcon(executablePath) ?? (System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone()
@@ -205,7 +219,7 @@ public partial class MainWindow : Window
             BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
             LogText.Text = "Esperando el primer mensaje de la extensión";
             BrowserStatus.Text = "Extensión: abre su popup y pulsa «Conectar con Arideev» para autorizar el puente local.";
-            await _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled);
+            await _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled, _settings.PausedPresenceText);
         }
         catch (Exception ex)
         {
@@ -314,7 +328,7 @@ public partial class MainWindow : Window
             _lastCoverUrl = null;
             CoverImage.Source = null;
             CoverImage.Visibility = Visibility.Collapsed;
-            await _presence.UpdateTrackAsync(new TrackInfo { HasTrack = false }, _settings.DiscordApplicationId, _settings.Enabled);
+            await _presence.UpdateTrackAsync(new TrackInfo { HasTrack = false }, _settings.DiscordApplicationId, _settings.Enabled, _settings.PausedPresenceText);
             return;
         }
 
@@ -351,7 +365,7 @@ public partial class MainWindow : Window
 
         // Publish metadata immediately; loading an artwork URL must never delay a song switch.
         var coverTask = UpdateCoverAsync(track.CoverUrl);
-        await _presence.UpdateTrackAsync(track, _settings.DiscordApplicationId, _settings.Enabled);
+        await _presence.UpdateTrackAsync(track, _settings.DiscordApplicationId, _settings.Enabled, _settings.PausedPresenceText);
         await coverTask;
     }
 
@@ -424,34 +438,92 @@ public partial class MainWindow : Window
         await _presence.RetryAsync(_settings.Enabled);
     }
 
-    private async Task CheckForUpdatesAsync(CancellationToken cancellationToken)
+    private async Task TestDiscordFromTrayAsync()
+    {
+        try
+        {
+            await _presence.TestDiscordAsync(_settings.DiscordApplicationId, _settings.Enabled);
+            _tray?.ShowBalloonTip(2500, "Prueba de Discord", "La prueba RPC se ha completado.", Forms.ToolTipIcon.Info);
+        }
+        catch (Exception ex)
+        {
+            _tray?.ShowBalloonTip(3500, "No se pudo probar Discord", ex.Message, Forms.ToolTipIcon.Error);
+        }
+    }
+
+    private async Task CheckForUpdatesAsync(CancellationToken cancellationToken, bool notifyInTray = false)
     {
         if (!IsInstalledBuild())
         {
             UpdateStatus.Text = "Actualizaciones: instala la app para habilitarlas.";
             return;
         }
+        if (!_updateCheckGate.Wait(0)) return;
 
-        UpdateStatus.Text = "Actualizaciones: buscando una nueva versión...";
         try
         {
+            if (_pendingUpdateInstaller is not null && File.Exists(_pendingUpdateInstaller))
+            {
+                UpdateStatus.Text = "Hay una actualización lista para instalar.";
+                return;
+            }
+            _pendingUpdateInstaller = null;
+            InstallUpdateButton.Visibility = Visibility.Collapsed;
+            if (_trayInstallUpdateItem is not null)
+            {
+                _trayInstallUpdateItem.Enabled = false;
+                _trayInstallUpdateItem.Visible = false;
+            }
+
+            UpdateStatus.Text = "Actualizaciones: buscando una nueva versión...";
+            UpdateDetailsText.Text = "Consultando GitHub…";
+            UpdateProgress.Value = 0;
+            UpdateProgress.Visibility = Visibility.Collapsed;
             var assemblyVersion = GetType().Assembly.GetName().Version
                 ?? throw new InvalidOperationException("No se pudo determinar la versión instalada.");
             var currentVersion = new Version(assemblyVersion.Major, assemblyVersion.Minor, Math.Max(0, assemblyVersion.Build));
-            var result = await _updateService.CheckAndDownloadAsync(currentVersion, cancellationToken);
+            var progress = new Progress<UpdateDownloadProgress>(download =>
+            {
+                UpdateProgress.Visibility = Visibility.Visible;
+                if (download.TotalBytes is > 0)
+                {
+                    UpdateProgress.IsIndeterminate = false;
+                    UpdateProgress.Value = Math.Clamp(download.DownloadedBytes * 100d / download.TotalBytes.Value, 0, 100);
+                    UpdateStatus.Text = $"Actualización: {UpdateProgress.Value:0}%";
+                    UpdateDetailsText.Text = $"Descargado {FormatBytes(download.DownloadedBytes)} de {FormatBytes(download.TotalBytes.Value)}";
+                }
+                else
+                {
+                    UpdateProgress.IsIndeterminate = true;
+                    UpdateStatus.Text = "Actualización: descargando…";
+                    UpdateDetailsText.Text = $"Descargado {FormatBytes(download.DownloadedBytes)}";
+                }
+            });
+            var result = await _updateService.CheckAndDownloadAsync(currentVersion, cancellationToken, progress);
             switch (result.Status)
             {
                 case UpdateCheckStatus.NoRelease:
                     UpdateStatus.Text = "Actualizaciones: todavía no hay versiones publicadas.";
+                    UpdateDetailsText.Text = "Cuando se publique una versión, aparecerá aquí.";
+                    if (notifyInTray) _tray?.ShowBalloonTip(2500, "SunoSync", "Todavía no hay versiones publicadas.", Forms.ToolTipIcon.Info);
                     break;
                 case UpdateCheckStatus.UpToDate:
                     UpdateStatus.Text = $"Actualizaciones: tienes la versión {result.Version}.";
+                    UpdateDetailsText.Text = "Ya tienes la última versión.";
+                    if (notifyInTray) _tray?.ShowBalloonTip(2500, "SunoSync", $"Ya tienes la versión {result.Version}.", Forms.ToolTipIcon.Info);
                     break;
                 case UpdateCheckStatus.Downloaded:
                     _pendingUpdateInstaller = result.InstallerPath
                         ?? throw new InvalidDataException("La descarga no devolvió la ruta del instalador.");
-                    UpdateStatus.Text = $"Actualización {result.Version} descargada; se instalará al salir.";
-                    _tray?.ShowBalloonTip(3500, "Actualización lista", "Se instalará cuando elijas Salir desde la bandeja.", Forms.ToolTipIcon.Info);
+                    UpdateProgress.IsIndeterminate = false;
+                    UpdateProgress.Value = 100;
+                    UpdateProgress.Visibility = Visibility.Visible;
+                    UpdateStatus.Text = $"Actualización {result.Version} lista";
+                    UpdateDetailsText.Text = AppendReleaseNotes("Descarga completada y SHA-256 verificado.", result.ReleaseNotes);
+                    InstallUpdateButton.Visibility = Visibility.Visible;
+                    _trayInstallUpdateItem!.Enabled = true;
+                    _trayInstallUpdateItem.Visible = true;
+                    _tray?.ShowBalloonTip(3500, "Actualización lista", $"La versión {result.Version} está verificada y lista para instalar.", Forms.ToolTipIcon.Info);
                     break;
             }
         }
@@ -459,8 +531,11 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             UpdateStatus.Text = "Actualizaciones: no se pudo comprobar.";
+            UpdateProgress.Visibility = Visibility.Collapsed;
+            UpdateDetailsText.Text = ex.Message.Length > 240 ? ex.Message[..240] : ex.Message;
             LogText.Text = $"Actualización: {ex.Message}";
         }
+        finally { _updateCheckGate.Release(); }
     }
 
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
@@ -468,6 +543,28 @@ public partial class MainWindow : Window
         CheckUpdatesButton.IsEnabled = false;
         try { await CheckForUpdatesAsync(_updateCheckCancellation.Token); }
         finally { CheckUpdatesButton.IsEnabled = true; }
+    }
+
+    private async void InstallUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pendingUpdateInstaller is not null)
+            await ExitApplicationAsync(installUpdate: true);
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        var units = new[] { "B", "KB", "MB", "GB" };
+        double value = Math.Max(0, bytes);
+        var unit = 0;
+        while (value >= 1024 && unit < units.Length - 1) { value /= 1024; unit++; }
+        return $"{value:0.#} {units[unit]}";
+    }
+
+    private static string AppendReleaseNotes(string summary, string? notes)
+    {
+        var cleaned = (notes ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (cleaned.Length > 220) cleaned = cleaned[..220] + "…";
+        return string.IsNullOrWhiteSpace(cleaned) ? summary : $"{summary} Novedades: {cleaned}";
     }
 
     private static bool IsInstalledBuild()
@@ -489,6 +586,7 @@ public partial class MainWindow : Window
         _settings.DiscordApplicationId = ClientIdBox.Text.Trim();
         _settings.Enabled = PresenceEnabled.IsChecked == true;
         _settings.StartWithWindows = StartWithWindows.IsChecked == true;
+        _settings.PausedPresenceText = PausedPresenceTextBox.Text.Trim();
         SaveSettings();
         UpdateStartupRegistration(_settings.StartWithWindows);
     }
@@ -517,7 +615,7 @@ public partial class MainWindow : Window
             System.Windows.MessageBox.Show($"No se pudo guardar la configuración: {ex.Message}", "SunoSync by aarideev", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
-        await _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled);
+        await _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled, _settings.PausedPresenceText);
         LogText.Text = "Configuración guardada";
     }
 
@@ -543,7 +641,9 @@ public partial class MainWindow : Window
 
     private void OpenDiscordDeveloper_Click(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("https://discord.com/developers/applications") { UseShellExecute = true });
 
-    private void OpenSuno_Click(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("https://suno.com") { UseShellExecute = true });
+    private void OpenSuno_Click(object sender, RoutedEventArgs e) => OpenSuno();
+
+    private void OpenSuno() => Process.Start(new ProcessStartInfo("https://suno.com") { UseShellExecute = true });
 
     private void OpenExtensionPage_Click(object sender, RoutedEventArgs e)
     {
@@ -556,7 +656,7 @@ public partial class MainWindow : Window
         System.Windows.MessageBox.Show($"Para cargar la extensión local en cada navegador:\n\n1. Abre brave://extensions (Brave), chrome://extensions (Chrome) o edge://extensions (Edge).\n2. Activa Modo de desarrollador.\n3. Pulsa Cargar descomprimida.\n4. Selecciona la carpeta que se acaba de abrir en el Explorador.\n5. Si la extensión ya estaba instalada, pulsa Recargar.\n6. Pulsa el icono de Arideev en la barra del navegador y luego «Conectar con Arideev».\n7. Si el navegador pregunta por acceso local / loopback, pulsa «Permitir».\n8. Recarga Suno (Ctrl+R) y vuelve a reproducir la canción.\n\nLa extensión se instala una sola vez en cada navegador.", "Instalar conector de navegador", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
-    private async void ExitApplication()
+    private async Task ExitApplicationAsync(bool installUpdate = false)
     {
         if (_reallyExit) return;
         _reallyExit = true;
@@ -566,14 +666,14 @@ public partial class MainWindow : Window
         _bridge?.Dispose();
         try
         {
-            await _presence.ConfigureAsync(_settings.DiscordApplicationId, enabled: false);
+            await _presence.ConfigureAsync(_settings.DiscordApplicationId, enabled: false, pausedPresenceText: _settings.PausedPresenceText);
             await _presence.DisposeAsync();
         }
         catch { }
         if (_tray is not null) { _tray.Visible = false; _tray.Dispose(); _tray = null; }
         _trayAppIcon?.Dispose();
         _trayAppIcon = null;
-        if (_pendingUpdateInstaller is not null)
+        if (installUpdate && _pendingUpdateInstaller is not null)
         {
             try
             {
@@ -599,4 +699,5 @@ public sealed class AppSettings
     public string DiscordApplicationId { get; set; } = "";
     public bool Enabled { get; set; } = true;
     public bool StartWithWindows { get; set; }
+    public string PausedPresenceText { get; set; } = "En pausa · {artista}";
 }
