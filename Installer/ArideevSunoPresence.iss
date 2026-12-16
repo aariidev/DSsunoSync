@@ -2,6 +2,9 @@
 #ifndef MyAppVersion
 #define MyAppVersion "0.3.20"
 #endif
+#ifndef MyAppSourceDir
+#define MyAppSourceDir "..\publish"
+#endif
 #define MyAppPublisher "aarideev"
 #define MyAppExeName "ArideevSunoPresence.exe"
 
@@ -27,7 +30,7 @@ SetupIconFile=..\Assets\Arideev.ico
 Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"; GroupDescription: "Accesos directos:"; Flags: unchecked
 
 [Files]
-Source: "..\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#MyAppSourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\SunoSync by aarideev"; Filename: "{app}\{#MyAppExeName}"

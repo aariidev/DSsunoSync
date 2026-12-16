@@ -49,6 +49,7 @@ public partial class MainWindow : Window
     private DateTimeOffset? _lastExtensionReport;
     private bool _reallyExit;
     private bool _closingToTray;
+    private bool _equalizerAnimating;
     private AppSettings _settings = new();
 
     private static HttpClient CreateCoverHttpClient()
@@ -75,7 +76,7 @@ public partial class MainWindow : Window
         BrowserDiagnostics.Text = "Ari, esperando datos de Media Session y del reproductor.";
         _presence.StatusChanged += message => Dispatcher.BeginInvoke(new Action(() =>
         {
-            SetAnimatedText(DiscordStatus, $"Discord: {AriMessages.ForStatus(message)}");
+            SetAnimatedText(DiscordStatus, AriMessages.ForStatus(message));
             var normalized = message.ToLowerInvariant();
             DiscordDot.Fill = normalized.Contains("error", StringComparison.Ordinal)
                 || normalized.Contains("desconectado", StringComparison.Ordinal)
@@ -282,8 +283,8 @@ public partial class MainWindow : Window
         _lastExtensionReport = now;
 
         BrowserDiagnostics.Text = string.IsNullOrWhiteSpace(next.DiagnosticMessage)
-            ? $"MediaSession={next.MediaSessionState}; audio={next.AudioElementCount}; vídeo={next.VideoElementCount}; reproduciendo={next.PlayingMediaCount}"
-            : next.DiagnosticMessage;
+            ? $"Ari, diagnóstico: MediaSession={next.MediaSessionState}; audio={next.AudioElementCount}; vídeo={next.VideoElementCount}; reproduciendo={next.PlayingMediaCount}"
+            : $"Ari, diagnóstico: {next.DiagnosticMessage}";
 
         if (next.HasTrack)
         {
@@ -321,6 +322,7 @@ public partial class MainWindow : Window
                 SetAnimatedText(PlaybackDetail, PlaybackText.Text);
                 PlaybackDot.Fill = new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
                 Equalizer.Opacity = 0.35;
+                AnimateEqualizer(false);
                 SetAnimatedText(LogText, "Ari, recibí datos de Suno; aún no hay una pista activa");
             }
         }
@@ -356,6 +358,7 @@ public partial class MainWindow : Window
             SetAnimatedText(PlaybackDetail, PlaybackText.Text);
             PlaybackDot.Fill = new SolidColorBrush(MediaColor.FromRgb(105, 103, 115));
             Equalizer.Opacity = 0.35;
+            AnimateEqualizer(false);
             AnimateProgressTo(0);
             ElapsedText.Text = "00:00";
             DurationText.Text = "--:--";
@@ -394,6 +397,7 @@ public partial class MainWindow : Window
             ? new SolidColorBrush(MediaColor.FromRgb(115, 224, 176))
             : new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
         Equalizer.Opacity = track.IsPlaying ? 1 : 0.35;
+        AnimateEqualizer(track.IsPlaying);
         SetAnimatedText(BrowserStatus, "Ari, Suno está conectado");
         BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(115, 224, 176));
 
@@ -502,6 +506,37 @@ public partial class MainWindow : Window
             });
     }
 
+    private void AnimateEqualizer(bool isPlaying)
+    {
+        if (_equalizerAnimating == isPlaying) return;
+        _equalizerAnimating = isPlaying;
+        for (var index = 0; index < Equalizer.Children.Count; index++)
+        {
+            if (Equalizer.Children[index] is not System.Windows.Controls.Border bar) continue;
+            if (bar.RenderTransform is not ScaleTransform scale)
+            {
+                scale = new ScaleTransform(1, 1);
+                bar.RenderTransformOrigin = new System.Windows.Point(0.5, 1);
+                bar.RenderTransform = scale;
+            }
+            if (!isPlaying)
+            {
+                bar.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                scale.ScaleY = 1;
+                continue;
+            }
+
+            bar.BeginAnimation(ScaleTransform.ScaleYProperty,
+                new DoubleAnimation(0.45, 1, TimeSpan.FromMilliseconds(300))
+                {
+                    AutoReverse = true,
+                    BeginTime = TimeSpan.FromMilliseconds(index * 90),
+                    RepeatBehavior = RepeatBehavior.Forever,
+                    EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+                });
+        }
+    }
+
     private async Task RetryDiscordAsync()
     {
         await _presence.RetryAsync(_settings.Enabled);
@@ -558,14 +593,14 @@ public partial class MainWindow : Window
                 {
                     UpdateProgress.IsIndeterminate = false;
                     UpdateProgress.Value = Math.Clamp(download.DownloadedBytes * 100d / download.TotalBytes.Value, 0, 100);
-                    UpdateStatus.Text = $"Actualización: {UpdateProgress.Value:0}%";
-                    UpdateDetailsText.Text = $"Descargado {FormatBytes(download.DownloadedBytes)} de {FormatBytes(download.TotalBytes.Value)}";
+                    UpdateStatus.Text = $"Ari, descarga al {UpdateProgress.Value:0}%";
+                    UpdateDetailsText.Text = $"Ari, descargados {FormatBytes(download.DownloadedBytes)} de {FormatBytes(download.TotalBytes.Value)}";
                 }
                 else
                 {
                     UpdateProgress.IsIndeterminate = true;
-                    UpdateStatus.Text = "Actualización: descargando…";
-                    UpdateDetailsText.Text = $"Descargado {FormatBytes(download.DownloadedBytes)}";
+                    UpdateStatus.Text = "Ari, descargando la actualización…";
+                    UpdateDetailsText.Text = $"Ari, descargados {FormatBytes(download.DownloadedBytes)}";
                 }
             });
             var result = await _updateService.CheckAndDownloadAsync(
@@ -583,7 +618,7 @@ public partial class MainWindow : Window
                 case UpdateCheckStatus.UpToDate:
                     UpdateStatus.Text = $"Ari, ya tienes la versión {result.Version}.";
                     UpdateDetailsText.Text = "Todo al día; puedes seguir escuchando.";
-                    if (notifyInTray) _tray?.ShowBalloonTip(2500, "SunoSync", $"Ya tienes la versión {result.Version}.", Forms.ToolTipIcon.Info);
+                    if (notifyInTray) _tray?.ShowBalloonTip(2500, "SunoSync", $"Ari, ya tienes la versión {result.Version}.", Forms.ToolTipIcon.Info);
                     break;
                 case UpdateCheckStatus.Downloaded:
                     _pendingUpdateInstaller = result.InstallerPath
@@ -592,7 +627,7 @@ public partial class MainWindow : Window
                     UpdateProgress.Value = 100;
                     UpdateProgress.Visibility = Visibility.Visible;
                     UpdateStatus.Text = $"Ari, la actualización {result.Version} está lista";
-                    UpdateDetailsText.Text = AppendReleaseNotes("Descarga completada y SHA-256 verificado.", result.ReleaseNotes);
+                    UpdateDetailsText.Text = AppendReleaseNotes("¡Listo, Ari! Descarga completada y SHA-256 verificado.", result.ReleaseNotes);
                     InstallUpdateButton.Visibility = Visibility.Visible;
                     _trayInstallUpdateItem!.Enabled = true;
                     _trayInstallUpdateItem.Visible = true;
