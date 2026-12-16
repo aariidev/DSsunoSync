@@ -26,15 +26,15 @@ async function readLoopbackPermission() {
   const state = await readLoopbackPermission();
   permissionBox.textContent = `Permiso de red local: ${state}`;
   if (state === "granted") {
-    showStatus("Permiso concedido. Pulsa «Conectar» para comprobar que SunoSync está abierto.", "ok");
+    showStatus("¡Listo, Ari! Pulsa «Conectar» y compruebo que SunoSync está abierto.", "ok");
   } else if (state === "denied") {
-    showStatus("El navegador ha bloqueado el acceso local. Revisa los permisos de red local / loopback del navegador.", "bad");
+    showStatus("Ari, el navegador bloqueó el acceso local. Revisa el permiso de red local / loopback.", "bad");
   }
 })();
 
 connectButton.addEventListener("click", async () => {
   connectButton.disabled = true;
-  showStatus("Comprobando SunoSync y solicitando acceso local si el navegador lo necesita…");
+  showStatus("Ari, un momento: estoy comprobando SunoSync y el acceso local…");
   try {
     // This request is deliberately made from the popup's document and directly
     // inside the click handler. MV3 service workers cannot initiate the first
@@ -57,11 +57,11 @@ connectButton.addEventListener("click", async () => {
 
     const permissionState = await readLoopbackPermission();
     permissionBox.textContent = `Permiso de red local: ${permissionState}`;
-    showStatus("Conexión local y service worker verificados. Vuelve a Suno, recarga la pestaña (Ctrl+R) y reproduce una canción.", "ok");
+    showStatus("¡Conexión lista, Ari! Vuelve a Suno, recarga la pestaña (Ctrl+R) y pon una canción.", "ok");
   } catch (error) {
     const message = String(error?.message || error);
     showStatus(
-      `No se pudo conectar con SunoSync. Comprueba que la aplicación de Windows siga abierta. Si el navegador pregunta por acceso a la red local o loopback, pulsa «Permitir». Detalle: ${message}`,
+      `Ari, esto no funciona todavía: comprueba que SunoSync siga abierto. Si el navegador pregunta por acceso local / loopback, pulsa «Permitir». Detalle: ${message}`,
       "bad"
     );
     const permissionState = await readLoopbackPermission();

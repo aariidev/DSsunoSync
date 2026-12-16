@@ -29,28 +29,28 @@ public partial class ChangelogWindow : Window
     {
         ReloadButton.IsEnabled = false;
         LoadingProgress.Visibility = Visibility.Visible;
-        StatusText.Text = "Cargando changelogs y notas de parche…";
+        StatusText.Text = "Ari, estoy cargando los changelogs y las notas de parche…";
         ReleaseCardsPanel.Children.Clear();
         try
         {
             var releases = await _releaseService.GetRecentReleaseNotesAsync(12, _loadCancellation.Token);
             if (releases.Count == 0)
             {
-                StatusText.Text = "Aún no hay notas de versión publicadas.";
+                StatusText.Text = "Ari, aún no hay notas de versión publicadas.";
                 return;
             }
 
-            StatusText.Text = $"{releases.Count} publicaciones · actualizadas desde GitHub";
+            StatusText.Text = $"¡Listo, Ari! Hay {releases.Count} publicaciones de GitHub.";
             foreach (var release in releases)
                 ReleaseCardsPanel.Children.Add(CreateReleaseCard(release));
         }
         catch (OperationCanceledException) when (_loadCancellation.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            StatusText.Text = "No se pudieron cargar las notas.";
+            StatusText.Text = "Ari, esto no funciona: no se pudieron cargar las notas.";
             ReleaseCardsPanel.Children.Add(new TextBlock
             {
-                Text = ex.Message.Length > 500 ? ex.Message[..500] : ex.Message,
+                Text = AriMessages.Error(ex.Message.Length > 500 ? ex.Message[..500] : ex.Message),
                 Foreground = new SolidColorBrush(MediaColor.FromRgb(255, 142, 158)),
                 FontSize = 11,
                 TextWrapping = TextWrapping.Wrap,

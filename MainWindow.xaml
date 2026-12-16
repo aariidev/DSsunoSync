@@ -180,7 +180,10 @@
         </Style>
     </Window.Resources>
 
-    <Grid Background="{StaticResource AppBackdrop}">
+    <Grid x:Name="AnimatedRoot" Background="{StaticResource AppBackdrop}" Opacity="0" RenderTransformOrigin="0.5,0.5">
+        <Grid.RenderTransform>
+            <TranslateTransform x:Name="WindowEnterTransform" Y="10"/>
+        </Grid.RenderTransform>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -199,7 +202,7 @@
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Background="#17161E" BorderBrush="#34313C" BorderThickness="1" CornerRadius="999" Padding="10,7" Margin="0,0,12,0">
-                        <TextBlock x:Name="VersionText" Text="0.3.19" Foreground="#8C8795" FontSize="10" FontFamily="Consolas"/>
+                        <TextBlock x:Name="VersionText" Text="0.3.20" Foreground="#8C8795" FontSize="10" FontFamily="Consolas"/>
                     </Border>
                     <Border Background="#17161E" BorderBrush="#34313C" BorderThickness="1" CornerRadius="999" Padding="13,9">
                         <StackPanel Orientation="Horizontal">
@@ -268,7 +271,7 @@
                                     <Border Width="2" Height="7" Background="#FD6C8C" CornerRadius="2" Margin="0,3,2,3"/>
                                     <Border Width="2" Height="12" Background="#FD6C8C" CornerRadius="2" Margin="0,0,0,0"/>
                                 </StackPanel>
-                                <TextBlock x:Name="PlaybackText" Text="Esperando una canción" Foreground="#D7ADBF" FontSize="9" FontFamily="Consolas"/>
+                                <TextBlock x:Name="PlaybackText" Text="Ari, pon una canción y la detecto" Foreground="#D7ADBF" FontSize="9" FontFamily="Consolas"/>
                             </StackPanel>
                             <TextBlock x:Name="TrackTitle" Text="Ponle banda sonora a tu perfil." FontSize="27" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,15,0,6"/>
                             <TextBlock x:Name="TrackArtist" Text="Abre Suno en Brave, Chrome o Edge" Foreground="#D3CED8" FontSize="14" TextWrapping="Wrap"/>
@@ -377,7 +380,7 @@
                             <Border BorderBrush="#282730" BorderThickness="0,1,0,0" Padding="0,9,0,8">
                                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <Border Width="28" Height="28" Background="#172526" BorderBrush="#34313C" BorderThickness="1" CornerRadius="8"><TextBlock Text="⌘" Foreground="#8ED6D2" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="9,0,0,0"><TextBlock Text="Navegador" FontSize="10" FontWeight="SemiBold"/><TextBlock x:Name="BrowserStatus" Text="Esperando la extensión de Suno" Foreground="#7F7B88" FontSize="9" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/></StackPanel>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="9,0,0,0"><TextBlock Text="Navegador" FontSize="10" FontWeight="SemiBold"/><TextBlock x:Name="BrowserStatus" Text="Ari, esperando la extensión de Suno" Foreground="#7F7B88" FontSize="9" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/></StackPanel>
                                     <Ellipse x:Name="BrowserDot" Grid.Column="2" Width="7" Height="7" Fill="#696773" VerticalAlignment="Center" Margin="8,0,2,0"/>
                                 </Grid>
                             </Border>
@@ -393,7 +396,7 @@
                             <Button x:Name="ChangelogsButton" Content="Changelogs &amp; more  →" Click="OpenChangelogs_Click" Background="#211B26" BorderBrush="#3A303C" Foreground="#D39CAF" FontSize="10" Padding="10,8" Margin="0,7,0,0" Visibility="Collapsed"/>
                             <Grid Margin="0,8,0,0">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <TextBlock x:Name="UpdateStatus" Text="Actualizaciones: comprobando…" Foreground="#777380" FontSize="9" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="UpdateStatus" Text="Ari, comprobando actualizaciones…" Foreground="#777380" FontSize="9" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 <Button x:Name="CheckUpdatesButton" Grid.Column="1" Content="↻" Click="CheckUpdates_Click" Background="Transparent" BorderThickness="0" Foreground="#A9A2B0" FontSize="16" Padding="5,0" ToolTip="Comprobar actualizaciones"/>
                             </Grid>
                             <ProgressBar x:Name="UpdateProgress" Height="4" Margin="0,5,0,0" Minimum="0" Maximum="100" Value="0" Visibility="Collapsed"/>
@@ -407,7 +410,7 @@
 
         <Border Grid.Row="2" BorderBrush="#20FFFFFF" BorderThickness="0,1,0,0">
             <Grid Margin="38,9,38,10">
-                <TextBlock Foreground="#74717D" FontSize="10"><Run Text="Una escucha. Una presencia. "/><Run Text="Un mundo por descubrir." Foreground="#A59DAA"/></TextBlock>
+                <TextBlock Text="Ari, tienes un gusto musical increíble." Foreground="#A59DAA" FontSize="10"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Ellipse Width="5" Height="5" Fill="#B579A2" Margin="0,0,7,0"/>
                     <TextBlock Text="HECHO PARA LOS QUE CREAN" Foreground="#77737F" FontSize="8" FontFamily="Consolas"/>
