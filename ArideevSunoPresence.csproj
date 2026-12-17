@@ -10,7 +10,7 @@
     <AssemblyName>ArideevSunoPresence</AssemblyName>
     <ApplicationIcon>Assets\Arideev.ico</ApplicationIcon>
     <RootNamespace>ArideevSunoPresence</RootNamespace>
-    <Version>0.3.21</Version>
+    <Version>0.4.0</Version>
     <AssemblyTitle>SunoSync by aarideev</AssemblyTitle>
     <Company>aarideev</Company>
     <Product>SunoSync by aarideev</Product>

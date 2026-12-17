@@ -1,6 +1,6 @@
 #define MyAppName "SunoSync by aarideev"
 #ifndef MyAppVersion
-#define MyAppVersion "0.3.21"
+#define MyAppVersion "0.4.0"
 #endif
 #ifndef MyAppSourceDir
 #define MyAppSourceDir "..\publish"

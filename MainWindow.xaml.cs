@@ -51,6 +51,7 @@ public partial class MainWindow : Window
     private bool _closingToTray;
     private bool _equalizerAnimating;
     private bool _loadingSettings = true;
+    private int _themeTransitionGeneration;
     private string? _lastErrorNotification;
     private DateTimeOffset _lastErrorNotificationAt = DateTimeOffset.MinValue;
     private AppSettings _settings = new();
@@ -243,20 +244,36 @@ public partial class MainWindow : Window
         if (string.Equals(_settings.Theme, themeName, StringComparison.OrdinalIgnoreCase)) return;
 
         _settings.Theme = themeName;
-        if (IsLoaded && AnimatedRoot.Opacity > 0.1 && !_closingToTray)
+        var transitionGeneration = ++_themeTransitionGeneration;
+        if (IsLoaded && IsVisible && !_closingToTray)
         {
-            var fadeOut = new DoubleAnimation(AnimatedRoot.Opacity, 0.72, TimeSpan.FromMilliseconds(90))
+            // Recover the base value first. The root starts at opacity 0 in XAML,
+            // so a FillBehavior.Stop animation can otherwise reveal a black window.
+            var startingOpacity = AnimatedRoot.Opacity;
+            if (!double.IsFinite(startingOpacity) || startingOpacity < 0.1) startingOpacity = 1;
+            AnimatedRoot.Opacity = startingOpacity;
+            AnimatedRoot.BeginAnimation(OpacityProperty, null);
+
+            var fadeOut = new DoubleAnimation(startingOpacity, 0.72, TimeSpan.FromMilliseconds(90))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
             };
             fadeOut.Completed += (_, _) =>
             {
-                ApplyTheme(themeName);
-                AnimatedRoot.BeginAnimation(OpacityProperty, new DoubleAnimation(0.72, 1, TimeSpan.FromMilliseconds(190))
+                if (transitionGeneration != _themeTransitionGeneration || _closingToTray) return;
+                ApplyTheme(_settings.Theme);
+                var fadeIn = new DoubleAnimation(0.72, 1, TimeSpan.FromMilliseconds(190))
                 {
                     EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
                     FillBehavior = FillBehavior.Stop
-                });
+                };
+                fadeIn.Completed += (_, _) =>
+                {
+                    if (transitionGeneration != _themeTransitionGeneration) return;
+                    AnimatedRoot.BeginAnimation(OpacityProperty, null);
+                    AnimatedRoot.Opacity = 1;
+                };
+                AnimatedRoot.BeginAnimation(OpacityProperty, fadeIn);
             };
             AnimatedRoot.BeginAnimation(OpacityProperty, fadeOut);
         }
