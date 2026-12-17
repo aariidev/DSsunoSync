@@ -1026,7 +1026,7 @@ public partial class MainWindow : Window
             {
                 var updater = Process.Start(new ProcessStartInfo(
                     _pendingUpdateInstaller,
-                    "/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS")
+                    "/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /AFTERUPDATE=1")
                 {
                     UseShellExecute = true
                 });

@@ -1,6 +1,6 @@
 #define MyAppName "SunoSync by aarideev"
 #ifndef MyAppVersion
-#define MyAppVersion "0.4.0"
+#define MyAppVersion "0.4.1"
 #endif
 #ifndef MyAppSourceDir
 #define MyAppSourceDir "..\publish"
@@ -45,5 +45,10 @@ var
   ResultCode: Integer;
 begin
   if (CurStep = ssPostInstall) and WizardSilent then
-    Exec(ExpandConstant('{app}\{#MyAppExeName}'), '--background', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
+  begin
+    if ExpandConstant('{param:afterupdate|0}') = '1' then
+      Exec(ExpandConstant('{app}\{#MyAppExeName}'), '', '', SW_SHOWNORMAL, ewNoWait, ResultCode)
+    else
+      Exec(ExpandConstant('{app}\{#MyAppExeName}'), '--background', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
+  end;
 end;
