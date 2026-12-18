@@ -735,26 +735,11 @@
                                 <Button Grid.Column="2" Content="Copiar diagnóstico" Click="CopyDiagnostics_Click" Background="#1A1921" BorderBrush="#302D39" Foreground="#B8AEBD" FontSize="9" Padding="8,8"/>
                             </Grid>
                             <Button x:Name="MoreFunctionsButton" Content="Más funciones  →" Click="OpenDeveloperMenu_Click" Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="10" Padding="10,8" Margin="0,7,0,0"/>
-                            <Button x:Name="PrivateDeveloperMenuButton" Content="Ari Developer  ▾" Click="OpenPrivateDeveloperMenu_Click"
+                            <Button x:Name="PrivateDeveloperMenuButton" Content="Ari Developer  →" Click="OpenPrivateDeveloperMenu_Click"
                                     Background="#241A2D" BorderBrush="{DynamicResource ThemeAccentStrongBrush}"
                                     Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="10" Padding="10,8"
                                     Margin="0,7,0,0" Visibility="Collapsed"
-                                    ToolTip="Menú privado para la cuenta de Discord autorizada">
-                                <Button.ContextMenu>
-                                    <ContextMenu Style="{StaticResource TrayContextMenuStyle}">
-                                        <MenuItem Header="ARI DEVELOPER  ·  CUENTA AUTORIZADA" IsEnabled="False" Style="{StaticResource TrayMenuItemStyle}"/>
-                                        <Separator Style="{StaticResource TrayMenuSeparatorStyle}"/>
-                                        <MenuItem Header="Changelogs y notas de versión" Click="PrivateDeveloperChangelogs_Click" Style="{StaticResource TrayMenuItemStyle}"/>
-                                        <MenuItem Header="Probar Rich Presence" Click="PrivateDeveloperTestDiscord_Click" Style="{StaticResource TrayMenuItemStyle}"/>
-                                        <MenuItem Header="Copiar diagnóstico técnico" Click="PrivateDeveloperCopyDiagnostics_Click" Style="{StaticResource TrayMenuItemStyle}"/>
-                                        <Separator Style="{StaticResource TrayMenuSeparatorStyle}"/>
-                                        <MenuItem Header="Reiniciar puente local" Click="PrivateDeveloperRestartBridge_Click" Style="{StaticResource TrayMenuItemStyle}"/>
-                                        <MenuItem Header="Abrir carpeta de la extensión" Click="PrivateDeveloperOpenExtension_Click" Style="{StaticResource TrayMenuItemStyle}"/>
-                                        <MenuItem Header="Abrir configuración local" Click="PrivateDeveloperOpenConfig_Click" Style="{StaticResource TrayMenuItemStyle}"/>
-                                        <MenuItem Header="Buscar actualizaciones" Click="PrivateDeveloperCheckUpdates_Click" Style="{StaticResource TrayMenuItemStyle}"/>
-                                    </ContextMenu>
-                                </Button.ContextMenu>
-                            </Button>
+                                    ToolTip="Menú privado para la cuenta de Discord autorizada"/>
                             <Grid Margin="0,8,0,0">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <TextBlock x:Name="UpdateStatus" Text="Ari, comprobando actualizaciones…" Foreground="#777380" FontSize="9" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>

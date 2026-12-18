@@ -1872,8 +1872,6 @@ public partial class MainWindow : Window
         var authorized = IsValidDiscordUserId(ExclusiveDeveloperDiscordUserId)
             && string.Equals(discordUserId, ExclusiveDeveloperDiscordUserId, StringComparison.Ordinal);
         PrivateDeveloperMenuButton.Visibility = authorized ? Visibility.Visible : Visibility.Collapsed;
-        if (!authorized && PrivateDeveloperMenuButton.ContextMenu is { IsOpen: true } menu)
-            menu.IsOpen = false;
     }
 
     private static bool IsValidDiscordUserId(string? value) =>
@@ -1881,9 +1879,17 @@ public partial class MainWindow : Window
 
     private void OpenPrivateDeveloperMenu_Click(object sender, RoutedEventArgs e)
     {
-        if (!IsExclusiveDeveloper || PrivateDeveloperMenuButton.ContextMenu is not { } menu) return;
-        menu.PlacementTarget = PrivateDeveloperMenuButton;
-        menu.IsOpen = true;
+        if (!IsExclusiveDeveloper) return;
+
+        var dialog = new AriDeveloperMenuWindow { Owner = this };
+        if (dialog.ShowDialog() != true || !IsExclusiveDeveloper) return;
+        if (dialog.OpenChangelogsRequested) PrivateDeveloperChangelogs_Click(this, new RoutedEventArgs());
+        if (dialog.TestDiscordRequested) PrivateDeveloperTestDiscord_Click(this, new RoutedEventArgs());
+        if (dialog.CopyDiagnosticsRequested) PrivateDeveloperCopyDiagnostics_Click(this, new RoutedEventArgs());
+        if (dialog.RestartBridgeRequested) PrivateDeveloperRestartBridge_Click(this, new RoutedEventArgs());
+        if (dialog.OpenExtensionRequested) PrivateDeveloperOpenExtension_Click(this, new RoutedEventArgs());
+        if (dialog.OpenConfigRequested) PrivateDeveloperOpenConfig_Click(this, new RoutedEventArgs());
+        if (dialog.CheckUpdatesRequested) PrivateDeveloperCheckUpdates_Click(this, new RoutedEventArgs());
     }
 
     private void PrivateDeveloperChangelogs_Click(object sender, RoutedEventArgs e)
