@@ -113,7 +113,7 @@ El workflow de GitHub firma el ejecutable y el instalador antes de publicarlos. 
 
 ### Compilación desde el código
 
-Requiere Windows x64 y [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Para generar el instalador también se necesita [Inno Setup 6](https://jrsoftware.org/isinfo.php).
+Requiere Windows x64 y [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Para generar el instalador también se necesita [Inno Setup 6 o 7](https://jrsoftware.org/isinfo.php).
 
 ```powershell
 .\Scripts\Build-Windows.ps1

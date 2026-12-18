@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 using MediaColor = System.Windows.Media.Color;
@@ -50,8 +51,13 @@ public partial class MainWindow : Window
     private bool _reallyExit;
     private bool _closingToTray;
     private bool _equalizerAnimating;
+    private bool _vinylAnimating;
     private bool _loadingSettings = true;
     private int _themeTransitionGeneration;
+    private int _coverTransitionGeneration;
+    private int _ambientTransitionGeneration;
+    private readonly Dictionary<System.Windows.Controls.TextBlock, int> _textTransitionVersions = new();
+    private MediaColor? _artworkAccent;
     private string? _lastErrorNotification;
     private DateTimeOffset _lastErrorNotificationAt = DateTimeOffset.MinValue;
     private AppSettings _settings = new();
@@ -162,7 +168,6 @@ public partial class MainWindow : Window
         NotifyOnErrors.IsChecked = _settings.NotifyOnErrors;
         NotifyOnTrackChanges.IsChecked = _settings.NotifyOnTrackChanges;
         _settings.Theme = ThemePalettes.ContainsKey(_settings.Theme) ? _settings.Theme : "rose";
-        ThemeSelector.SelectedValue = _settings.Theme;
         ChangelogsButton.Visibility = _settings.DeveloperModeEnabled ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -181,6 +186,31 @@ public partial class MainWindow : Window
         return brush;
     }
 
+    private static MediaColor BlendColors(MediaColor baseColor, MediaColor artworkColor, double artworkWeight) => MediaColor.FromRgb(
+        (byte)Math.Clamp(Math.Round(baseColor.R + (artworkColor.R - baseColor.R) * artworkWeight), 0, 255),
+        (byte)Math.Clamp(Math.Round(baseColor.G + (artworkColor.G - baseColor.G) * artworkWeight), 0, 255),
+        (byte)Math.Clamp(Math.Round(baseColor.B + (artworkColor.B - baseColor.B) * artworkWeight), 0, 255));
+
+    private static LinearGradientBrush CreateHorizontalGradient(MediaColor start, MediaColor end) => new()
+    {
+        StartPoint = new System.Windows.Point(0, 0),
+        EndPoint = new System.Windows.Point(1, 0),
+        GradientStops = new GradientStopCollection { new(start, 0), new(end, 1) }
+    };
+
+    private static RadialGradientBrush CreateAmbientGlow(MediaColor color) => new()
+    {
+        Center = new System.Windows.Point(0.5, 0.5),
+        GradientOrigin = new System.Windows.Point(0.5, 0.5),
+        RadiusX = 0.68,
+        RadiusY = 0.68,
+        GradientStops = new GradientStopCollection
+        {
+            new(MediaColor.FromArgb(72, color.R, color.G, color.B), 0),
+            new(MediaColor.FromArgb(0, color.R, color.G, color.B), 1)
+        }
+    };
+
     private void ApplyTheme(string themeName)
     {
         if (!ThemePalettes.TryGetValue(themeName, out var theme))
@@ -188,11 +218,38 @@ public partial class MainWindow : Window
 
         var appBackdrop = CreateThemeGradient(theme.BackgroundStart, theme.BackgroundMid, theme.BackgroundEnd);
         var panelFill = CreateThemeGradient(theme.PanelStart, theme.PanelEnd);
-        var primaryFill = CreateThemeGradient(theme.PrimaryStart, theme.PrimaryEnd);
-        var progressFill = CreateThemeGradient(theme.ProgressStart, theme.ProgressEnd);
-        var accent = new SolidColorBrush(ParseThemeColor(theme.Accent));
-        var accentStrong = new SolidColorBrush(ParseThemeColor(theme.AccentStrong));
+        var artworkColor = _artworkAccent;
+        var accentColor = ParseThemeColor(theme.Accent);
+        var accentStrongColor = ParseThemeColor(theme.AccentStrong);
+        var primaryStart = ParseThemeColor(theme.PrimaryStart);
+        var primaryEnd = ParseThemeColor(theme.PrimaryEnd);
+        var progressStart = ParseThemeColor(theme.ProgressStart);
+        var progressEnd = ParseThemeColor(theme.ProgressEnd);
+        if (artworkColor is { } sampledColor)
+        {
+            accentColor = BlendColors(accentColor, sampledColor, 0.38);
+            accentStrongColor = BlendColors(accentStrongColor, sampledColor, 0.30);
+            primaryStart = BlendColors(primaryStart, sampledColor, 0.26);
+            primaryEnd = BlendColors(primaryEnd, sampledColor, 0.32);
+            progressStart = BlendColors(progressStart, sampledColor, 0.28);
+            progressEnd = BlendColors(progressEnd, sampledColor, 0.38);
+        }
+
+        var primaryFill = CreateHorizontalGradient(primaryStart, primaryEnd);
+        var progressFill = CreateHorizontalGradient(progressStart, progressEnd);
+        var accent = new SolidColorBrush(accentColor);
+        var accentStrong = new SolidColorBrush(accentStrongColor);
         var controlFill = new SolidColorBrush(ParseThemeColor(theme.ControlFill));
+        AmbientGlow.Fill = CreateAmbientGlow(artworkColor ?? accentColor);
+        CoverFrame.Effect = new DropShadowEffect
+        {
+            Color = accentColor,
+            BlurRadius = 24,
+            ShadowDepth = 0,
+            Opacity = 0.26,
+            RenderingBias = RenderingBias.Performance
+        };
+        UpdateThemePreviewCards(themeName, accentColor);
 
         foreach (var resources in new[] { Resources, System.Windows.Application.Current.Resources })
         {
@@ -238,9 +295,25 @@ public partial class MainWindow : Window
             || normalized.Contains("failed", StringComparison.Ordinal);
     }
 
-    private void ThemeSelector_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    private void UpdateThemePreviewCards(string selectedTheme, MediaColor accent)
     {
-        if (_loadingSettings || ThemeSelector.SelectedValue is not string themeName || !ThemePalettes.ContainsKey(themeName)) return;
+        SetThemePreviewCard(ThemeRoseCard, selectedTheme.Equals("rose", StringComparison.OrdinalIgnoreCase), accent);
+        SetThemePreviewCard(ThemeLavenderCard, selectedTheme.Equals("lavender", StringComparison.OrdinalIgnoreCase), accent);
+        SetThemePreviewCard(ThemeOceanCard, selectedTheme.Equals("ocean", StringComparison.OrdinalIgnoreCase), accent);
+    }
+
+    private static void SetThemePreviewCard(System.Windows.Controls.Border card, bool selected, MediaColor accent)
+    {
+        card.BorderBrush = new SolidColorBrush(selected ? accent : ParseThemeColor("#302D38"));
+        card.Background = new SolidColorBrush(selected
+            ? MediaColor.FromArgb(42, accent.R, accent.G, accent.B)
+            : ParseThemeColor("#17151D"));
+    }
+
+    private void ThemePreview_Click(object sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings || sender is not System.Windows.Controls.Button button
+            || button.Tag is not string themeName || !ThemePalettes.ContainsKey(themeName)) return;
         if (string.Equals(_settings.Theme, themeName, StringComparison.OrdinalIgnoreCase)) return;
 
         _settings.Theme = themeName;
@@ -545,12 +618,12 @@ public partial class MainWindow : Window
             PlaybackDot.Fill = new SolidColorBrush(MediaColor.FromRgb(105, 103, 115));
             Equalizer.Opacity = 0.35;
             AnimateEqualizer(false);
+            AnimateVinyl(false);
             AnimateProgressTo(0);
             ElapsedText.Text = "00:00";
             DurationText.Text = "--:--";
             _lastCoverUrl = null;
-            CoverImage.Source = null;
-            CoverImage.Visibility = Visibility.Collapsed;
+            ResetCoverArtwork();
             await _presence.UpdateTrackAsync(new TrackInfo { HasTrack = false }, _settings.DiscordApplicationId, _settings.Enabled, _settings.GetPresenceTemplates());
             return;
         }
@@ -584,6 +657,7 @@ public partial class MainWindow : Window
             : new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
         Equalizer.Opacity = track.IsPlaying ? 1 : 0.35;
         AnimateEqualizer(track.IsPlaying);
+        AnimateVinyl(track.IsPlaying);
         SetAnimatedText(BrowserStatus, "Ari, Suno está conectado");
         BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(115, 224, 176));
         if (changed && track.IsPlaying && _settings.NotifyOnTrackChanges)
@@ -601,8 +675,7 @@ public partial class MainWindow : Window
         _lastCoverUrl = coverUrl;
         if (string.IsNullOrWhiteSpace(coverUrl) || !Uri.TryCreate(coverUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
         {
-            CoverImage.Source = null;
-            CoverImage.Visibility = Visibility.Collapsed;
+            ResetCoverArtwork();
             return;
         }
         try
@@ -618,26 +691,216 @@ public partial class MainWindow : Window
             bitmap.Freeze();
             // A slower request for the previous song must not overwrite the new song's cover.
             if (!string.Equals(_lastCoverUrl, coverUrl, StringComparison.Ordinal)) return;
+            _artworkAccent = ExtractArtworkAccent(bitmap);
+            ApplyTheme(_settings.Theme);
+            TransitionAmbientArtwork(bitmap);
             CoverImage.Source = bitmap;
             CoverImage.Visibility = Visibility.Visible;
-            CoverImage.Opacity = 1;
-            CoverImage.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(240))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-                FillBehavior = FillBehavior.Stop
-            });
+            AnimateCoverIn();
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException
             or FormatException or NotSupportedException or UnauthorizedAccessException
             or System.Runtime.InteropServices.COMException)
         {
             if (!string.Equals(_lastCoverUrl, coverUrl, StringComparison.Ordinal)) return;
-            CoverImage.Source = null;
-            CoverImage.Visibility = Visibility.Collapsed;
+            ResetCoverArtwork();
             SetAnimatedText(LogText, AriMessages.Error($"no se pudo cargar la portada: {ex.Message}"));
         }
     }
 
+    private static MediaColor? ExtractArtworkAccent(BitmapSource source)
+    {
+        if (source.PixelWidth <= 0 || source.PixelHeight <= 0) return null;
+        var pixels = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+        var stride = pixels.PixelWidth * 4;
+        var data = new byte[stride * pixels.PixelHeight];
+        pixels.CopyPixels(data, stride, 0);
+
+        double red = 0, green = 0, blue = 0, totalWeight = 0;
+        var stepX = Math.Max(1, pixels.PixelWidth / 32);
+        var stepY = Math.Max(1, pixels.PixelHeight / 32);
+        for (var y = stepY / 2; y < pixels.PixelHeight; y += stepY)
+        for (var x = stepX / 2; x < pixels.PixelWidth; x += stepX)
+        {
+            var index = y * stride + x * 4;
+            var b = data[index];
+            var g = data[index + 1];
+            var r = data[index + 2];
+            var maximum = Math.Max(r, Math.Max(g, b));
+            var minimum = Math.Min(r, Math.Min(g, b));
+            var brightness = (r + g + b) / 3d;
+            var saturation = maximum == 0 ? 0 : (maximum - minimum) / (double)maximum;
+            if (brightness < 32 || brightness > 238 || saturation < 0.18) continue;
+
+            var brightnessWeight = 0.35 + 0.65 * (1 - Math.Abs(brightness - 138) / 138);
+            var weight = saturation * brightnessWeight;
+            red += r * weight;
+            green += g * weight;
+            blue += b * weight;
+            totalWeight += weight;
+        }
+
+        if (totalWeight <= 0) return null;
+        return MediaColor.FromRgb(
+            (byte)Math.Clamp(Math.Round(red / totalWeight), 0, 255),
+            (byte)Math.Clamp(Math.Round(green / totalWeight), 0, 255),
+            (byte)Math.Clamp(Math.Round(blue / totalWeight), 0, 255));
+    }
+
+    private void ResetCoverArtwork()
+    {
+        _coverTransitionGeneration++;
+        CoverImage.BeginAnimation(OpacityProperty, null);
+        CoverImage.Opacity = 1;
+        CoverImageScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        CoverImageScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        CoverImageScale.ScaleX = 1;
+        CoverImageScale.ScaleY = 1;
+        CoverImage.Source = null;
+        CoverImage.Visibility = Visibility.Collapsed;
+        _artworkAccent = null;
+        ApplyTheme(_settings.Theme);
+        TransitionAmbientArtwork(null);
+    }
+
+    private void AnimateCoverIn()
+    {
+        var generation = ++_coverTransitionGeneration;
+        CoverImage.BeginAnimation(OpacityProperty, null);
+        CoverImage.Opacity = 0;
+        CoverImageScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        CoverImageScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        CoverImageScale.ScaleX = 0.955;
+        CoverImageScale.ScaleY = 0.955;
+
+        var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(360))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.Stop
+        };
+        fade.Completed += (_, _) =>
+        {
+            if (generation != _coverTransitionGeneration) return;
+            CoverImage.BeginAnimation(OpacityProperty, null);
+            CoverImage.Opacity = 1;
+        };
+        CoverImage.BeginAnimation(OpacityProperty, fade);
+
+        var scaleX = new DoubleAnimation(0.955, 1, TimeSpan.FromMilliseconds(430))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.Stop
+        };
+        scaleX.Completed += (_, _) =>
+        {
+            if (generation != _coverTransitionGeneration) return;
+            CoverImageScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            CoverImageScale.ScaleX = 1;
+        };
+        var scaleY = new DoubleAnimation(0.955, 1, TimeSpan.FromMilliseconds(430))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.Stop
+        };
+        scaleY.Completed += (_, _) =>
+        {
+            if (generation != _coverTransitionGeneration) return;
+            CoverImageScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            CoverImageScale.ScaleY = 1;
+        };
+        CoverImageScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleX);
+        CoverImageScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleY);
+    }
+
+    private void TransitionAmbientArtwork(BitmapSource? artwork)
+    {
+        const double targetOpacity = 0.19;
+        var generation = ++_ambientTransitionGeneration;
+        var mainOpacity = AmbientCoverImage.Visibility == Visibility.Visible ? AmbientCoverImage.Opacity : 0;
+        var nextOpacity = AmbientCoverNext.Visibility == Visibility.Visible ? AmbientCoverNext.Opacity : 0;
+        var nextIsCurrent = nextOpacity > mainOpacity && AmbientCoverNext.Source is BitmapSource;
+        var currentArtwork = nextIsCurrent
+            ? AmbientCoverNext.Source as BitmapSource
+            : AmbientCoverImage.Source as BitmapSource;
+        var hasCurrent = currentArtwork is not null && Math.Max(mainOpacity, nextOpacity) > 0.001;
+
+        AmbientCoverImage.BeginAnimation(OpacityProperty, null);
+        AmbientCoverNext.BeginAnimation(OpacityProperty, null);
+        AmbientCoverImage.Source = hasCurrent ? currentArtwork : null;
+        AmbientCoverImage.Visibility = hasCurrent ? Visibility.Visible : Visibility.Collapsed;
+        AmbientCoverImage.Opacity = hasCurrent ? targetOpacity : 0;
+        AmbientCoverNext.Source = null;
+        AmbientCoverNext.Visibility = Visibility.Collapsed;
+        AmbientCoverNext.Opacity = 0;
+
+        if (artwork is null)
+        {
+            if (!hasCurrent) return;
+            var fadeOut = new DoubleAnimation(targetOpacity, 0, TimeSpan.FromMilliseconds(420))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                FillBehavior = FillBehavior.Stop
+            };
+            fadeOut.Completed += (_, _) =>
+            {
+                if (generation != _ambientTransitionGeneration) return;
+                AmbientCoverImage.BeginAnimation(OpacityProperty, null);
+                AmbientCoverImage.Opacity = 0;
+                AmbientCoverImage.Source = null;
+                AmbientCoverImage.Visibility = Visibility.Collapsed;
+            };
+            AmbientCoverImage.BeginAnimation(OpacityProperty, fadeOut);
+            return;
+        }
+
+        if (!hasCurrent)
+        {
+            AmbientCoverImage.Source = artwork;
+            AmbientCoverImage.Visibility = Visibility.Visible;
+            var fadeIn = new DoubleAnimation(0, targetOpacity, TimeSpan.FromMilliseconds(700))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                FillBehavior = FillBehavior.Stop
+            };
+            fadeIn.Completed += (_, _) =>
+            {
+                if (generation != _ambientTransitionGeneration) return;
+                AmbientCoverImage.BeginAnimation(OpacityProperty, null);
+                AmbientCoverImage.Opacity = targetOpacity;
+            };
+            AmbientCoverImage.BeginAnimation(OpacityProperty, fadeIn);
+            return;
+        }
+
+        if (ReferenceEquals(currentArtwork, artwork)) return;
+        AmbientCoverNext.Source = artwork;
+        AmbientCoverNext.Visibility = Visibility.Visible;
+        var fadeOld = new DoubleAnimation(targetOpacity, 0, TimeSpan.FromMilliseconds(620))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
+            FillBehavior = FillBehavior.Stop
+        };
+        var fadeNew = new DoubleAnimation(0, targetOpacity, TimeSpan.FromMilliseconds(620))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
+            FillBehavior = FillBehavior.Stop
+        };
+        fadeNew.Completed += (_, _) =>
+        {
+            if (generation != _ambientTransitionGeneration) return;
+            var settledArtwork = AmbientCoverNext.Source;
+            AmbientCoverImage.BeginAnimation(OpacityProperty, null);
+            AmbientCoverImage.Source = settledArtwork;
+            AmbientCoverImage.Visibility = Visibility.Visible;
+            AmbientCoverImage.Opacity = targetOpacity;
+            AmbientCoverNext.BeginAnimation(OpacityProperty, null);
+            AmbientCoverNext.Source = null;
+            AmbientCoverNext.Visibility = Visibility.Collapsed;
+            AmbientCoverNext.Opacity = 0;
+        };
+        AmbientCoverImage.BeginAnimation(OpacityProperty, fadeOld);
+        AmbientCoverNext.BeginAnimation(OpacityProperty, fadeNew);
+    }
     private void RefreshPlaybackUi()
     {
         var now = DateTimeOffset.UtcNow;
@@ -674,11 +937,43 @@ public partial class MainWindow : Window
     {
         if (string.Equals(textBlock.Text, value, StringComparison.Ordinal)) return;
         textBlock.Text = value;
-        textBlock.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(170))
+        var transitionVersion = _textTransitionVersions.TryGetValue(textBlock, out var previousVersion)
+            ? previousVersion + 1
+            : 1;
+        _textTransitionVersions[textBlock] = transitionVersion;
+        textBlock.BeginAnimation(OpacityProperty, null);
+        textBlock.Opacity = 0;
+        if (textBlock.RenderTransform is not TranslateTransform translate)
+        {
+            translate = new TranslateTransform();
+            textBlock.RenderTransform = translate;
+        }
+        translate.BeginAnimation(TranslateTransform.YProperty, null);
+        translate.Y = 6;
+        var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(210))
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
             FillBehavior = FillBehavior.Stop
-        });
+        };
+        fade.Completed += (_, _) =>
+        {
+            if (!_textTransitionVersions.TryGetValue(textBlock, out var currentVersion) || currentVersion != transitionVersion) return;
+            textBlock.BeginAnimation(OpacityProperty, null);
+            textBlock.Opacity = 1;
+        };
+        var slide = new DoubleAnimation(6, 0, TimeSpan.FromMilliseconds(260))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.Stop
+        };
+        slide.Completed += (_, _) =>
+        {
+            if (!_textTransitionVersions.TryGetValue(textBlock, out var currentVersion) || currentVersion != transitionVersion) return;
+            translate.BeginAnimation(TranslateTransform.YProperty, null);
+            translate.Y = 0;
+        };
+        textBlock.BeginAnimation(OpacityProperty, fade);
+        translate.BeginAnimation(TranslateTransform.YProperty, slide);
     }
 
     private void AnimateProgressTo(double value)
@@ -729,6 +1024,22 @@ public partial class MainWindow : Window
                     EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
                 });
         }
+    }
+
+    private void AnimateVinyl(bool isPlaying)
+    {
+        if (_vinylAnimating == isPlaying) return;
+        _vinylAnimating = isPlaying;
+        var angle = VinylRotation.Angle;
+        VinylRotation.BeginAnimation(RotateTransform.AngleProperty, null);
+        VinylRotation.Angle = angle;
+        if (!isPlaying) return;
+
+        VinylRotation.BeginAnimation(RotateTransform.AngleProperty,
+            new DoubleAnimation(angle, angle + 360, TimeSpan.FromSeconds(24))
+            {
+                RepeatBehavior = RepeatBehavior.Forever
+            });
     }
 
     private async Task RetryDiscordAsync()
@@ -911,8 +1222,6 @@ public partial class MainWindow : Window
         _settings.NotifyOnUpdates = NotifyOnUpdates.IsChecked == true;
         _settings.NotifyOnErrors = NotifyOnErrors.IsChecked == true;
         _settings.NotifyOnTrackChanges = NotifyOnTrackChanges.IsChecked == true;
-        if (ThemeSelector.SelectedValue is string selectedTheme && ThemePalettes.ContainsKey(selectedTheme))
-            _settings.Theme = selectedTheme;
         SaveSettings();
         UpdateStartupRegistration(_settings.StartWithWindows);
     }

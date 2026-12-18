@@ -1,45 +1,182 @@
+; ============================================================
+; SunoSync by aarideev — 0.4.2
+; ============================================================
+
 #define MyAppName "SunoSync by aarideev"
 #ifndef MyAppVersion
-#define MyAppVersion "0.4.1"
+  #define MyAppVersion "0.4.2"
 #endif
 #ifndef MyAppSourceDir
-#define MyAppSourceDir "..\publish"
+  #define MyAppSourceDir "..\publish"
 #endif
 #define MyAppPublisher "aarideev"
 #define MyAppExeName "ArideevSunoPresence.exe"
+#define MyAppURL "https://github.com/aariidev/DSsunoSync"
+#define MyAppMutex "Local\aarideev.SunoSync.SingleInstance"
 
 [Setup]
 AppId={{A2E3149B-DB2A-4B5A-A30E-0A2D3E0E0200}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
+AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
+AppPublisherURL={#MyAppURL}
+AppSupportURL={#MyAppURL}
+AppUpdatesURL={#MyAppURL}
 DefaultDirName={localappdata}\Programs\Arideev\Suno Presence
 DefaultGroupName=SunoSync by aarideev
+DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\{#MyAppExeName}
 OutputDir=..\dist
 OutputBaseFilename=ArideevSunoPresence-Setup-x64-{#MyAppVersion}
-ArchitecturesAllowed=x64
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=lowest
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+WizardSizePercent=120
 SetupIconFile=..\Assets\Arideev.ico
+CloseApplications=force
+RestartApplications=no
+WizardImageBackColor=clWhite
+WizardSmallImageBackColor=clWhite
+VersionInfoVersion={#MyAppVersion}.0
+VersionInfoCompany={#MyAppPublisher}
+VersionInfoDescription=Instalador de SunoSync by aarideev
+VersionInfoProductName={#MyAppName}
+VersionInfoCopyright=Copyright (C) 2025 {#MyAppPublisher}
+
+[Languages]
+Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
+
+[CustomMessages]
+spanish.WelcomeLabel1=Bienvenido a {#MyAppName}
+spanish.WelcomeLabel2=Este asistente te ayudará a instalar {#MyAppName} en tu equipo.%n%nSunoSync sincroniza automáticamente tu estado de Suno con Discord.%n%nSe recomienda cerrar todas las instancias de la aplicación antes de continuar.
+spanish.FinishedLabel=¡{#MyAppName} se ha instalado correctamente!
+spanish.ClickFinish=Haz clic en Finalizar para salir.
+spanish.SelectDirLabel3=La aplicación se instalará en la siguiente carpeta:
+spanish.SelectDirBrowseLabel=Para continuar, haz clic en Siguiente. Si deseas elegir otra ubicación, haz clic en Examinar.
+spanish.DesktopIcon=Crear un acceso directo en el escritorio
+spanish.LaunchProgram=Abrir {#MyAppName}
+spanish.InstallingLabel=Instalando {#MyAppName}...
+spanish.StatusLabel=Por favor, espera...
 
 [Tasks]
-Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"; GroupDescription: "Accesos directos:"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "Accesos directos:"; Flags: unchecked
 
 [Files]
 Source: "{#MyAppSourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\SunoSync by aarideev"; Filename: "{app}\{#MyAppExeName}"
-Name: "{autodesktop}\SunoSync by aarideev"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Comment: "Sincroniza tu estado de Suno con Discord"
+Name: "{group}\Desinstalar {#MyAppName}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; Comment: "Sincroniza tu estado de Suno con Discord"
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Abrir SunoSync by aarideev"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: postinstall nowait skipifsilent
 
 [Code]
+function IsAppRunning: Boolean;
+begin
+  Result := CheckForMutexes('{#MyAppMutex}');
+end;
+
+function KillApp(const ExeName: string): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := True;
+  if IsAppRunning then
+  begin
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM "' + ExeName + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Sleep(800);
+    Result := not IsAppRunning;
+  end;
+end;
+
+function GetInstalledVersion: string;
+var
+  UninstallKey: string;
+  Value: string;
+begin
+  Result := '';
+  UninstallKey := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#SetupSetting("AppId")}_is1';
+  if RegQueryStringValue(HKCU, UninstallKey, 'DisplayVersion', Value) then
+    Result := Value;
+end;
+
+function VersionToInt(const Version: string): Integer;
+var
+  Parts: TArrayOfString;
+  i, Num: Integer;
+begin
+  Result := 0;
+  Parts := StringSplit(Version, ['.'], stExcludeEmpty);
+  for i := 0 to GetArrayLength(Parts) - 1 do
+  begin
+    Num := StrToIntDef(Parts[i], 0);
+    Result := Result * 100 + Num;
+  end;
+end;
+
+function InitializeSetup: Boolean;
+var
+  InstalledVersion: string;
+begin
+  Result := True;
+
+  if GetWindowsVersion < $0A000000 then
+  begin
+    MsgBox('SunoSync requiere Windows 10 o superior.' + #13#10 +
+           'Tu versión de Windows no es compatible.', mbError, MB_OK);
+    Result := False;
+    Exit;
+  end;
+
+  if IsAppRunning then
+  begin
+    if MsgBox('{#MyAppName} se está ejecutando.' + #13#10 + #13#10 +
+              '¿Quieres cerrarlo para continuar con la instalación?',
+              mbConfirmation, MB_YESNO) = IDYES then
+    begin
+      if not KillApp('{#MyAppExeName}') then
+      begin
+        MsgBox('No se pudo cerrar {#MyAppName}.' + #13#10 +
+               'Ciérralo manualmente e intenta de nuevo.', mbError, MB_OK);
+        Result := False;
+        Exit;
+      end;
+    end
+    else
+    begin
+      Result := False;
+      Exit;
+    end;
+  end;
+
+  InstalledVersion := GetInstalledVersion;
+  if InstalledVersion <> '' then
+  begin
+    if VersionToInt(InstalledVersion) > VersionToInt('{#MyAppVersion}') then
+    begin
+      MsgBox('Ya hay una versión más reciente instalada (' + InstalledVersion + ').' + #13#10 +
+             'La instalación se cancelará.', mbInformation, MB_OK);
+      Result := False;
+      Exit;
+    end
+    else if VersionToInt(InstalledVersion) = VersionToInt('{#MyAppVersion}') then
+    begin
+      if MsgBox('Ya tienes instalada la versión {#MyAppVersion}.' + #13#10 + #13#10 +
+                '¿Quieres reinstalarla?', mbConfirmation, MB_YESNO) = IDNO then
+      begin
+        Result := False;
+        Exit;
+      end;
+    end;
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ResultCode: Integer;
@@ -51,4 +188,11 @@ begin
     else
       Exec(ExpandConstant('{app}\{#MyAppExeName}'), '--background', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
   end;
+end;
+
+procedure InitializeWizard;
+begin
+  WizardForm.WelcomeLabel1.Font.Size := 14;
+  WizardForm.WelcomeLabel1.Font.Style := [fsBold];
+  WizardForm.WelcomeLabel2.Font.Size := 9;
 end;

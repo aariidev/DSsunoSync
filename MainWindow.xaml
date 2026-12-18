@@ -137,6 +137,10 @@
                                         <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.14"/>
                                     </Storyboard></BeginStoryboard>
                                 </Trigger.ExitActions>
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource ThemeAccentStrongBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Trigger.EnterActions>
@@ -314,7 +318,26 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-
+        <Image x:Name="AmbientCoverImage" Grid.RowSpan="3" Stretch="UniformToFill" Opacity="0"
+               Visibility="Collapsed" IsHitTestVisible="False" RenderOptions.BitmapScalingMode="LowQuality">
+            <Image.CacheMode><BitmapCache RenderAtScale="0.45"/></Image.CacheMode>
+            <Image.Effect><BlurEffect Radius="44" KernelType="Gaussian"/></Image.Effect>
+        </Image>
+        <Image x:Name="AmbientCoverNext" Grid.RowSpan="3" Stretch="UniformToFill" Opacity="0"
+               Visibility="Collapsed" IsHitTestVisible="False" RenderOptions.BitmapScalingMode="LowQuality">
+            <Image.CacheMode><BitmapCache RenderAtScale="0.45"/></Image.CacheMode>
+            <Image.Effect><BlurEffect Radius="44" KernelType="Gaussian"/></Image.Effect>
+        </Image>
+        <Border Grid.RowSpan="3" Background="#B90B0B10" IsHitTestVisible="False"/>
+        <Ellipse x:Name="AmbientGlow" Grid.RowSpan="3" Width="560" Height="460" Margin="0,-150,-150,0"
+                 HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False">
+            <Ellipse.Fill>
+                <RadialGradientBrush>
+                    <GradientStop Color="#48B56C91" Offset="0"/>
+                    <GradientStop Color="#00B56C91" Offset="1"/>
+                </RadialGradientBrush>
+            </Ellipse.Fill>
+        </Ellipse>
         <Border Grid.Row="0" BorderBrush="#24FFFFFF" BorderThickness="0,0,0,1">
             <Grid Margin="38,14,38,14">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -327,7 +350,7 @@
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Background="#17161E" BorderBrush="#34313C" BorderThickness="1" CornerRadius="999" Padding="10,7" Margin="0,0,12,0">
-                        <TextBlock x:Name="VersionText" Text="0.4.1" Foreground="#8C8795" FontSize="10" FontFamily="Consolas"/>
+                        <TextBlock x:Name="VersionText" Text="0.4.2" Foreground="#8C8795" FontSize="10" FontFamily="Consolas"/>
                     </Border>
                     <Border Background="#17161E" BorderBrush="#34313C" BorderThickness="1" CornerRadius="999" Padding="13,9">
                         <StackPanel Orientation="Horizontal">
@@ -363,9 +386,13 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="260"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <Grid Width="250" Height="250" HorizontalAlignment="Left">
                             <Ellipse Width="205" Height="205" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-13,0" Fill="#17151E" Stroke="#38313D" StrokeThickness="2"/>
+                            <Ellipse Width="184" Height="184" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-13,0"
+                                     Stroke="#35303A" StrokeThickness="1" StrokeDashArray="0.8,2.4" RenderTransformOrigin="0.5,0.5">
+                                <Ellipse.RenderTransform><RotateTransform x:Name="VinylRotation" Angle="0"/></Ellipse.RenderTransform>
+                            </Ellipse>
                             <Ellipse Width="165" Height="165" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,0" Stroke="#302B35" StrokeThickness="1"/>
                             <Ellipse Width="105" Height="105" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,36,0" Stroke="#302B35" StrokeThickness="1"/>
-                            <Border CornerRadius="17" BorderBrush="#493445" BorderThickness="1" ClipToBounds="True">
+                            <Border x:Name="CoverFrame" CornerRadius="17" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" ClipToBounds="True">
                                 <Grid>
                                     <Border>
                                         <Border.Background>
@@ -383,7 +410,9 @@
                                         <TextBlock Text="♪" FontSize="83" Foreground="#F7D8ED" HorizontalAlignment="Center"/>
                                         <TextBlock Text="SUNO  /  SYNC" FontSize="8" FontFamily="Consolas" Foreground="#C8AFC0" HorizontalAlignment="Center"/>
                                     </StackPanel>
-                                    <Image x:Name="CoverImage" Stretch="UniformToFill" Visibility="Collapsed"/>
+                                    <Image x:Name="CoverImage" Stretch="UniformToFill" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5">
+                                        <Image.RenderTransform><ScaleTransform x:Name="CoverImageScale" ScaleX="1" ScaleY="1"/></Image.RenderTransform>
+                                    </Image>
                                 </Grid>
                             </Border>
                         </Grid>
@@ -468,12 +497,52 @@
 
                             <StackPanel Margin="0,15,0,0">
                                 <TextBlock Text="APARIENCIA" Foreground="#AAA5B1" FontSize="9" FontFamily="Consolas" Margin="0,0,0,8"/>
-                                <ComboBox x:Name="ThemeSelector" SelectedValuePath="Tag" SelectionChanged="ThemeSelector_SelectionChanged" ToolTip="Elige una paleta para SunoSync">
-                                    <ComboBoxItem Content="Rosa noche" Tag="rose"/>
-                                    <ComboBoxItem Content="Lavanda" Tag="lavender"/>
-                                    <ComboBoxItem Content="Océano" Tag="ocean"/>
-                                </ComboBox>
-                                <TextBlock Text="Ari, cambia los colores y la interfaz hará una transición suave." Foreground="#777380" FontSize="9" TextWrapping="Wrap" Margin="1,7,0,0"/>
+                                <Grid Margin="0,2,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border x:Name="ThemeRoseCard" BorderBrush="#302D38" BorderThickness="1" Background="#17151D" CornerRadius="9">
+                                        <Button Tag="rose" Click="ThemePreview_Click" Background="Transparent" BorderThickness="0" Padding="5,7" ToolTip="Rosa noche">
+                                            <StackPanel HorizontalAlignment="Center">
+                                                <Border Height="19" Width="65" CornerRadius="5" Background="#211728">
+                                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <Border Width="13" Height="7" CornerRadius="3" Background="#B56C91" Margin="2,0"/>
+                                                        <Border Width="13" Height="7" CornerRadius="3" Background="#D985A6" Margin="2,0"/>
+                                                        <Border Width="13" Height="7" CornerRadius="3" Background="#855AA5" Margin="2,0"/>
+                                                    </StackPanel>
+                                                </Border>
+                                                <TextBlock Text="Rosa" Foreground="#D9D3DE" FontSize="9" Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </Border>
+                                    <Border x:Name="ThemeLavenderCard" Grid.Column="2" BorderBrush="#302D38" BorderThickness="1" Background="#17151D" CornerRadius="9">
+                                        <Button Tag="lavender" Click="ThemePreview_Click" Background="Transparent" BorderThickness="0" Padding="5,7" ToolTip="Lavanda">
+                                            <StackPanel HorizontalAlignment="Center">
+                                                <Border Height="19" Width="65" CornerRadius="5" Background="#211938">
+                                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <Border Width="13" Height="7" CornerRadius="3" Background="#9A83E8" Margin="2,0"/>
+                                                        <Border Width="13" Height="7" CornerRadius="3" Background="#C1A9FF" Margin="2,0"/>
+                                                        <Border Width="13" Height="7" CornerRadius="3" Background="#A45AA7" Margin="2,0"/>
+                                                    </StackPanel>
+                                                </Border>
+                                                <TextBlock Text="Lavanda" Foreground="#D9D3DE" FontSize="9" Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </Border>
+                                    <Border x:Name="ThemeOceanCard" Grid.Column="4" BorderBrush="#302D38" BorderThickness="1" Background="#17151D" CornerRadius="9">
+                                        <Button Tag="ocean" Click="ThemePreview_Click" Background="Transparent" BorderThickness="0" Padding="5,7" ToolTip="Océano">
+                                            <StackPanel HorizontalAlignment="Center">
+                                                <Border Height="19" Width="65" CornerRadius="5" Background="#10242A">
+                                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <Border Width="13" Height="7" CornerRadius="3" Background="#55B8C6" Margin="2,0"/>
+                                                        <Border Width="13" Height="7" CornerRadius="3" Background="#8BDFE5" Margin="2,0"/>
+                                                        <Border Width="13" Height="7" CornerRadius="3" Background="#5660B8" Margin="2,0"/>
+                                                    </StackPanel>
+                                                </Border>
+                                                <TextBlock Text="Océano" Foreground="#D9D3DE" FontSize="9" Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </Border>
+                                </Grid>
+                                <TextBlock Text="La portada aporta un matiz a la paleta elegida." Foreground="#777380" FontSize="9" TextWrapping="Wrap" Margin="1,7,0,0"/>
                             </StackPanel>
 
                             <StackPanel Margin="0,15,0,0">
