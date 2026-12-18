@@ -41,6 +41,7 @@ SunoSync conecta la reproducción de [Suno](https://suno.com) con Discord Rich P
 - **Extensión con diagnóstico en vivo:** revisa la app, el permiso local, la señal de Suno y la última canción; reintenta el último reporte si la app no responde.
 - **Identidad visual renovada:** el conector del navegador incluye iconos de SunoSync en la barra y en la ficha de extensiones; recárgalo tras actualizar para verlos.
 - **Diálogos animados:** ajustes, utilidades y changelog comparten una salida suave al guardar, cancelar, pulsar × o Escape.
+- **Centro de funciones:** un panel animado reúne accesos a la canción activa, copia de título y artista, prueba de Discord, ajustes visuales y diagnóstico privado.
 - **Prioridad moderada:** SunoSync usa la clase de proceso `AboveNormal` sin requerir privilegios de administrador ni alterar el programador de inicio de Windows.
 - **Puente local autenticado:** cada instalación genera un token privado para autorizar los reportes de la extensión y limita conexiones simultáneas y solicitudes lentas.
 - **Letras en tiempo real:** sincroniza y anima cada palabra con SunoAPI.org cuando hay clave e identificadores disponibles; si no, usa LRCLIB como alternativa por línea.

@@ -1829,14 +1829,48 @@ public partial class MainWindow : Window
 
     private void OpenDeveloperMenu_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new DeveloperMenuWindow(_settings.DeveloperModeEnabled) { Owner = this };
+        var dialog = new DeveloperMenuWindow(_settings.DeveloperModeEnabled, _track) { Owner = this };
         if (dialog.ShowDialog() != true) return;
         _settings.DeveloperModeEnabled = dialog.DeveloperModeEnabled;
         SaveSettings();
+        if (dialog.OpenCurrentTrackRequested) OpenCurrentTrackFromMenu();
+        if (dialog.CopyCurrentTrackRequested) CopyCurrentTrackFromMenu();
+        if (dialog.TestDiscordRequested) _ = TestDiscordFromTrayAsync();
+        if (dialog.OpenAppearanceRequested) OpenSettingsDrawer();
+        if (dialog.CopyDiagnosticsRequested) CopyDiagnostics_Click(this, new RoutedEventArgs());
         if (dialog.OpenChangelogsRequested) OpenChangelogs();
         if (dialog.OpenConfigFolderRequested) Process.Start(new ProcessStartInfo("explorer.exe", Path.GetDirectoryName(SettingsPath)!) { UseShellExecute = true });
         if (dialog.OpenExtensionRequested) OpenExtensionPage();
         if (dialog.CheckUpdatesRequested) _ = CheckForUpdatesAsync(_updateCheckCancellation.Token, notifyInTray: true);
+    }
+
+    private void OpenCurrentTrackFromMenu()
+    {
+        if (_track is not { HasTrack: true } track) return;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(track.PageUrl ?? "https://suno.com") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            SetAnimatedText(LogText, AriMessages.Error($"no pude abrir la pista en Suno: {ex.Message}"));
+        }
+    }
+
+    private void CopyCurrentTrackFromMenu()
+    {
+        if (_track is not { HasTrack: true } track) return;
+
+        try
+        {
+            System.Windows.Clipboard.SetText($"{track.Title} — {track.Artist}");
+            SetAnimatedText(LogText, "Ari, título y artista copiados al portapapeles.");
+        }
+        catch (Exception ex)
+        {
+            SetAnimatedText(LogText, AriMessages.Error($"no pude copiar la canción: {ex.Message}"));
+        }
     }
 
     private void ToggleSettingsDrawer_Click(object sender, RoutedEventArgs e)

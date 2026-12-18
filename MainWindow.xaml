@@ -548,7 +548,7 @@
                                 </Border>
                                 <TextBlock Text="Conector del navegador" Foreground="#817D89" FontSize="10" VerticalAlignment="Center" Margin="9,0,0,0"/>
                             </StackPanel>
-                            <Border x:Name="LyricsBox" MinHeight="100" MaxHeight="150" Margin="0,18,0,0"
+                            <Border x:Name="LyricsBox" Visibility="Collapsed" MinHeight="100" MaxHeight="150" Margin="0,18,0,0"
                                     Padding="16,10" Background="#15131B" BorderBrush="#2A2632" BorderThickness="1"
                                     CornerRadius="12" ClipToBounds="True">
                                 <StackPanel VerticalAlignment="Center">
@@ -565,7 +565,7 @@
                                                TextWrapping="Wrap" MaxHeight="30" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                             </Border>
-                            <TextBlock x:Name="LyricsStatus" Text="{Binding Status}"
+                            <TextBlock x:Name="LyricsStatus" Visibility="Collapsed" Text="{Binding Status}"
                                        Foreground="#6F6A78" FontSize="9" FontFamily="Consolas" Margin="2,6,0,0"/>
                         </StackPanel>
                     </Grid>
