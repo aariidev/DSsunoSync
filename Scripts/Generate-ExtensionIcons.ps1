@@ -4,7 +4,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-Add-Type -AssemblyName PresentationCore, PresentationFramework, WindowsBase
+Add-Type -AssemblyName PresentationCore, PresentationFramework, WindowsBase, System.Xaml
 
 $rendererSource = @'
 using System;
@@ -15,7 +15,10 @@ using System.Windows.Media.Imaging;
 
 public static class SunoSyncExtensionIconRenderer
 {
-    private static Color C(byte r, byte g, byte b, byte a = 255) => Color.FromArgb(a, r, g, b);
+    private static Color C(byte r, byte g, byte b, byte a = 255)
+    {
+        return Color.FromArgb(a, r, g, b);
+    }
 
     public static void Render(string path, int pixelSize)
     {
@@ -73,8 +76,11 @@ public static class SunoSyncExtensionIconRenderer
 }
 '@
 
-$wpfReferences = @("WindowsBase", "PresentationCore", "PresentationFramework") | ForEach-Object {
-    [System.Reflection.Assembly]::Load($_).Location
+$wpfReferences = [AppDomain]::CurrentDomain.GetAssemblies() |
+    Where-Object { $_.GetName().Name -in @("WindowsBase", "PresentationCore", "PresentationFramework", "System.Xaml") } |
+    Select-Object -ExpandProperty Location
+if ($wpfReferences.Count -lt 4) {
+    throw "No se pudieron resolver las referencias de WPF para generar los iconos."
 }
 Add-Type -TypeDefinition $rendererSource -ReferencedAssemblies $wpfReferences
 
