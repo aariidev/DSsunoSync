@@ -398,7 +398,7 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <tb:TaskbarIcon x:Name="TaskbarTrayIcon" Width="0" Height="0" Visibility="Visible"
-                        IsHitTestVisible="False" IconSource="pack://application:,,,/Assets/Arideev.ico"
+                        IsHitTestVisible="False" IconSource="pack://application:,,,/Assets/Arideev.png"
                         ToolTipText="SunoSync by aarideev"/>
         <Image x:Name="AmbientCoverImage" Grid.RowSpan="3" Stretch="UniformToFill" Opacity="0"
                Visibility="Collapsed" IsHitTestVisible="False" RenderOptions.BitmapScalingMode="LowQuality">
