@@ -24,7 +24,7 @@ public partial class MainWindow : Window
         .Skip(1).Any(argument => string.Equals(argument, StartInBackgroundArgument, StringComparison.OrdinalIgnoreCase));
     private readonly DispatcherTimer _uiTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _retryTimer = new() { Interval = TimeSpan.FromSeconds(5) };
-    private readonly DispatcherTimer _updateCheckTimer = new() { Interval = TimeSpan.FromHours(6) };
+    private readonly DispatcherTimer _updateCheckTimer = new() { Interval = TimeSpan.FromMinutes(30) };
     private LocalBridge? _bridge;
     private readonly PresenceCoordinator _presence = new();
     private readonly GitHubUpdateService _updateService = new();
@@ -125,7 +125,7 @@ public partial class MainWindow : Window
             if (_startInBackground) Hide();
             else AnimateMainWindowIn();
             await StartBridgeAsync();
-            _ = CheckForUpdatesAsync(_updateCheckCancellation.Token);
+            _ = CheckForUpdatesAsync(_updateCheckCancellation.Token, automatic: true);
             _updateCheckTimer.Start();
         };
     }
@@ -1108,11 +1108,13 @@ public partial class MainWindow : Window
                     UpdateDetailsText.Text = $"Ari, descargados {FormatBytes(download.DownloadedBytes)}";
                 }
             });
+            var acceptedUpdate = false;
             var result = await _updateService.CheckAndDownloadAsync(
                 currentVersion,
                 cancellationToken,
                 progress,
-                updateFound: available => Dispatcher.Invoke(() => HandleUpdateFound(available)));
+                confirmUpdate: available => Dispatcher.Invoke(() =>
+                    acceptedUpdate = ConfirmUpdateAvailable(available, automatic)));
             switch (result.Status)
             {
                 case UpdateCheckStatus.NoRelease:
@@ -1125,19 +1127,34 @@ public partial class MainWindow : Window
                     UpdateDetailsText.Text = "Todo al día; puedes seguir escuchando.";
                     if (notifyInTray && _settings.NotifyOnUpdates) _tray?.ShowBalloonTip(2500, "SunoSync", $"Ari, ya tienes la versión {result.Version}.", Forms.ToolTipIcon.Info);
                     break;
+                case UpdateCheckStatus.Declined:
+                    UpdateStatus.Text = $"Ari, la versión {result.Version} está disponible.";
+                    UpdateDetailsText.Text = automatic && string.Equals(_settings.LastDeclinedUpdateVersion, result.Version?.ToString(), StringComparison.OrdinalIgnoreCase)
+                        ? "Ya me dijiste que no por ahora. Puedes volver a preguntarme desde «Comprobar actualizaciones»."
+                        : "La actualización queda pendiente; puedes buscarla de nuevo cuando quieras.";
+                    break;
                 case UpdateCheckStatus.Downloaded:
                     _pendingUpdateInstaller = result.InstallerPath
                         ?? throw new InvalidDataException("La descarga no devolvió la ruta del instalador.");
                     UpdateProgress.IsIndeterminate = false;
                     UpdateProgress.Value = 100;
                     UpdateProgress.Visibility = Visibility.Visible;
-                    UpdateStatus.Text = $"Ari, la actualización {result.Version} está lista";
-                    UpdateDetailsText.Text = AppendReleaseNotes("¡Listo, Ari! Descarga completada y SHA-256 verificado.", result.ReleaseNotes);
-                    InstallUpdateButton.Visibility = Visibility.Visible;
-                    _trayInstallUpdateItem!.Enabled = true;
-                    _trayInstallUpdateItem.Visible = true;
-                    if (_settings.NotifyOnUpdates)
-                        _tray?.ShowBalloonTip(3500, "Actualización lista", $"Ari, la versión {result.Version} ya está lista para instalar.", Forms.ToolTipIcon.Info);
+                    if (acceptedUpdate)
+                    {
+                        UpdateStatus.Text = $"Ari, estoy instalando la versión {result.Version}";
+                        UpdateDetailsText.Text = AppendReleaseNotes("Descarga completada y SHA-256 verificado. La app se reiniciará en un momento.", result.ReleaseNotes);
+                        if (_settings.NotifyOnUpdates)
+                            _tray?.ShowBalloonTip(3000, "Actualizando SunoSync", $"Ari, estoy instalando la versión {result.Version}.", Forms.ToolTipIcon.Info);
+                        await ExitApplicationAsync(installUpdate: true);
+                    }
+                    else
+                    {
+                        UpdateStatus.Text = $"Ari, la actualización {result.Version} está lista";
+                        UpdateDetailsText.Text = AppendReleaseNotes("¡Listo, Ari! Descarga completada y SHA-256 verificado.", result.ReleaseNotes);
+                        InstallUpdateButton.Visibility = Visibility.Visible;
+                        _trayInstallUpdateItem!.Enabled = true;
+                        _trayInstallUpdateItem.Visible = true;
+                    }
                     break;
             }
         }
@@ -1153,18 +1170,42 @@ public partial class MainWindow : Window
         finally { _updateCheckGate.Release(); }
     }
 
-    private void HandleUpdateFound(UpdateAvailable update)
+    private bool ConfirmUpdateAvailable(UpdateAvailable update, bool automatic)
     {
         var version = update.Version.ToString();
         UpdateStatus.Text = $"Ari, encontré una versión nueva: {version}";
-        UpdateDetailsText.Text = "Te aviso cuando termine de descargarse y verificar su instalador.";
-        if (string.Equals(_settings.LastNotifiedUpdateVersion, version, StringComparison.OrdinalIgnoreCase)) return;
+        UpdateDetailsText.Text = "Ari, esperando que me digas si quieres actualizar.";
+
+        if (automatic && !_settings.NotifyOnUpdates)
+        {
+            UpdateDetailsText.Text = "Las notificaciones de actualizaciones están desactivadas en Configuración.";
+            return false;
+        }
+        if (automatic && string.Equals(_settings.LastDeclinedUpdateVersion, version, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (_settings.NotifyOnUpdates
+            && !string.Equals(_settings.LastNotifiedUpdateVersion, version, StringComparison.OrdinalIgnoreCase))
+            _tray?.ShowBalloonTip(4500, "Hay una versión nueva", $"Ari, encontré la versión {version}. Te preguntaré si quieres actualizar.", Forms.ToolTipIcon.Info);
+
+        var releaseNotes = (update.ReleaseNotes ?? "").Trim();
+        if (releaseNotes.Length > 700) releaseNotes = releaseNotes[..700] + "…";
+        var notesText = string.IsNullOrWhiteSpace(releaseNotes) ? "" : $"\n\nNovedades:\n{releaseNotes}";
+        var answer = System.Windows.MessageBox.Show(
+            $"Ari, ya está disponible SunoSync {version}.{notesText}\n\n¿Quieres descargar e instalar la actualización ahora? La aplicación se reiniciará al terminar.",
+            "Actualización disponible · SunoSync",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.No);
+        var accepted = answer == MessageBoxResult.Yes;
 
         _settings.LastNotifiedUpdateVersion = version;
+        _settings.LastDeclinedUpdateVersion = accepted ? "" : version;
         try { SaveSettings(); }
         catch (Exception ex) { SetAnimatedText(LogText, AriMessages.Error($"no pude guardar el aviso de actualización: {ex.Message}")); }
-        if (_settings.NotifyOnUpdates)
-            _tray?.ShowBalloonTip(4500, "Hay una versión nueva", $"Ari, ya está disponible la versión {version}. Estoy descargándola.", Forms.ToolTipIcon.Info);
+        if (!accepted)
+            SetAnimatedText(LogText, $"Ari, dejo la actualización {version} para cuando te venga mejor.");
+        return accepted;
     }
 
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
@@ -1361,6 +1402,7 @@ public sealed class AppSettings
     public string PausedPresenceText { get; set; } = "En pausa · {artista}";
     public bool DeveloperModeEnabled { get; set; }
     public string LastNotifiedUpdateVersion { get; set; } = "";
+    public string LastDeclinedUpdateVersion { get; set; } = "";
     public string Theme { get; set; } = "rose";
     public bool NotifyOnUpdates { get; set; } = true;
     public bool NotifyOnErrors { get; set; } = true;

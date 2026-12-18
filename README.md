@@ -37,7 +37,7 @@ SunoSync conecta la reproducción de [Suno](https://suno.com) con Discord Rich P
 - **Vinilo animado:** indicadores visuales mientras la reproducción está activa.
 - **Temas visuales:** Rosa noche, Lavanda y Océano, con transición suave.
 - **Instancia única:** evita abrir varias copias de SunoSync a la vez.
-- **Actualizador seguro:** descarga el instalador, verifica el SHA-256 y permite instalarlo desde la aplicación o la bandeja.
+- **Actualizador en segundo plano:** busca versiones al iniciar y cada 30 minutos; avisa y pregunta antes de descargar e instalar.
 - **Instalador inteligente:** detecta instalaciones existentes, evita downgrades, permite reinstalar la misma versión y cierra la app para actualizar.
 
 ## Inicio rápido
@@ -111,9 +111,9 @@ Discord Desktop
 
 ## Actualizaciones
 
-SunoSync consulta GitHub Releases y puede descargar el instalador correspondiente a la arquitectura x64.
+SunoSync consulta GitHub Releases al iniciar y, mientras permanece abierto, cada 30 minutos. Si detecta una versión nueva, muestra una notificación y pregunta si quieres actualizar. Al aceptar, descarga el instalador x64, valida su SHA-256, lo instala y vuelve a abrir la aplicación. Si la rechazas, no vuelve a preguntarte por esa misma versión en segundo plano; puedes revisarla manualmente desde la aplicación.
 
-La descarga se verifica con SHA-256 antes de quedar lista para instalar. Después de actualizar:
+La descarga se verifica con SHA-256 antes de ejecutarse. Después de actualizar:
 
 - El instalador permite cerrar la copia activa de SunoSync.
 - Evita instalar versiones inferiores a la ya instalada.

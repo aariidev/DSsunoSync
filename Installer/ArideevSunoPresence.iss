@@ -1,10 +1,10 @@
 ; ============================================================
-; SunoSync by aarideev — 0.4.2
+; SunoSync by aarideev — 0.4.3
 ; ============================================================
 
 #define MyAppName "SunoSync by aarideev"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.4.2"
+  #define MyAppVersion "0.4.3"
 #endif
 #ifndef MyAppSourceDir
   #define MyAppSourceDir "..\publish"
