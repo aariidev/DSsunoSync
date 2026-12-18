@@ -1,141 +1,191 @@
-<p align="center">
-  <img src="Assets/Arideev.png" alt="Arideev" width="88">
-</p>
+<div align="center">
 
-<p align="center">
-  <img src="Assets/SunoSync-readme-banner.svg" alt="AARIDEEV | DS SUNOSYNC — la escucha de Suno en tu perfil de Discord" width="100%">
-</p>
+<img src="Assets/Arideev.png" alt="Arideev" width="96">
 
-<p align="center">
-  <a href="https://github.com/aariidev/DSsunoSync/releases/latest">
-    <img src="https://img.shields.io/github/v/release/aariidev/DSsunoSync?style=for-the-badge&label=LATEST%20RELEASE&color=bd55ff" alt="Última versión">
-  </a>
-  <img src="https://img.shields.io/badge/WINDOWS-10%20%2F%2011-8c63ff?style=for-the-badge&logo=windows" alt="Windows 10 y 11">
-  <img src="https://img.shields.io/badge/DISCORD-RICH%20PRESENCE-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord Rich Presence">
-  <img src="https://img.shields.io/badge/BRAVE%20%7C%20CHROME%20%7C%20EDGE-MV3-36d8d0?style=for-the-badge&logo=googlechrome&logoColor=10101b" alt="Brave, Chrome y Edge">
-</p>
+# SunoSync by aarideev
 
-<p align="center">
-  <a href="https://github.com/aariidev/DSsunoSync/releases/latest"><strong>⬇ Descargar SunoSync</strong></a>
-  &nbsp; · &nbsp;
-  <a href="https://github.com/aariidev/DSsunoSync"><strong>Explorar el proyecto</strong></a>
-</p>
+**La escucha de Suno, también en tu perfil de Discord**
+
+[![Última versión](https://img.shields.io/github/v/release/aariidev/DSsunoSync?style=for-the-badge&label=RELEASE&color=bd55ff)](https://github.com/aariidev/DSsunoSync/releases/latest)
+[![Windows](https://img.shields.io/badge/WINDOWS-10%20%2F%2011-8c63ff?style=for-the-badge&logo=windows)](https://github.com/aariidev/DSsunoSync/releases/latest)
+[![Discord](https://img.shields.io/badge/DISCORD-RICH%20PRESENCE-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.com/developers/docs/topics/rich-presence)
+[![Navegadores](https://img.shields.io/badge/BRAVE%20%7C%20CHROME%20%7C%20EDGE-36d8d0?style=for-the-badge&logo=googlechrome&logoColor=10101b)](https://github.com/aariidev/DSsunoSync/releases/latest)
+
+[Descargar para Windows](https://github.com/aariidev/DSsunoSync/releases/latest) · [Ver changelogs](https://github.com/aariidev/DSsunoSync/releases) · [Abrir en GitHub](https://github.com/aariidev/DSsunoSync)
+
+</div>
 
 ---
 
-<h2 align="center">La presencia de Suno que Discord aún no ofrece.</h2>
+SunoSync conecta la reproducción de [Suno](https://suno.com) con Discord Rich Presence. Sin bot, sin token de Discord y sin enviar la escucha a un servidor externo.
 
-<p align="center">
-  SunoSync conecta lo que escuchas en <strong>Suno</strong> con tu perfil de <strong>Discord</strong>.<br>
-  Canción, artista, portada y un enlace directo: tu música también tiene lugar en tu actividad.
-</p>
+> Ver, escuchar y compartir: título, artista, álbum, portada, progreso y botón directo a Suno.
 
-<br>
+## Vista rápida
 
-## ✦ Tu escucha, convertida en presencia
+| Reproducción | Identidad | Actualización |
+|:---|:---|:---|
+| Detecta la canción activa y su estado de reproducción desde el navegador. | Publica título, artista, portada y progreso en la actividad de Discord. | Compara GitHub Releases, descarga el instalador y valida su SHA-256. |
 
-| 🎵 **Ahora suena** | 🎨 **Con identidad** | ↗ **A un clic** |
-|:--:|:--:|:--:|
-| El título y el artista de la canción aparecen en tu actividad. | La portada acompaña la escucha; el álbum aparece cuando corresponde. | El botón **Escuchar en Suno** lleva directamente a la canción. |
+| Personalización | Escritorio | Privacidad |
+|:---|:---|:---|
+| Plantillas de texto y tres paletas que toman matices de la portada. | Puede permanecer en la bandeja y mostrar una sola instancia. | El puente HTTP escucha solamente en `127.0.0.1`. |
 
-<p align="center">
-  <strong>Reproduce en Suno</strong> &nbsp; ⟶ &nbsp;
-  <strong>SunoSync detecta la escucha</strong> &nbsp; ⟶ &nbsp;
-  <strong>Discord la muestra en tu perfil</strong>
-</p>
+## Novedades destacadas
 
-| ⚡ **Se mantiene al día** | 🫧 **Discreto** | 🌐 **A tu manera** |
-|:--:|:--:|:--:|
-| Se actualiza al cambiar de canción y sigue el estado de reproducción. | Se integra con Discord Desktop y puede permanecer en la bandeja del sistema. | Extensión para Brave, Chrome y Edge. |
+- **Ambiente basado en la portada:** fondo, brillo, marco y acentos se adaptan a la obra actual.
+- **Vinilo animado:** indicadores visuales mientras la reproducción está activa.
+- **Temas visuales:** Rosa noche, Lavanda y Océano, con transición suave.
+- **Instancia única:** evita abrir varias copias de SunoSync a la vez.
+- **Actualizador seguro:** descarga el instalador, verifica el SHA-256 y permite instalarlo desde la aplicación o la bandeja.
+- **Instalador inteligente:** detecta instalaciones existentes, evita downgrades, permite reinstalar la misma versión y cierra la app para actualizar.
 
----
+## Inicio rápido
 
-## ◈ Una idea que merece llegar a Discord
+### 1. Instala SunoSync
 
-Discord permite compartir lo que estás haciendo. **SunoSync lleva esa idea a la música que nace y se escucha en Suno**: una presencia que da contexto a la canción y facilita descubrirla.
+Descarga el último instalador desde [GitHub Releases](https://github.com/aariidev/DSsunoSync/releases/latest) y ejecútalo.
 
-Es un proyecto independiente y una muestra de cómo podría sentirse una integración nativa de Suno en Discord.
-
-<p align="center">
-  <a href="https://github.com/aariidev/DSsunoSync/releases/latest"><strong>Prueba SunoSync</strong></a>
-  &nbsp; · &nbsp;
-  <a href="https://github.com/aariidev/DSsunoSync"><strong>Comparte la propuesta</strong></a>
-</p>
-
-<p align="center">
-  <sub>No afiliado oficialmente con Discord ni con Suno.</sub>
-</p>
-
----
-
-## ⚙ Detalles técnicos
-
-### Compatibilidad
+Compatibilidad:
 
 | Componente | Requisito |
-|:--|:--|
-| Sistema | Windows 10 u 11 (x64) |
+|:---|:---|
+| Sistema | Windows 10 u 11, x64 |
 | Discord | Aplicación de escritorio abierta |
-| Navegador | Brave, Chrome o Edge con extensiones Manifest V3 |
-| Configuración de Discord | Application ID de una aplicación creada en el [Discord Developer Portal](https://discord.com/developers/applications); no se necesita bot ni bot token |
+| Navegador | Brave, Chrome o Edge |
+| Discord Developer Portal | Una Application ID propia |
 
-### Instalación
+### 2. Configura Discord
 
-1. Descarga y ejecuta el instalador desde [GitHub Releases](https://github.com/aariidev/DSsunoSync/releases/latest).
-2. Crea una aplicación en el [Discord Developer Portal](https://discord.com/developers/applications), copia su **Application ID** y configúralo en SunoSync.
-3. En `brave://extensions`, `chrome://extensions` o `edge://extensions`, activa **Modo de desarrollador** y carga la carpeta de extensión indicada por SunoSync.
-4. Abre el popup de la extensión, pulsa **Conectar con SunoSync** y permite el acceso a la red local si el navegador lo solicita.
-5. Recarga Suno y reproduce una canción.
+1. Crea una aplicación en el [Discord Developer Portal](https://discord.com/developers/applications).
+2. Copia su **Application ID**.
+3. Pega el ID en SunoSync y activa **Rich Presence**.
+4. Usa **Probar conexión con Discord** para validar el canal RPC.
 
-La extensión comprueba tanto el puente local como su conexión desde el service worker. Si algo falla, el popup muestra el estado del permiso y el detalle del error.
+No se necesita bot ni bot token.
 
-### Arquitectura y privacidad
+### 3. Conecta el navegador
+
+1. Abre `brave://extensions`, `chrome://extensions` o `edge://extensions`.
+2. Activa **Modo de desarrollador**.
+3. Pulsa **Cargar descomprimida**.
+4. Selecciona la carpeta abierta por SunoSync al usar **Configurar extensión**.
+5. Abre el popup de la extensión y pulsa **Conectar con SunoSync**.
+6. Permite el acceso local si el navegador lo solicita.
+7. Recarga Suno y reproduce una canción.
+
+## Personalización
+
+SunoSync permite modificar las plantillas que muestran las líneas de Discord.
+
+| Variable | Descripción |
+|:---|:---|
+| `{cancion}` | Título de la canción |
+| `{artista}` | Nombre del artista |
+| `{album}` | Álbum o información asociada |
+| `{estado}` | `Reproduciendo` o `En pausa` |
+
+Las plantillas tienen límites de longitud y una limpieza automática para evitar saltos de línea o texto vacío.
+
+También puedes seleccionar entre **Rosa noche**, **Lavanda** y **Océano**. La portada activa añade matices de color a la paleta.
+
+## Cómo funciona
 
 ```text
-Suno (pestaña del navegador)
-        ↓
+Suno
+  │ Media Session / reproductor
+  ▼
 Extensión Manifest V3
-        ↓ HTTP local · 127.0.0.1:47831
+  │ HTTP loopback · 127.0.0.1:47831
+  ▼
 SunoSync para Windows
-        ↓ Discord IPC local
+  │ Discord IPC
+  ▼
 Discord Desktop
 ```
 
-El puente local escucha únicamente en loopback. La extensión solicita acceso a Suno y al puente local; la conexión con Discord se realiza mediante su IPC local.
+- La extensión se integra en Suno y entrega el estado de reproducción.
+- El puente local solo acepta tráfico de loopback.
+- Discord recibe la actividad mediante su canal IPC local.
+- Las portadas externas deben usar HTTPS y ser accesibles públicamente.
 
-### Actualizaciones
+## Actualizaciones
 
-SunoSync comprueba GitHub Releases y verifica la descarga del instalador con SHA-256. La aplicación se actualiza al instalar una nueva versión. Como la extensión se carga localmente, puede ser necesario pulsar **Recargar** en la página de extensiones después de actualizar.
+SunoSync consulta GitHub Releases y puede descargar el instalador correspondiente a la arquitectura x64.
 
-### Firma de releases
+La descarga se verifica con SHA-256 antes de quedar lista para instalar. Después de actualizar:
 
-El workflow de GitHub firma el ejecutable y el instalador antes de publicarlos. En **Settings → Secrets and variables → Actions** del repositorio deben existir los secretos `WINDOWS_SIGNING_PFX_BASE64` y `WINDOWS_SIGNING_PFX_PASSWORD`. El primero contiene el certificado PFX codificado en Base64 y el segundo su contraseña. Si faltan, el workflow detiene la publicación en vez de crear una release sin firma.
+- El instalador permite cerrar la copia activa de SunoSync.
+- Evita instalar versiones inferiores a la ya instalada.
+- La nueva copia puede abrirse en primer plano tras finalizar la actualización.
 
-### Compilación desde el código
+El checksum se publica junto a:
 
-Requiere Windows x64 y [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Para generar el instalador también se necesita [Inno Setup 6 o 7](https://jrsoftware.org/isinfo.php).
+```text
+ArideevSunoPresence-Setup-x64-<versión>.exe
+ArideevSunoPresence-Setup-x64-<versión>.exe.sha256
+```
+
+## Compilar desde el código
+
+Requisitos:
+
+- Windows 10 u 11 x64
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+- [Inno Setup 6 o 7](https://jrsoftware.org/isinfo.php)
+
+Compilar el instalador:
 
 ```powershell
 .\Scripts\Build-Windows.ps1
 ```
 
-Para compilar la aplicación sin generar el instalador:
+Compilar solo la aplicación:
 
 ```powershell
 .\Scripts\Build-Windows.ps1 -SkipInstaller
 ```
 
-El ejecutable se genera en `publish\ArideevSunoPresence.exe`; el instalador, en `dist\`.
+Salidas principales:
 
-### Límites conocidos
+```text
+publish\ArideevSunoPresence.exe
+dist\ArideevSunoPresence-Setup-x64-<versión>.exe
+```
 
-- Cambios en el reproductor o en Media Session de Suno pueden afectar la detección.
-- La extensión instalada como descomprimida no se recarga automáticamente tras una actualización.
-- Discord solo puede mostrar portadas externas accesibles mediante HTTPS.
+## Firma de releases
+
+El workflow de GitHub puede firmar el ejecutable y el instalador con un certificado PFX.
+
+Configura estos secretos en `Settings → Secrets and variables → Actions`:
+
+- `WINDOWS_SIGNING_PFX_BASE64`
+- `WINDOWS_SIGNING_PFX_PASSWORD`
+
+Si existen, el workflow firma ambos binarios con SHA-256. Si no existen, puede publicar una versión unsigned con advertencia en el log.
+
+## Privacidad
+
+- No usa bot ni bot token.
+- No envía el estado de reproducción a un servidor propio.
+- El contenido de la escucha se comparte solamente con la instancia local de Discord.
+- La extensión solicita acceso a las páginas de Suno y al puente local.
+
+## Límites conocidos
+
+- Los cambios de Suno en Media Session o en el reproductor pueden alterar la detección.
+- Una extensión cargada como descomprimida puede requerir pulsar **Recargar**.
+- Discord solo muestra imágenes externas que sean públicas y accesibles mediante HTTPS.
+- SunoSync requiere Windows y Discord Desktop.
 
 ---
 
-<p align="center">
-  <sub>AARIDEEV&nbsp; | &nbsp;DS SUNOSYNC</sub><br>
-  <sub>Una escucha. Una presencia. Un mundo por descubrir.</sub>
-</p>
+<div align="center">
+
+**AARIDEEV · DS SUNOSYNC**
+
+Una escucha. Una presencia. Un mundo por descubrir.
+
+*Proyecto independiente; no afiliado oficialmente con Discord ni con Suno.*
+
+</div>
