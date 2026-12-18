@@ -15,6 +15,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Threading;
+using System.Windows.Documents;
 using MediaColor = System.Windows.Media.Color;
 using WpfAnimatedGif;
 
@@ -27,6 +28,7 @@ public partial class MainWindow : Window
     private readonly bool _startInBackground = Environment.GetCommandLineArgs()
         .Skip(1).Any(argument => string.Equals(argument, StartInBackgroundArgument, StringComparison.OrdinalIgnoreCase));
     private readonly DispatcherTimer _uiTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _lyricsTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly DispatcherTimer _retryTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly DispatcherTimer _updateCheckTimer = new() { Interval = TimeSpan.FromMinutes(30) };
     private LocalBridge? _bridge;
@@ -51,6 +53,8 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, BrowserTrackState> _tracksBySource = new();
     private TrackInfo? _track;
     private readonly LyricsViewModel _lyricsViewModel = new();
+    private readonly List<Run> _lyricWordRuns = new();
+    private string? _sunoApiKey;
     private string? _selectedSourceId;
     private DateTimeOffset? _startedAt;
     private DateTimeOffset? _lastExtensionReport;
@@ -71,6 +75,7 @@ public partial class MainWindow : Window
     private string? _lastErrorNotification;
     private DateTimeOffset _lastErrorNotificationAt = DateTimeOffset.MinValue;
     private AppSettings _settings = new();
+    private static readonly byte[] SunoApiKeyEntropy = Encoding.UTF8.GetBytes("ArideevSunoPresence.SunoAPI.org.v1");
     private sealed record ThemePalette(
         string BackgroundStart, string BackgroundMid, string BackgroundEnd,
         string PanelStart, string PanelEnd,
@@ -106,9 +111,14 @@ public partial class MainWindow : Window
         LyricsBox.DataContext = _lyricsViewModel;
         _lyricsViewModel.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName == nameof(LyricsViewModel.CurrentLine)
-                && !string.IsNullOrEmpty(_lyricsViewModel.CurrentLine))
-                AnimateLyricIn();
+            if (args.PropertyName == nameof(LyricsViewModel.CurrentLine))
+            {
+                RenderCurrentLyric();
+                if (!string.IsNullOrEmpty(_lyricsViewModel.CurrentLine)) AnimateLyricIn();
+            }
+            else if (args.PropertyName == nameof(LyricsViewModel.CurrentWords)
+                || args.PropertyName == nameof(LyricsViewModel.ActiveWordIndex))
+                UpdateLyricWordStyles(animate: true);
         };
         PreviewKeyDown += (_, args) =>
         {
@@ -152,9 +162,11 @@ public partial class MainWindow : Window
             if (isError) NotifyError("Ari, Discord necesita atención", message);
         }));
         _uiTimer.Tick += (_, _) => RefreshPlaybackUi();
+        _lyricsTimer.Tick += (_, _) => UpdateLyricsPosition();
         _retryTimer.Tick += async (_, _) => await RetryDiscordAsync();
         _updateCheckTimer.Tick += async (_, _) => await CheckForUpdatesAsync(_updateCheckCancellation.Token, automatic: true);
         _uiTimer.Start();
+        _lyricsTimer.Start();
         _retryTimer.Start();
         Loaded += async (_, _) =>
         {
@@ -225,6 +237,45 @@ public partial class MainWindow : Window
         NotifyOnErrors.IsChecked = _settings.NotifyOnErrors;
         NotifyOnTrackChanges.IsChecked = _settings.NotifyOnTrackChanges;
         _settings.Theme = ThemePalettes.ContainsKey(_settings.Theme) ? _settings.Theme : "rose";
+        _sunoApiKey = null;
+        SunoApiKeyStatus.Text = "Clave opcional para sincronizar cada palabra con SunoAPI.org.";
+        if (!string.IsNullOrWhiteSpace(_settings.SunoApiKeyProtected))
+        {
+            try
+            {
+                var encryptedKey = Convert.FromBase64String(_settings.SunoApiKeyProtected);
+                var clearKey = ProtectedData.Unprotect(
+                    encryptedKey, SunoApiKeyEntropy, DataProtectionScope.CurrentUser);
+                try
+                {
+                    var decryptedKey = Encoding.UTF8.GetString(clearKey);
+                    if (string.IsNullOrWhiteSpace(decryptedKey)
+                        || decryptedKey.Length > 512 || decryptedKey.Any(char.IsControl))
+                    {
+                        _sunoApiKey = null;
+                        SunoApiKeyStatus.Text = "La clave guardada no es válida; vuelve a introducirla.";
+                    }
+                    else
+                    {
+                        _sunoApiKey = decryptedKey;
+                        SunoApiKeyStatus.Text = "Clave guardada cifrada para este usuario de Windows.";
+                    }
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(clearKey);
+                    CryptographicOperations.ZeroMemory(encryptedKey);
+                }
+            }
+            catch (FormatException)
+            {
+                SunoApiKeyStatus.Text = "La clave guardada no tiene un formato válido; vuelve a introducirla.";
+            }
+            catch (CryptographicException)
+            {
+                SunoApiKeyStatus.Text = "No se pudo descifrar la clave en este usuario; vuelve a introducirla.";
+            }
+        }
     }
 
     private static MediaColor ParseThemeColor(string value) =>
@@ -884,11 +935,13 @@ public partial class MainWindow : Window
             || !string.Equals(_track.Album, track.Album, StringComparison.Ordinal)
             || _track.DurationSeconds != track.DurationSeconds
             || !string.Equals(_track.CoverUrl, track.CoverUrl, StringComparison.Ordinal)
-            || !string.Equals(_track.PageUrl, track.PageUrl, StringComparison.Ordinal);
+            || !string.Equals(_track.PageUrl, track.PageUrl, StringComparison.Ordinal)
+            || !string.Equals(_track.AudioId, track.AudioId, StringComparison.Ordinal)
+            || !string.Equals(_track.TaskId, track.TaskId, StringComparison.Ordinal);
         if (changed)
         {
             _startedAt = null;
-            _ = _lyricsViewModel.LoadTrackAsync(track);
+            _ = _lyricsViewModel.LoadTrackAsync(track, _sunoApiKey);
         }
         _selectedSourceId = sourceId;
         _track = track;
@@ -1210,6 +1263,21 @@ public partial class MainWindow : Window
 
     private void ResetLyrics() => _lyricsViewModel.Reset();
 
+    private double GetElapsedTrackSeconds()
+    {
+        if (_track is null) return 0;
+        var elapsed = _track.IsPlaying && _startedAt.HasValue
+            ? DateTimeOffset.UtcNow - _startedAt.Value
+            : TimeSpan.FromSeconds(Math.Max(0, _track.PositionSeconds));
+        var seconds = Math.Max(0, elapsed.TotalSeconds);
+        return _track.DurationSeconds > 0 ? Math.Min(seconds, _track.DurationSeconds) : seconds;
+    }
+
+    private void UpdateLyricsPosition()
+    {
+        if (_track is not null) _lyricsViewModel.UpdatePosition(GetElapsedTrackSeconds());
+    }
+
     private void RefreshPlaybackUi()
     {
         var now = DateTimeOffset.UtcNow;
@@ -1229,18 +1297,120 @@ public partial class MainWindow : Window
             || now - entry.Value.LastSeen > TimeSpan.FromSeconds(8));
         if (hasExpiredSources) _ = RefreshSelectedTrackAsync();
         if (_track is null) return;
-        var elapsed = _track.IsPlaying && _startedAt.HasValue
-            ? DateTimeOffset.UtcNow - _startedAt.Value
-            : TimeSpan.FromSeconds(Math.Max(0, _track.PositionSeconds));
-        var elapsedSeconds = Math.Max(0, elapsed.TotalSeconds);
-        if (_track.DurationSeconds > 0)
-            elapsedSeconds = Math.Min(elapsedSeconds, _track.DurationSeconds);
-        elapsed = TimeSpan.FromSeconds(elapsedSeconds);
+        var elapsed = TimeSpan.FromSeconds(GetElapsedTrackSeconds());
+        var elapsedSeconds = elapsed.TotalSeconds;
         _lyricsViewModel.UpdatePosition(elapsedSeconds);
         ElapsedText.Text = elapsed.ToString(@"mm\:ss");
         AnimateProgressTo(_track.DurationSeconds > 0
             ? Math.Clamp(elapsed.TotalSeconds / _track.DurationSeconds * 100, 0, 100)
             : 0);
+    }
+
+    private void RenderCurrentLyric()
+    {
+        LyricCurrent.Inlines.Clear();
+        _lyricWordRuns.Clear();
+        if (_lyricsViewModel.CurrentWords.Count == 0)
+        {
+            LyricCurrent.Inlines.Add(new Run(_lyricsViewModel.CurrentLine));
+            return;
+        }
+
+        foreach (var word in _lyricsViewModel.CurrentWords)
+        {
+            var run = new Run(word.Text);
+            _lyricWordRuns.Add(run);
+            LyricCurrent.Inlines.Add(run);
+            LyricCurrent.Inlines.Add(new Run(" "));
+        }
+        UpdateLyricWordStyles(animate: false);
+    }
+
+    private void UpdateLyricWordStyles(bool animate)
+    {
+        if (_lyricWordRuns.Count == 0) return;
+        var accent = TryFindResource("ThemeAccentStrongBrush") as SolidColorBrush;
+        var activeColor = accent?.Color ?? MediaColor.FromRgb(217, 133, 166);
+        var inactiveColor = MediaColor.FromRgb(161, 156, 169);
+        for (var index = 0; index < _lyricWordRuns.Count; index++)
+        {
+            var run = _lyricWordRuns[index];
+            var targetColor = index == _lyricsViewModel.ActiveWordIndex ? activeColor : inactiveColor;
+            var currentBrush = run.Foreground as SolidColorBrush;
+            var startColor = currentBrush?.Color ?? targetColor;
+            var brush = new SolidColorBrush(startColor);
+            run.Foreground = brush;
+            run.FontWeight = index == _lyricsViewModel.ActiveWordIndex ? FontWeights.Bold : FontWeights.Normal;
+            if (animate && startColor != targetColor)
+            {
+                brush.BeginAnimation(SolidColorBrush.ColorProperty,
+                    new ColorAnimation(startColor, targetColor, TimeSpan.FromMilliseconds(110))
+                    {
+                        EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                    });
+            }
+            else brush.Color = targetColor;
+        }
+    }
+
+    private void SaveSunoApiKey_Click(object sender, RoutedEventArgs e)
+    {
+        var apiKey = SunoApiKeyBox.Password.Trim();
+        SunoApiKeyBox.Clear();
+        if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Any(char.IsControl))
+        {
+            SunoApiKeyStatus.Text = "Introduce una clave válida de SunoAPI.org.";
+            return;
+        }
+
+        byte[]? clearBytes = null;
+        byte[]? encryptedBytes = null;
+        var previousSetting = _settings.SunoApiKeyProtected;
+        try
+        {
+            clearBytes = Encoding.UTF8.GetBytes(apiKey);
+            encryptedBytes = ProtectedData.Protect(clearBytes, SunoApiKeyEntropy, DataProtectionScope.CurrentUser);
+            _settings.SunoApiKeyProtected = Convert.ToBase64String(encryptedBytes);
+            try { SaveSettings(); }
+            catch
+            {
+                _settings.SunoApiKeyProtected = previousSetting;
+                throw;
+            }
+
+            _sunoApiKey = apiKey;
+            SunoApiKeyStatus.Text = "Clave guardada cifrada para este usuario de Windows.";
+            if (_track is not null) _ = _lyricsViewModel.LoadTrackAsync(_track, _sunoApiKey);
+        }
+        catch (Exception ex) when (ex is CryptographicException or IOException
+            or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            SunoApiKeyStatus.Text = $"No se pudo guardar la clave: {ex.Message}";
+        }
+        finally
+        {
+            if (clearBytes is not null) CryptographicOperations.ZeroMemory(clearBytes);
+            if (encryptedBytes is not null) CryptographicOperations.ZeroMemory(encryptedBytes);
+        }
+    }
+
+    private void ClearSunoApiKey_Click(object sender, RoutedEventArgs e)
+    {
+        var previousSetting = _settings.SunoApiKeyProtected;
+        _settings.SunoApiKeyProtected = "";
+        try { SaveSettings(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or System.Security.SecurityException)
+        {
+            _settings.SunoApiKeyProtected = previousSetting;
+            SunoApiKeyStatus.Text = $"No se pudo eliminar la clave: {ex.Message}";
+            return;
+        }
+
+        _sunoApiKey = null;
+        SunoApiKeyBox.Clear();
+        SunoApiKeyStatus.Text = "Clave eliminada. Se usarán las letras de LRCLIB.";
+        if (_track is not null) _ = _lyricsViewModel.LoadTrackAsync(_track, null);
     }
 
     private void SetAnimatedText(System.Windows.Controls.TextBlock textBlock, string value)
@@ -1849,6 +2019,7 @@ public partial class MainWindow : Window
         ResetLyrics();
         _updateCheckTimer.Stop();
         _uiTimer.Stop();
+        _lyricsTimer.Stop();
         _retryTimer.Stop();
         _bridge?.Dispose();
         try
@@ -1893,6 +2064,7 @@ public sealed class AppSettings
     public string LastNotifiedUpdateVersion { get; set; } = "";
     public string LastDeclinedUpdateVersion { get; set; } = "";
     public string Theme { get; set; } = "rose";
+    public string SunoApiKeyProtected { get; set; } = "";
     public bool NotifyOnUpdates { get; set; } = true;
     public bool NotifyOnErrors { get; set; } = true;
     public bool NotifyOnTrackChanges { get; set; }

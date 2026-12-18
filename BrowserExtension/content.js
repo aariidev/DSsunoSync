@@ -52,6 +52,8 @@
       coverUrl: typeof payload.coverUrl === "string" ? payload.coverUrl.slice(0, 2048) : null,
       trackId: String(payload.trackId || "").slice(0, 300),
       pageUrl: songPageUrl,
+      audioId: String(payload.audioId || "").slice(0, 128),
+      taskId: String(payload.taskId || "").slice(0, 128),
       durationSeconds: Number(payload.durationSeconds) || 0,
       positionSeconds: Number(payload.positionSeconds) || 0,
       isPlaying: !!payload.isPlaying,

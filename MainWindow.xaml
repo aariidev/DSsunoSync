@@ -324,6 +324,34 @@
             </Setter>
         </Style>
 
+        <Style TargetType="PasswordBox">
+            <Setter Property="Foreground" Value="#F4EEF5"/>
+            <Setter Property="Background" Value="#100F16"/>
+            <Setter Property="BorderBrush" Value="#383540"/>
+            <Setter Property="CaretBrush" Value="#FFFFFF"/>
+            <Setter Property="FontFamily" Value="Consolas"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="12,10"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="PasswordBox">
+                        <Border x:Name="Surface" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="9">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style TargetType="CheckBox">
             <Setter Property="Foreground" Value="#E5E0E8"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -526,7 +554,7 @@
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock x:Name="LyricPrev" Text="{Binding PreviousLine}" Foreground="#5F5A68" FontSize="11"
                                                TextWrapping="Wrap" MaxHeight="30" TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock x:Name="LyricCurrent" Text="{Binding CurrentLine}" Foreground="#F5F2F7" FontSize="17"
+                                    <TextBlock x:Name="LyricCurrent" Foreground="#F5F2F7" FontSize="17"
                                                FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,6"
                                                RenderTransformOrigin="0.5,0.5">
                                         <TextBlock.RenderTransform>
@@ -588,6 +616,24 @@
                             <TextBlock Text="DISCORD APPLICATION ID" Foreground="#AAA5B1" FontSize="9" FontFamily="Consolas" Margin="0,22,0,8"/>
                             <TextBox x:Name="ClientIdBox" MaxLength="20" ToolTip="Application ID de Discord Developer Portal"/>
                             <TextBlock Text="Encuéntralo en Discord Developer Portal → General Information." Foreground="#777380" FontSize="10" TextWrapping="Wrap" Margin="1,8,0,0"/>
+
+                            <StackPanel Margin="0,16,0,0">
+                                <TextBlock Text="LETRAS SINCRONIZADAS" Foreground="#AAA5B1" FontSize="9" FontFamily="Consolas"/>
+                                <TextBlock x:Name="SunoApiKeyStatus" Text="Clave opcional para sincronizar cada palabra con SunoAPI.org."
+                                           Foreground="#8C8795" FontSize="9" TextWrapping="Wrap" Margin="0,5,0,8"/>
+                                <PasswordBox x:Name="SunoApiKeyBox" MaxLength="512"
+                                             ToolTip="Clave privada de SunoAPI.org; se guarda cifrada en este usuario de Windows"/>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Button Content="Guardar clave" Click="SaveSunoApiKey_Click"
+                                            Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}"
+                                            Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" Padding="8,8"/>
+                                    <Button Grid.Column="2" Content="Eliminar clave" Click="ClearSunoApiKey_Click"
+                                            Background="#201D25" BorderBrush="#34313B" Foreground="#B8AEBD" FontSize="9" Padding="8,8"/>
+                                </Grid>
+                                <TextBlock Text="La clave se cifra con DPAPI. Si Suno no expone los IDs necesarios, se usa LRCLIB como alternativa."
+                                           Foreground="#777380" FontSize="9" TextWrapping="Wrap" Margin="1,7,0,0"/>
+                            </StackPanel>
 
                             <StackPanel Margin="0,15,0,0">
                                 <CheckBox x:Name="PresenceEnabled" IsChecked="True">

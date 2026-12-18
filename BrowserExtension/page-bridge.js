@@ -44,6 +44,66 @@
     }
   };
 
+  const getAudioId = songUrl => {
+    try {
+      const match = new URL(songUrl).pathname.match(/^\/song\/([A-Za-z0-9_-]{8,128})$/i);
+      return match?.[1] || "";
+    } catch {
+      return "";
+    }
+  };
+
+  const isValidTaskId = value => /^[A-Za-z0-9_-]{6,128}$/.test(clean(value));
+
+  const findTaskId = songUrl => {
+    const songPage = getSongUrl(location.href) === songUrl;
+    if (songPage) {
+      const pageUrl = new URL(location.href);
+      for (const key of ["taskId", "task_id", "task-id"]) {
+        const value = pageUrl.searchParams.get(key);
+        if (isValidTaskId(value)) return clean(value);
+      }
+    }
+
+    const songAnchor = songUrl
+      ? [...document.querySelectorAll('a[href*="/song/"]')]
+        .find(anchor => getSongUrl(anchor.href) === songUrl)
+      : null;
+    const attributeNames = [
+      "data-task-id", "data-taskid", "data-task_id", "data-generation-task-id",
+      "task-id", "taskid", "task_id"
+    ];
+    let node = songAnchor;
+    for (let depth = 0; node && depth < 10; depth++, node = node.parentElement) {
+      for (const name of attributeNames) {
+        const value = node.getAttribute?.(name);
+        if (isValidTaskId(value)) return clean(value);
+      }
+    }
+
+    if (!songPage) return "";
+    const pageRoot = document.querySelector("main") || document.body;
+    const audioId = getAudioId(songUrl);
+    for (const element of pageRoot.querySelectorAll?.("[data-audio-id], [data-song-id]") || []) {
+      if (element.getAttribute("data-audio-id") !== audioId
+        && element.getAttribute("data-song-id") !== audioId) continue;
+      for (let relatedNode = element, depth = 0;
+        relatedNode && depth < 10;
+        depth++, relatedNode = relatedNode.parentElement) {
+        for (const name of attributeNames) {
+          const value = relatedNode.getAttribute?.(name);
+          if (isValidTaskId(value)) return clean(value);
+        }
+      }
+    }
+
+    for (const name of attributeNames) {
+      const value = pageRoot.getAttribute?.(name) || document.body?.getAttribute?.(name);
+      if (isValidTaskId(value)) return clean(value);
+    }
+    return "";
+  };
+
   const findSongUrl = (playerRoot, title, artist) => {
     const titleText = normalizeTrackText(title);
     if (titleText.length < 3) return "https://suno.com";
@@ -221,6 +281,8 @@
     );
 
     const songUrl = findSongUrl(playerRoot, rawTitle, artist);
+    const audioId = getAudioId(songUrl);
+    const taskId = findTaskId(songUrl);
 
     const knownPausedMedia = !!(
       activeMedia && activeMedia.paused && !activeMedia.ended
@@ -249,6 +311,8 @@
       coverUrl: hasTrack ? cover : null,
       trackId: hasTrack ? trackId : "",
       pageUrl: songUrl,
+      audioId: hasTrack ? audioId : "",
+      taskId: hasTrack ? taskId : "",
       durationSeconds: Number.isFinite(duration) && duration > 0 ? Math.floor(duration) : 0,
       positionSeconds: Number.isFinite(position) && position > 0 ? position : 0,
       isPlaying: hasTrack && (playingMedia.length > 0 || session.state === "playing"),

@@ -10,6 +10,8 @@ public sealed class TrackInfo
     public string? TrackId { get; set; }
     public string? SourceId { get; set; }
     public string? PageUrl { get; set; }
+    public string? AudioId { get; set; }
+    public string? TaskId { get; set; }
     public int DurationSeconds { get; set; }
     public double PositionSeconds { get; set; }
     public bool IsPlaying { get; set; }
@@ -51,6 +53,8 @@ public sealed class TrackInfo
             TrackId = Clean(TrackId, 300, ""),
             SourceId = Clean(SourceId, 64, "unknown"),
             PageUrl = page ?? "https://suno.com",
+            AudioId = CleanIdentifier(AudioId),
+            TaskId = CleanIdentifier(TaskId),
             DurationSeconds = duration,
             PositionSeconds = position,
             IsPlaying = HasTrack && IsPlaying,
@@ -82,5 +86,11 @@ public sealed class TrackInfo
                 || uri.Host.EndsWith(".suno.com", StringComparison.OrdinalIgnoreCase)))
             return uri.ToString();
         return null;
+    }
+
+    private static string CleanIdentifier(string? value)
+    {
+        var result = (value ?? "").Trim();
+        return SunoApiLyricsService.IsValidIdentifier(result) ? result : "";
     }
 }

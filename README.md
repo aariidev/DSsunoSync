@@ -17,7 +17,7 @@
 
 ---
 
-SunoSync conecta la reproducción de [Suno](https://suno.com) con Discord Rich Presence. No necesita bot ni token de Discord. La letra sincronizada se consulta en LRCLIB; para ello se envían a ese servicio el título, el artista y la duración de la canción.
+SunoSync conecta la reproducción de [Suno](https://suno.com) con Discord Rich Presence. No necesita bot ni token de Discord. Las letras por palabra pueden consultarse opcionalmente con el proveedor externo [SunoAPI.org](https://sunoapi.org/) cuando se configura una clave y Suno expone los identificadores necesarios; en caso contrario, LRCLIB busca letras sincronizadas por línea.
 
 > Ver, escuchar y compartir: título, artista, álbum, portada, progreso y botón directo a Suno.
 
@@ -29,20 +29,20 @@ SunoSync conecta la reproducción de [Suno](https://suno.com) con Discord Rich P
 
 | Personalización | Escritorio | Privacidad |
 |:---|:---|:---|
-| Plantillas de texto y tres paletas que toman matices de la portada. | Menú y tooltip WPF en la bandeja; puede mostrar una sola instancia. | El puente HTTP escucha solamente en `127.0.0.1`. |
+| Plantillas de texto y nueve paletas que toman matices de la portada. | Menú y tooltip WPF en la bandeja; puede mostrar una sola instancia. | El puente HTTP escucha solamente en `127.0.0.1`. |
 
 ## Novedades destacadas
 
 - **Ambiente basado en la portada:** fondo, brillo, marco y acentos se adaptan a la obra actual.
 - **Vinilo animado:** indicadores visuales mientras la reproducción está activa.
-- **Temas visuales:** Rosa noche, Lavanda y Océano, con transición suave.
+- **Temas visuales:** nueve paletas animadas, de Rosa noche y Océano hasta Aurora, Cyber y Brasas.
 - **Instancia única:** evita abrir varias copias de SunoSync a la vez.
 - **Actualizador en segundo plano:** busca versiones al iniciar y cada 30 minutos; avisa y pregunta antes de descargar e instalar, evitando preguntas repetidas por una versión rechazada.
 - **Extensión con diagnóstico en vivo:** revisa la app, el permiso local, la señal de Suno y la última canción; reintenta el último reporte si la app no responde.
 - **Diálogos animados:** ajustes, utilidades y changelog comparten una salida suave al guardar, cancelar, pulsar × o Escape.
 - **Prioridad moderada:** SunoSync usa la clase de proceso `AboveNormal` sin requerir privilegios de administrador ni alterar el programador de inicio de Windows.
 - **Puente local autenticado:** cada instalación genera un token privado para autorizar los reportes de la extensión y limita conexiones simultáneas y solicitudes lentas.
-- **Letras sincronizadas:** busca letras de LRCLIB, las ajusta a la posición actual y anima la línea activa. La caché evita búsquedas repetidas y el cliente respeta las pausas de frecuencia solicitadas por el servicio.
+- **Letras en tiempo real:** sincroniza y anima cada palabra con SunoAPI.org cuando hay clave e identificadores disponibles; si no, usa LRCLIB como alternativa por línea.
 - **Bandeja nativa de WPF:** menú contextual acorde al tema y tooltip que muestra la canción actual; doble clic abre la ventana.
 - **Vista de letras con MVVM:** mantiene la carga, el estado y la sincronización de letras fuera de la ventana principal.
 - **Instalador inteligente:** detecta instalaciones existentes, evita downgrades, permite reinstalar la misma versión y cierra la app para actualizar.
@@ -94,7 +94,9 @@ SunoSync permite modificar las plantillas que muestran las líneas de Discord.
 
 Las plantillas tienen límites de longitud y una limpieza automática para evitar saltos de línea o texto vacío.
 
-También puedes seleccionar entre **Rosa noche**, **Lavanda** y **Océano**. La portada activa añade matices de color a la paleta.
+También puedes elegir entre **Rosa noche**, **Lavanda**, **Océano**, **Atardecer**, **Bosque**, **Medianoche**, **Aurora**, **Cyber** y **Brasas**. La portada activa añade matices de color a la paleta.
+
+Para activar la sincronización palabra a palabra, introduce tu clave de SunoAPI.org en **Configuración → Letras sincronizadas**. La clave se cifra con DPAPI para el usuario actual de Windows. SunoAPI.org es un proveedor externo, no una API oficial de Suno, y puede requerir créditos. Si la página no expone el identificador de tarea, SunoSync recurre a LRCLIB automáticamente.
 
 ## Cómo funciona
 
@@ -183,6 +185,9 @@ Si existen, el workflow firma ambos binarios con SHA-256. Si no existen, puede p
 - No envía el estado de reproducción a un servidor propio.
 - El contenido de la escucha se comparte solamente con la instancia local de Discord.
 - La extensión solicita acceso a las páginas de Suno y al puente local.
+- Cuando está configurado, la clave y los identificadores de tarea/audio se envían por HTTPS a SunoAPI.org para recuperar las letras por palabra; no se sube el audio.
+- Si SunoAPI.org no está configurado o faltan identificadores, LRCLIB recibe el título, artista y duración para buscar letras por línea.
+- La clave se guarda cifrada con DPAPI en la configuración local del usuario; nunca se incluye en la extensión ni en el repositorio.
 
 ## Límites conocidos
 
