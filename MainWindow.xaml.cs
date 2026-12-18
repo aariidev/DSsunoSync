@@ -7,13 +7,14 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Win32;
+using Hardcodet.Wpf.TaskbarNotification;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Threading;
-using Forms = System.Windows.Forms;
 using MediaColor = System.Windows.Media.Color;
 using WpfAnimatedGif;
 
@@ -36,10 +37,11 @@ public partial class MainWindow : Window
     private string? _pendingUpdateInstaller;
     private static readonly HttpClient CoverHttp = CreateCoverHttpClient();
     private string? _lastCoverUrl;
-    private Forms.NotifyIcon? _tray;
-    private System.Drawing.Icon? _trayAppIcon;
-    private Forms.ToolStripMenuItem? _trayPresenceItem;
-    private Forms.ToolStripMenuItem? _trayInstallUpdateItem;
+    private TaskbarIcon? _tray;
+    private MenuItem? _trayPresenceItem;
+    private MenuItem? _trayInstallUpdateItem;
+    private TextBlock? _trayTooltipTrack;
+    private TextBlock? _trayTooltipMeta;
     private sealed class BrowserTrackState
     {
         public required TrackInfo Track { get; set; }
@@ -48,6 +50,7 @@ public partial class MainWindow : Window
     }
     private readonly Dictionary<string, BrowserTrackState> _tracksBySource = new();
     private TrackInfo? _track;
+    private readonly LyricsViewModel _lyricsViewModel = new();
     private string? _selectedSourceId;
     private DateTimeOffset? _startedAt;
     private DateTimeOffset? _lastExtensionReport;
@@ -100,6 +103,13 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        LyricsBox.DataContext = _lyricsViewModel;
+        _lyricsViewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(LyricsViewModel.CurrentLine)
+                && !string.IsNullOrEmpty(_lyricsViewModel.CurrentLine))
+                AnimateLyricIn();
+        };
         PreviewKeyDown += (_, args) =>
         {
             if (args.Key != System.Windows.Input.Key.Escape || !_settingsDrawerOpen || _settingsDrawerAnimating) return;
@@ -376,7 +386,7 @@ public partial class MainWindow : Window
         _lastErrorNotificationAt = now;
         var body = AriMessages.Error(details);
         if (body.Length > 240) body = body[..237] + "…";
-        _tray.ShowBalloonTip(4000, title, body, Forms.ToolTipIcon.Error);
+        ShowTrayNotification(title, body, BalloonIcon.Error);
     }
 
     private static bool IsErrorMessage(string message)
@@ -448,42 +458,95 @@ public partial class MainWindow : Window
 
     private void InitializeTray()
     {
-        var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Abrir SunoSync by aarideev", null, (_, _) => Dispatcher.BeginInvoke(new Action(ShowFromTray)));
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        _trayPresenceItem = new Forms.ToolStripMenuItem("Rich Presence activado", null, (_, _) => Dispatcher.BeginInvoke(new Action(() =>
+        var trayMenu = new ContextMenu
         {
-            PresenceEnabled.IsChecked = !(PresenceEnabled.IsChecked == true);
+            Style = (Style)FindResource("TrayContextMenuStyle")
+        };
+        var menuItemStyle = (Style)FindResource("TrayMenuItemStyle");
+        var separatorStyle = (Style)FindResource("TrayMenuSeparatorStyle");
+        void AddItem(string header, Action onClick)
+        {
+            var item = new MenuItem { Header = header, Style = menuItemStyle };
+            item.Click += (_, _) => onClick();
+            trayMenu.Items.Add(item);
+        }
+
+        void AddSeparator() => trayMenu.Items.Add(new Separator { Style = separatorStyle });
+
+        AddItem("Abrir SunoSync by aarideev", ShowFromTray);
+        AddSeparator();
+        _trayPresenceItem = new MenuItem
+        {
+            Header = "Rich Presence activado",
+            IsCheckable = true,
+            IsChecked = true,
+            Style = menuItemStyle
+        };
+        _trayPresenceItem.Click += (_, _) =>
+        {
+            PresenceEnabled.IsChecked = !_settings.Enabled;
             _settings.Enabled = PresenceEnabled.IsChecked == true;
             SaveSettings();
             _ = _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled, _settings.GetPresenceTemplates());
             UpdateTrayLabel();
-        }))) { Checked = true, CheckOnClick = false };
-        menu.Items.Add(_trayPresenceItem);
-        menu.Items.Add("Abrir Suno", null, (_, _) => Dispatcher.BeginInvoke(new Action(OpenSuno)));
-        menu.Items.Add("Probar conexión con Discord", null, (_, _) => Dispatcher.BeginInvoke(new Action(() => _ = TestDiscordFromTrayAsync())));
-        menu.Items.Add("Comprobar actualizaciones", null, (_, _) => Dispatcher.BeginInvoke(new Action(() => _ = CheckForUpdatesAsync(_updateCheckCancellation.Token, notifyInTray: true))));
-        _trayInstallUpdateItem = new Forms.ToolStripMenuItem("Instalar actualización y salir")
-        {
-            Enabled = false,
-            Visible = false
         };
-        _trayInstallUpdateItem.Click += (_, _) => Dispatcher.BeginInvoke(new Action(() => _ = ExitApplicationAsync(installUpdate: true)));
-        menu.Items.Add(_trayInstallUpdateItem);
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Salir", null, (_, _) => Dispatcher.BeginInvoke(new Action(() => _ = ExitApplicationAsync())));
-        var executablePath = Environment.ProcessPath;
-        _trayAppIcon = !string.IsNullOrWhiteSpace(executablePath)
-            ? System.Drawing.Icon.ExtractAssociatedIcon(executablePath) ?? (System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone()
-            : (System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone();
-        _tray = new Forms.NotifyIcon
+        trayMenu.Items.Add(_trayPresenceItem);
+        AddItem("Abrir Suno", OpenSuno);
+        AddItem("Probar conexión con Discord", () => _ = TestDiscordFromTrayAsync());
+        AddItem("Comprobar actualizaciones", () => _ = CheckForUpdatesAsync(_updateCheckCancellation.Token, notifyInTray: true));
+        _trayInstallUpdateItem = new MenuItem
         {
-            Icon = _trayAppIcon,
+            Header = "Instalar actualización y salir",
+            IsEnabled = false,
+            Visibility = Visibility.Collapsed,
+            Style = menuItemStyle
+        };
+        _trayInstallUpdateItem.Click += (_, _) => _ = ExitApplicationAsync(installUpdate: true);
+        trayMenu.Items.Add(_trayInstallUpdateItem);
+        AddSeparator();
+        AddItem("Salir", () => _ = ExitApplicationAsync());
+
+        var tooltipTrack = new TextBlock
+        {
             Text = "SunoSync by aarideev",
-            Visible = true,
-            ContextMenuStrip = menu
+            Foreground = new SolidColorBrush(MediaColor.FromRgb(245, 242, 247)),
+            FontSize = 12,
+            FontWeight = FontWeights.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis
         };
-        _tray.DoubleClick += (_, _) => Dispatcher.BeginInvoke(new Action(ShowFromTray));
+        var tooltipMeta = new TextBlock
+        {
+            Text = "Ari, esperando una canción",
+            Foreground = new SolidColorBrush(MediaColor.FromRgb(165, 159, 174)),
+            FontSize = 10,
+            Margin = new Thickness(0, 4, 0, 0),
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        _trayTooltipTrack = tooltipTrack;
+        _trayTooltipMeta = tooltipMeta;
+        var trayToolTip = new Border
+        {
+            Width = 260,
+            Padding = new Thickness(14, 11, 14, 12),
+            Background = new SolidColorBrush(MediaColor.FromRgb(23, 22, 31)),
+            BorderBrush = new SolidColorBrush(MediaColor.FromRgb(58, 53, 65)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Child = new StackPanel
+            {
+                Children =
+                {
+                    tooltipTrack,
+                    tooltipMeta
+                }
+            }
+        };
+
+        _tray = TaskbarTrayIcon;
+        _tray.TrayToolTip = trayToolTip;
+        _tray.ContextMenu = trayMenu;
+        _tray.MenuActivation = PopupActivationMode.RightClick;
+        _tray.TrayMouseDoubleClick += (_, _) => ShowFromTray();
         UpdateTrayLabel();
     }
 
@@ -491,8 +554,31 @@ public partial class MainWindow : Window
     {
         if (_trayPresenceItem is null) return;
         var enabled = _settings.Enabled;
-        _trayPresenceItem.Checked = enabled;
-        _trayPresenceItem.Text = enabled ? "Rich Presence activado" : "Rich Presence desactivado";
+        _trayPresenceItem.IsChecked = enabled;
+        _trayPresenceItem.Header = enabled ? "Rich Presence activado" : "Rich Presence desactivado";
+        UpdateTrayTooltip();
+    }
+
+    private void UpdateTrayTooltip()
+    {
+        if (_trayTooltipTrack is null || _trayTooltipMeta is null) return;
+        if (_track is { HasTrack: true } track)
+        {
+            _trayTooltipTrack.Text = track.Title;
+            _trayTooltipMeta.Text = track.IsPlaying
+                ? $"Reproduciendo · {track.Artist}"
+                : $"En pausa · {track.Artist}";
+        }
+        else
+        {
+            _trayTooltipTrack.Text = "SunoSync by aarideev";
+            _trayTooltipMeta.Text = "Ari, esperando una canción";
+        }
+    }
+
+    private void ShowTrayNotification(string title, string body, BalloonIcon icon = BalloonIcon.Info)
+    {
+        _tray?.ShowBalloonTip(title, body, icon);
     }
 
     private void ShowFromTray()
@@ -561,7 +647,7 @@ public partial class MainWindow : Window
                     WindowEnterTransform.Y = -10;
                     WindowEnterScale.ScaleX = WindowEnterScale.ScaleY = 0.99;
                     _closingToTray = false;
-                    _tray?.ShowBalloonTip(1800, "SunoSync by aarideev", "Ari, sigo contigo desde la bandeja del sistema.", Forms.ToolTipIcon.Info);
+                    ShowTrayNotification("SunoSync by aarideev", "Ari, sigo contigo desde la bandeja del sistema.");
                 };
                 WindowEnterTransform.BeginAnimation(TranslateTransform.YProperty,
                     new DoubleAnimation(WindowEnterTransform.Y, -10, TimeSpan.FromMilliseconds(185)) { EasingFunction = easing });
@@ -760,7 +846,12 @@ public partial class MainWindow : Window
 
         if (selected.Value is null)
         {
-            if (_track is null) return;
+            ResetLyrics();
+            if (_track is null)
+            {
+                UpdateTrayTooltip();
+                return;
+            }
             _track = null;
             _selectedSourceId = null;
             _startedAt = null;
@@ -775,6 +866,7 @@ public partial class MainWindow : Window
             AnimateEqualizer(false);
             AnimateVinyl(false);
             AnimateProgressTo(0);
+            UpdateTrayTooltip();
             ElapsedText.Text = "00:00";
             DurationText.Text = "--:--";
             _lastCoverUrl = null;
@@ -790,11 +882,17 @@ public partial class MainWindow : Window
             || !string.Equals(_track.Title, track.Title, StringComparison.Ordinal)
             || !string.Equals(_track.Artist, track.Artist, StringComparison.Ordinal)
             || !string.Equals(_track.Album, track.Album, StringComparison.Ordinal)
+            || _track.DurationSeconds != track.DurationSeconds
             || !string.Equals(_track.CoverUrl, track.CoverUrl, StringComparison.Ordinal)
             || !string.Equals(_track.PageUrl, track.PageUrl, StringComparison.Ordinal);
-        if (changed) _startedAt = null;
+        if (changed)
+        {
+            _startedAt = null;
+            _ = _lyricsViewModel.LoadTrackAsync(track);
+        }
         _selectedSourceId = sourceId;
         _track = track;
+        UpdateTrayTooltip();
         if (track.IsPlaying) _startedAt = DateTimeOffset.UtcNow - TimeSpan.FromSeconds(Math.Max(0, track.PositionSeconds));
         else _startedAt = null;
 
@@ -821,7 +919,7 @@ public partial class MainWindow : Window
             ? new SolidColorBrush(MediaColor.FromRgb(115, 224, 176))
             : new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
         if (changed && track.IsPlaying && _settings.NotifyOnTrackChanges)
-            _tray?.ShowBalloonTip(3000, "Ari, canción detectada", $"{track.Title} · {track.Artist}", Forms.ToolTipIcon.Info);
+            ShowTrayNotification("Ari, canción detectada", $"{track.Title} · {track.Artist}");
 
         // Publish metadata immediately; loading an artwork URL must never delay a song switch.
         var coverTask = UpdateCoverAsync(track.CoverUrl);
@@ -1089,6 +1187,29 @@ public partial class MainWindow : Window
         AmbientCoverImage.BeginAnimation(OpacityProperty, fadeOld);
         AmbientCoverNext.BeginAnimation(OpacityProperty, fadeNew);
     }
+    private void AnimateLyricIn()
+    {
+        LyricCurrent.BeginAnimation(UIElement.OpacityProperty, null);
+        LyricCurrentTransform.BeginAnimation(TranslateTransform.YProperty, null);
+        LyricCurrent.Opacity = 1;
+        LyricCurrentTransform.Y = 0;
+        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
+        LyricCurrent.BeginAnimation(UIElement.OpacityProperty,
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(380))
+            {
+                EasingFunction = easing,
+                FillBehavior = FillBehavior.Stop
+            });
+        LyricCurrentTransform.BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(12, 0, TimeSpan.FromMilliseconds(380))
+            {
+                EasingFunction = easing,
+                FillBehavior = FillBehavior.Stop
+            });
+    }
+
+    private void ResetLyrics() => _lyricsViewModel.Reset();
+
     private void RefreshPlaybackUi()
     {
         var now = DateTimeOffset.UtcNow;
@@ -1115,6 +1236,7 @@ public partial class MainWindow : Window
         if (_track.DurationSeconds > 0)
             elapsedSeconds = Math.Min(elapsedSeconds, _track.DurationSeconds);
         elapsed = TimeSpan.FromSeconds(elapsedSeconds);
+        _lyricsViewModel.UpdatePosition(elapsedSeconds);
         ElapsedText.Text = elapsed.ToString(@"mm\:ss");
         AnimateProgressTo(_track.DurationSeconds > 0
             ? Math.Clamp(elapsed.TotalSeconds / _track.DurationSeconds * 100, 0, 100)
@@ -1240,7 +1362,7 @@ public partial class MainWindow : Window
         try
         {
             await _presence.TestDiscordAsync(_settings.DiscordApplicationId, _settings.Enabled);
-            _tray?.ShowBalloonTip(2500, "Discord conectado", "¡Listo, Ari! La prueba de Rich Presence salió bien.", Forms.ToolTipIcon.Info);
+            ShowTrayNotification("Discord conectado", "¡Listo, Ari! La prueba de Rich Presence salió bien.");
         }
         catch (Exception ex)
         {
@@ -1268,8 +1390,8 @@ public partial class MainWindow : Window
             InstallUpdateButton.Visibility = Visibility.Collapsed;
             if (_trayInstallUpdateItem is not null)
             {
-                _trayInstallUpdateItem.Enabled = false;
-                _trayInstallUpdateItem.Visible = false;
+                _trayInstallUpdateItem.IsEnabled = false;
+                _trayInstallUpdateItem.Visibility = Visibility.Collapsed;
             }
 
             UpdateStatus.Text = automatic ? "Ari, estoy buscando novedades…" : "Ari, buscando una nueva versión…";
@@ -1308,12 +1430,12 @@ public partial class MainWindow : Window
                 case UpdateCheckStatus.NoRelease:
                     UpdateStatus.Text = "Ari, todavía no hay versiones publicadas.";
                     UpdateDetailsText.Text = "En cuanto salga una, te aviso por aquí.";
-                    if (notifyInTray && _settings.NotifyOnUpdates) _tray?.ShowBalloonTip(2500, "SunoSync", "Ari, todavía no hay versiones publicadas.", Forms.ToolTipIcon.Info);
+                    if (notifyInTray && _settings.NotifyOnUpdates) ShowTrayNotification("SunoSync", "Ari, todavía no hay versiones publicadas.");
                     break;
                 case UpdateCheckStatus.UpToDate:
                     UpdateStatus.Text = $"Ari, ya tienes la versión {result.Version}.";
                     UpdateDetailsText.Text = "Todo al día; puedes seguir escuchando.";
-                    if (notifyInTray && _settings.NotifyOnUpdates) _tray?.ShowBalloonTip(2500, "SunoSync", $"Ari, ya tienes la versión {result.Version}.", Forms.ToolTipIcon.Info);
+                    if (notifyInTray && _settings.NotifyOnUpdates) ShowTrayNotification("SunoSync", $"Ari, ya tienes la versión {result.Version}.");
                     break;
                 case UpdateCheckStatus.Declined:
                     UpdateStatus.Text = $"Ari, la versión {result.Version} está disponible.";
@@ -1332,7 +1454,7 @@ public partial class MainWindow : Window
                         UpdateStatus.Text = $"Ari, estoy instalando la versión {result.Version}";
                         UpdateDetailsText.Text = AppendReleaseNotes("Descarga completada y SHA-256 verificado. La app se reiniciará en un momento.", result.ReleaseNotes);
                         if (_settings.NotifyOnUpdates)
-                            _tray?.ShowBalloonTip(3000, "Actualizando SunoSync", $"Ari, estoy instalando la versión {result.Version}.", Forms.ToolTipIcon.Info);
+                            ShowTrayNotification("Actualizando SunoSync", $"Ari, estoy instalando la versión {result.Version}.");
                         await ExitApplicationAsync(installUpdate: true);
                     }
                     else
@@ -1340,8 +1462,11 @@ public partial class MainWindow : Window
                         UpdateStatus.Text = $"Ari, la actualización {result.Version} está lista";
                         UpdateDetailsText.Text = AppendReleaseNotes("¡Listo, Ari! Descarga completada y SHA-256 verificado.", result.ReleaseNotes);
                         InstallUpdateButton.Visibility = Visibility.Visible;
-                        _trayInstallUpdateItem!.Enabled = true;
-                        _trayInstallUpdateItem.Visible = true;
+                        if (_trayInstallUpdateItem is not null)
+                        {
+                            _trayInstallUpdateItem.IsEnabled = true;
+                            _trayInstallUpdateItem.Visibility = Visibility.Visible;
+                        }
                     }
                     break;
             }
@@ -1374,7 +1499,7 @@ public partial class MainWindow : Window
 
         if (_settings.NotifyOnUpdates
             && !string.Equals(_settings.LastNotifiedUpdateVersion, version, StringComparison.OrdinalIgnoreCase))
-            _tray?.ShowBalloonTip(4500, "Hay una versión nueva", $"Ari, encontré la versión {version}. Te preguntaré si quieres actualizar.", Forms.ToolTipIcon.Info);
+            ShowTrayNotification("Hay una versión nueva", $"Ari, encontré la versión {version}. Te preguntaré si quieres actualizar.");
 
         var releaseNotes = (update.ReleaseNotes ?? "").Trim();
         if (releaseNotes.Length > 700) releaseNotes = releaseNotes[..700] + "…";
@@ -1721,6 +1846,7 @@ public partial class MainWindow : Window
         if (_reallyExit) return;
         _reallyExit = true;
         _updateCheckCancellation.Cancel();
+        ResetLyrics();
         _updateCheckTimer.Stop();
         _uiTimer.Stop();
         _retryTimer.Stop();
@@ -1731,9 +1857,7 @@ public partial class MainWindow : Window
             await _presence.DisposeAsync();
         }
         catch { }
-        if (_tray is not null) { _tray.Visible = false; _tray.Dispose(); _tray = null; }
-        _trayAppIcon?.Dispose();
-        _trayAppIcon = null;
+        if (_tray is not null) { _tray.Dispose(); _tray = null; }
         if (installUpdate && _pendingUpdateInstaller is not null)
         {
             try

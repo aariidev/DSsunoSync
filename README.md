@@ -17,7 +17,7 @@
 
 ---
 
-SunoSync conecta la reproducción de [Suno](https://suno.com) con Discord Rich Presence. Sin bot, sin token de Discord y sin enviar la escucha a un servidor externo.
+SunoSync conecta la reproducción de [Suno](https://suno.com) con Discord Rich Presence. No necesita bot ni token de Discord. La letra sincronizada se consulta en LRCLIB; para ello se envían a ese servicio el título, el artista y la duración de la canción.
 
 > Ver, escuchar y compartir: título, artista, álbum, portada, progreso y botón directo a Suno.
 
@@ -25,11 +25,11 @@ SunoSync conecta la reproducción de [Suno](https://suno.com) con Discord Rich P
 
 | Reproducción | Identidad | Actualización |
 |:---|:---|:---|
-| Detecta la canción activa y su estado de reproducción desde el navegador. | Publica título, artista, portada y progreso en la actividad de Discord. | Compara GitHub Releases, descarga el instalador y valida su SHA-256. |
+| Detecta la canción activa, muestra su letra sincronizada y sigue el progreso desde el navegador. | Publica título, artista, portada y progreso en la actividad de Discord. | Compara GitHub Releases, descarga el instalador y valida su SHA-256. |
 
 | Personalización | Escritorio | Privacidad |
 |:---|:---|:---|
-| Plantillas de texto y tres paletas que toman matices de la portada. | Puede permanecer en la bandeja y mostrar una sola instancia. | El puente HTTP escucha solamente en `127.0.0.1`. |
+| Plantillas de texto y tres paletas que toman matices de la portada. | Menú y tooltip WPF en la bandeja; puede mostrar una sola instancia. | El puente HTTP escucha solamente en `127.0.0.1`. |
 
 ## Novedades destacadas
 
@@ -42,6 +42,9 @@ SunoSync conecta la reproducción de [Suno](https://suno.com) con Discord Rich P
 - **Diálogos animados:** ajustes, utilidades y changelog comparten una salida suave al guardar, cancelar, pulsar × o Escape.
 - **Prioridad moderada:** SunoSync usa la clase de proceso `AboveNormal` sin requerir privilegios de administrador ni alterar el programador de inicio de Windows.
 - **Puente local autenticado:** cada instalación genera un token privado para autorizar los reportes de la extensión y limita conexiones simultáneas y solicitudes lentas.
+- **Letras sincronizadas:** busca letras de LRCLIB, las ajusta a la posición actual y anima la línea activa. La caché evita búsquedas repetidas y el cliente respeta las pausas de frecuencia solicitadas por el servicio.
+- **Bandeja nativa de WPF:** menú contextual acorde al tema y tooltip que muestra la canción actual; doble clic abre la ventana.
+- **Vista de letras con MVVM:** mantiene la carga, el estado y la sincronización de letras fuera de la ventana principal.
 - **Instalador inteligente:** detecta instalaciones existentes, evita downgrades, permite reinstalar la misma versión y cierra la app para actualizar.
 
 ## Inicio rápido

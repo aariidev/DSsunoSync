@@ -31,7 +31,9 @@
                 <Button x:Name="OpenChangelogsButton" Content="Ver changelogs &amp; more  →" Click="OpenChangelogs_Click" IsEnabled="False" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#E5DCEB" BorderBrush="{DynamicResource ThemeAccentBrush}" Margin="0,12,0,0" Padding="12,10"/>
                 <Button x:Name="ConfigFolderButton" Content="Abrir carpeta de configuración  →" Click="OpenConfigFolder_Click" Background="#211B26" BorderBrush="#393440" Foreground="#D8D2DE" Margin="0,8,0,0" Padding="12,10"/>
                 <Button x:Name="ExtensionFolderButton" Content="Abrir carpeta de la extensión  →" Click="OpenExtension_Click" Background="#211B26" BorderBrush="#393440" Foreground="#D8D2DE" Margin="0,8,0,0" Padding="12,10"/>
-                <Button x:Name="CheckUpdatesDialogButton" Content="Comprobar actualizaciones  ↻" Click="CheckUpdates_Click" Background="#211B26" BorderBrush="#393440" Foreground="#D8D2DE" Margin="0,8,0,0" Padding="12,10"/>
+                <Button x:Name="CheckUpdatesDialogButton" Click="CheckUpdates_Click" Background="#211B26" BorderBrush="#393440" Foreground="#D8D2DE" Margin="0,8,0,0" Padding="12,10">
+                    <StackPanel Orientation="Horizontal"><Path Data="{StaticResource IconRefresh}" Style="{StaticResource IconPathStyle}" Width="15" Height="15" Stroke="#D8D2DE" Margin="0,0,8,0"/><TextBlock Text="Comprobar actualizaciones"/></StackPanel>
+                </Button>
                 <StackPanel x:Name="DialogFooter" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
                     <Button Content="Cancelar" Click="Cancel_Click" Background="Transparent" Foreground="#9B96A2" BorderBrush="#393440" Margin="0,0,8,0" Padding="12,9"/>
                     <Button Content="Guardar" Click="Save_Click" Background="{DynamicResource PrimaryFill}" Foreground="White" Padding="16,9"/>

@@ -20,7 +20,9 @@
                         <TextBlock Text="DEVELOPER  /  RELEASE NOTES" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontFamily="Consolas"/>
                         <TextBlock Text="Changelogs &amp; more" Foreground="#F5F2F7" FontSize="23" FontWeight="SemiBold" Margin="0,5,0,0"/>
                     </StackPanel>
-                    <Button x:Name="ReloadButton" Grid.Column="1" Content="↻" Click="Reload_Click" Width="36" Height="36" Padding="0" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="18" ToolTip="Actualizar notas"/>
+                    <Button x:Name="ReloadButton" Grid.Column="1" Click="Reload_Click" Width="36" Height="36" Padding="0" Background="{DynamicResource ThemeControlFillBrush}" ToolTip="Actualizar notas">
+                        <Path Data="{StaticResource IconRefresh}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}"/>
+                    </Button>
                     <Button Grid.Column="3" Content="×" Click="Close_Click" Width="36" Height="36" Padding="0" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="19"/>
                 </Grid>
                 <StackPanel x:Name="LoadingSection" Grid.Row="1" Margin="0,12,0,10">
