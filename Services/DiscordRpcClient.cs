@@ -18,9 +18,15 @@ public sealed class DiscordRpcClient : IAsyncDisposable
     private Task? _readerTask;
     private string? _connectedClientId;
     private volatile bool _ready;
+    private volatile string? _currentUserId;
 
     public bool IsConnected => _ready && _pipe?.IsConnected == true;
+    public string? CurrentUserId => _currentUserId;
     public event Action<string>? ConnectionChanged;
+    public event Action<string?>? CurrentUserIdChanged;
+
+    public Task ConnectAsync(string appId, CancellationToken cancellationToken = default) =>
+        EnsureConnectedAsync(appId, cancellationToken);
 
     public async Task SetActivityAsync(string appId, TrackInfo track, DateTimeOffset? playbackStartedAt, CancellationToken cancellationToken = default, PresenceTemplates? templates = null)
     {
@@ -141,7 +147,11 @@ public sealed class DiscordRpcClient : IAsyncDisposable
                         using var document = JsonDocument.Parse(frame.Payload);
                         var root = document.RootElement;
                         var evt = root.TryGetProperty("evt", out var evtElement) ? evtElement.GetString() : null;
-                        if (evt == "READY") ready = true;
+                        if (evt == "READY")
+                        {
+                            UpdateCurrentUserId(ReadUserId(root));
+                            ready = true;
+                        }
                         else if (evt == "ERROR")
                         {
                             var message = GetRpcError(root);
@@ -234,8 +244,14 @@ public sealed class DiscordRpcClient : IAsyncDisposable
                         pending.TrySetResult(root.Clone());
                 }
 
-                if (root.TryGetProperty("evt", out var evt) && evt.GetString() == "ERROR")
-                    ConnectionChanged?.Invoke($"Discord RPC: {GetRpcError(root)}");
+                if (root.TryGetProperty("evt", out var evt))
+                {
+                    var eventName = evt.GetString();
+                    if (eventName == "CURRENT_USER_UPDATE")
+                        UpdateCurrentUserId(ReadUserId(root));
+                    else if (eventName == "ERROR")
+                        ConnectionChanged?.Invoke($"Discord RPC: {GetRpcError(root)}");
+                }
             }
         }
         catch (OperationCanceledException) { }
@@ -246,6 +262,7 @@ public sealed class DiscordRpcClient : IAsyncDisposable
             if (ReferenceEquals(_pipe, pipe))
             {
                 _connectedClientId = null;
+                UpdateCurrentUserId(null);
                 try { pipe.Dispose(); } catch { }
                 _pipe = null;
             }
@@ -267,6 +284,28 @@ public sealed class DiscordRpcClient : IAsyncDisposable
                 return string.IsNullOrWhiteSpace(code) ? message : $"{message} (código {code})";
         }
         return "error no especificado";
+    }
+
+    private static string? ReadUserId(JsonElement root)
+    {
+        if (!root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
+            return null;
+
+        var user = data;
+        if (data.TryGetProperty("user", out var nestedUser) && nestedUser.ValueKind == JsonValueKind.Object)
+            user = nestedUser;
+        if (!user.TryGetProperty("id", out var idElement)) return null;
+
+        var userId = idElement.ValueKind == JsonValueKind.String ? idElement.GetString() : idElement.ToString();
+        return IsValidDiscordUserId(userId) ? userId : null;
+    }
+
+    private void UpdateCurrentUserId(string? userId)
+    {
+        if (!IsValidDiscordUserId(userId)) userId = null;
+        if (string.Equals(_currentUserId, userId, StringComparison.Ordinal)) return;
+        _currentUserId = userId;
+        CurrentUserIdChanged?.Invoke(userId);
     }
 
     private async Task SendFrameAsync(int opcode, byte[] payload, CancellationToken cancellationToken)
@@ -323,12 +362,14 @@ public sealed class DiscordRpcClient : IAsyncDisposable
         try { _pipe?.Dispose(); } catch { }
         _pipe = null;
         _connectedClientId = null;
+        UpdateCurrentUserId(null);
         foreach (var pending in _pending.Values)
             pending.TrySetException(new IOException("Discord IPC se ha desconectado."));
         _pending.Clear();
     }
 
     private static bool IsValidApplicationId(string value) => value.Length is >= 17 and <= 20 && value.All(char.IsDigit);
+    private static bool IsValidDiscordUserId(string? value) => value is { Length: >= 17 and <= 20 } && value.All(char.IsDigit);
     private static string Limit(string value, int max) => value.Length <= max ? value : value[..max];
 
     public async ValueTask DisposeAsync()

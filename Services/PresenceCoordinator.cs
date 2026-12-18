@@ -14,9 +14,32 @@ public sealed class PresenceCoordinator : IAsyncDisposable
     private string _lastFingerprint = "";
 
     public bool IsConnected => _rpc.IsConnected;
+    public string? CurrentDiscordUserId => _rpc.CurrentUserId;
     public event Action<string>? StatusChanged;
+    public event Action<string?>? DiscordUserChanged;
 
-    public PresenceCoordinator() => _rpc.ConnectionChanged += message => StatusChanged?.Invoke(message);
+    public PresenceCoordinator()
+    {
+        _rpc.ConnectionChanged += message => StatusChanged?.Invoke(message);
+        _rpc.CurrentUserIdChanged += userId => DiscordUserChanged?.Invoke(userId);
+    }
+
+    public async Task ProbeDiscordUserAsync(string appId, CancellationToken cancellationToken = default)
+    {
+        if (!IsValidId(appId.Trim())) return;
+        try
+        {
+            await _rpc.ConnectAsync(appId.Trim(), cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            // Discord IPC may not be running yet; the main window retries this probe later.
+        }
+    }
 
     public async Task ConfigureAsync(
         string appId,

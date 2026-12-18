@@ -42,6 +42,7 @@ SunoSync conecta la reproducción de [Suno](https://suno.com) con Discord Rich P
 - **Identidad visual renovada:** el conector del navegador incluye iconos de SunoSync en la barra y en la ficha de extensiones; recárgalo tras actualizar para verlos.
 - **Diálogos animados:** ajustes, utilidades y changelog comparten una salida suave al guardar, cancelar, pulsar × o Escape.
 - **Centro de funciones:** un panel animado reúne accesos a la canción activa, copia de título y artista, prueba de Discord, ajustes visuales y diagnóstico privado.
+- **Menú Ari Developer opcional:** herramientas locales aparecen solo cuando la cuenta conectada coincide con el ID configurado en Windows; el identificador no está integrado en el código público.
 - **Prioridad moderada:** SunoSync usa la clase de proceso `AboveNormal` sin requerir privilegios de administrador ni alterar el programador de inicio de Windows.
 - **Puente local autenticado:** cada instalación genera un token privado para autorizar los reportes de la extensión y limita conexiones simultáneas y solicitudes lentas.
 - **Letras en tiempo real:** sincroniza y anima cada palabra con SunoAPI.org cuando hay clave e identificadores disponibles; si no, usa LRCLIB como alternativa por línea.
@@ -142,6 +143,14 @@ ArideevSunoPresence-Setup-x64-<versión>.exe.sha256
 El popup comprueba SunoSync y el permiso de red local, informa si Suno está enviando datos y muestra una vista previa de la pista. Tanto el popup como la app permiten copiar un diagnóstico técnico sin título ni artista.
 
 La extensión conserva en `storage.session` el estado más reciente por pestaña de Suno y el último envío pendiente. Si SunoSync no está abierto, reintenta el reporte más reciente con esperas crecientes; no acumula un historial de canciones. La app y la extensión avisan si sus versiones no coinciden. Tras actualizar los archivos de la extensión integrada, recárgala en `brave://extensions`, `chrome://extensions` o `edge://extensions`.
+
+Para habilitar el menú Ari Developer en tu equipo, configura una variable de entorno de usuario con tu ID de Discord y reinicia SunoSync:
+
+```powershell
+[Environment]::SetEnvironmentVariable("SUNOSYNC_DEVELOPER_DISCORD_USER_ID", "<tu ID de usuario de Discord>", "User")
+```
+
+El valor se lee localmente y se compara con la identidad recibida por Discord IPC; SunoSync no lo transmite a ningún servicio remoto.
 
 ## Compilar desde el código
 

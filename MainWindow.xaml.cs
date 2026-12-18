@@ -25,6 +25,8 @@ public partial class MainWindow : Window
 {
     private const string StartupValueName = "Arideev Suno Presence";
     private const string StartInBackgroundArgument = "--background";
+    private static readonly string ExclusiveDeveloperDiscordUserId =
+        Environment.GetEnvironmentVariable("SUNOSYNC_DEVELOPER_DISCORD_USER_ID", EnvironmentVariableTarget.User)?.Trim() ?? "";
     private readonly bool _startInBackground = Environment.GetCommandLineArgs()
         .Skip(1).Any(argument => string.Equals(argument, StartInBackgroundArgument, StringComparison.OrdinalIgnoreCase));
     private readonly DispatcherTimer _uiTimer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -58,6 +60,7 @@ public partial class MainWindow : Window
     private string? _selectedSourceId;
     private DateTimeOffset? _startedAt;
     private DateTimeOffset? _lastExtensionReport;
+    private DateTimeOffset _lastDeveloperIdentityProbeAt = DateTimeOffset.MinValue;
     private string? _lastExtensionVersion;
     private string? _lastExtensionSource;
     private bool _reallyExit;
@@ -66,6 +69,7 @@ public partial class MainWindow : Window
     private bool _settingsDrawerAnimating;
     private bool _equalizerAnimating;
     private bool _vinylAnimating;
+    private bool _developerBridgeRestarting;
     private bool _loadingSettings = true;
     private int _themeTransitionGeneration;
     private int _coverTransitionGeneration;
@@ -108,6 +112,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _presence.DiscordUserChanged += userId => Dispatcher.BeginInvoke(new Action(() => UpdatePrivateDeveloperMenu(userId)));
+        UpdatePrivateDeveloperMenu(_presence.CurrentDiscordUserId);
         LyricsBox.DataContext = _lyricsViewModel;
         _lyricsViewModel.PropertyChanged += (_, args) =>
         {
@@ -718,7 +724,7 @@ public partial class MainWindow : Window
         base.OnClosing(e);
     }
 
-    private async Task StartBridgeAsync()
+    private async Task<bool> StartBridgeAsync()
     {
         try
         {
@@ -738,6 +744,8 @@ public partial class MainWindow : Window
             SetAnimatedText(BrowserStatus, "Ari, abre el popup y pulsa «Conectar con Arideev» para autorizar el puente.");
             SetAnimatedText(BrowserDiagnostics, "Ari, abre Suno, conecta la extensión desde su popup y recarga la pestaña con Ctrl+R.");
             await _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled, _settings.GetPresenceTemplates());
+            _ = ProbeDeveloperIdentityAsync();
+            return true;
         }
         catch (Exception ex)
         {
@@ -747,6 +755,7 @@ public partial class MainWindow : Window
             SetAnimatedText(BrowserStatus, "Ari, el navegador no está disponible");
             SetAnimatedText(LogText, AriMessages.Error(ex.Message));
             NotifyError("Ari, no pude iniciar el conector", ex.Message);
+            return false;
         }
     }
 
@@ -1530,6 +1539,16 @@ public partial class MainWindow : Window
     private async Task RetryDiscordAsync()
     {
         await _presence.RetryAsync(_settings.Enabled);
+        await ProbeDeveloperIdentityAsync();
+    }
+
+    private async Task ProbeDeveloperIdentityAsync()
+    {
+        if (_reallyExit || !string.IsNullOrWhiteSpace(_presence.CurrentDiscordUserId)) return;
+        var now = DateTimeOffset.UtcNow;
+        if (now - _lastDeveloperIdentityProbeAt < TimeSpan.FromSeconds(30)) return;
+        _lastDeveloperIdentityProbeAt = now;
+        await _presence.ProbeDiscordUserAsync(_settings.DiscordApplicationId, _updateCheckCancellation.Token);
     }
 
     private async Task TestDiscordFromTrayAsync()
@@ -1844,6 +1863,82 @@ public partial class MainWindow : Window
         if (dialog.CheckUpdatesRequested) _ = CheckForUpdatesAsync(_updateCheckCancellation.Token, notifyInTray: true);
     }
 
+    private bool IsExclusiveDeveloper =>
+        IsValidDiscordUserId(ExclusiveDeveloperDiscordUserId)
+        && string.Equals(_presence.CurrentDiscordUserId, ExclusiveDeveloperDiscordUserId, StringComparison.Ordinal);
+
+    private void UpdatePrivateDeveloperMenu(string? discordUserId)
+    {
+        var authorized = IsValidDiscordUserId(ExclusiveDeveloperDiscordUserId)
+            && string.Equals(discordUserId, ExclusiveDeveloperDiscordUserId, StringComparison.Ordinal);
+        PrivateDeveloperMenuButton.Visibility = authorized ? Visibility.Visible : Visibility.Collapsed;
+        if (!authorized && PrivateDeveloperMenuButton.ContextMenu is { IsOpen: true } menu)
+            menu.IsOpen = false;
+    }
+
+    private static bool IsValidDiscordUserId(string? value) =>
+        value is { Length: >= 17 and <= 20 } && value.All(char.IsDigit);
+
+    private void OpenPrivateDeveloperMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsExclusiveDeveloper || PrivateDeveloperMenuButton.ContextMenu is not { } menu) return;
+        menu.PlacementTarget = PrivateDeveloperMenuButton;
+        menu.IsOpen = true;
+    }
+
+    private void PrivateDeveloperChangelogs_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsExclusiveDeveloper) OpenChangelogs(privateDeveloperAccess: true);
+    }
+
+    private void PrivateDeveloperTestDiscord_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsExclusiveDeveloper) _ = TestDiscordFromTrayAsync();
+    }
+
+    private void PrivateDeveloperCopyDiagnostics_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsExclusiveDeveloper) CopyDiagnostics_Click(sender, e);
+    }
+
+    private async void PrivateDeveloperRestartBridge_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsExclusiveDeveloper || _developerBridgeRestarting) return;
+        _developerBridgeRestarting = true;
+        try
+        {
+            _bridge?.Dispose();
+            _bridge = null;
+            if (await StartBridgeAsync())
+                SetAnimatedText(LogText, "Ari, el puente local se reinició desde el menú developer.");
+        }
+        finally
+        {
+            _developerBridgeRestarting = false;
+        }
+    }
+
+    private void PrivateDeveloperOpenExtension_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsExclusiveDeveloper) return;
+        if (!Directory.Exists(ExtensionPath)) EnsureExtensionFiles();
+        Process.Start(new ProcessStartInfo("explorer.exe", ExtensionPath) { UseShellExecute = true });
+    }
+
+    private void PrivateDeveloperOpenConfig_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsExclusiveDeveloper) return;
+        var configDirectory = Path.GetDirectoryName(SettingsPath)!;
+        Directory.CreateDirectory(configDirectory);
+        Process.Start(new ProcessStartInfo("explorer.exe", configDirectory) { UseShellExecute = true });
+    }
+
+    private void PrivateDeveloperCheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsExclusiveDeveloper)
+            _ = CheckForUpdatesAsync(_updateCheckCancellation.Token, notifyInTray: true);
+    }
+
     private void OpenCurrentTrackFromMenu()
     {
         if (_track is not { HasTrack: true } track) return;
@@ -1994,9 +2089,9 @@ public partial class MainWindow : Window
 
     private void OpenChangelogs_Click(object sender, RoutedEventArgs e) => OpenChangelogs();
 
-    private void OpenChangelogs()
+    private void OpenChangelogs(bool privateDeveloperAccess = false)
     {
-        if (!_settings.DeveloperModeEnabled) return;
+        if (!_settings.DeveloperModeEnabled && !(privateDeveloperAccess && IsExclusiveDeveloper)) return;
         var window = new ChangelogWindow { Owner = this };
         window.ShowDialog();
     }
