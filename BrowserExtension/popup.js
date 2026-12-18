@@ -29,6 +29,8 @@ document.getElementById("version").textContent = `EXT ${extensionVersion}`;
 function showStatus(message, kind = "") {
   statusBox.textContent = message;
   statusBox.className = kind;
+  void statusBox.offsetWidth;
+  statusBox.classList.add("message-enter");
 }
 
 function setRow(row, valueElement, state, value) {

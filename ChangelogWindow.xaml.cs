@@ -19,7 +19,9 @@ public partial class ChangelogWindow : Window
         InitializeComponent();
         Loaded += async (_, _) =>
         {
-            DialogTransitions.AnimateIn(this, EntryTransform, DialogScale);
+            DialogTransitions.AnimateIn(
+                this, EntryTransform, DialogScale,
+                DialogHeader, LoadingSection, ReleaseScrollSection, DialogFooter);
             await LoadReleasesAsync();
         };
         DialogTransitions.Attach(this, EntryTransform, DialogScale);
@@ -46,21 +48,7 @@ public partial class ChangelogWindow : Window
             {
                 var card = CreateReleaseCard(releases[index]);
                 ReleaseCardsPanel.Children.Add(card);
-                var delay = TimeSpan.FromMilliseconds(index * 28);
-                card.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220))
-                {
-                    BeginTime = delay,
-                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-                    FillBehavior = FillBehavior.Stop
-                });
-                var cardTransform = new TranslateTransform();
-                card.RenderTransform = cardTransform;
-                cardTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(220))
-                {
-                    BeginTime = delay,
-                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-                    FillBehavior = FillBehavior.Stop
-                });
+                DialogTransitions.AnimateSectionIn(card, TimeSpan.FromMilliseconds(index * 42), offset: 14);
             }
         }
         catch (OperationCanceledException) when (_loadCancellation.IsCancellationRequested) { }

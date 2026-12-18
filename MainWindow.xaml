@@ -111,6 +111,8 @@
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+            <Setter Property="RenderTransform"><Setter.Value><TranslateTransform/></Setter.Value></Setter>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -161,6 +163,20 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Trigger.EnterActions><BeginStoryboard><Storyboard>
+                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="-1.5" Duration="0:0:0.16">
+                            <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                        </DoubleAnimation>
+                    </Storyboard></BeginStoryboard></Trigger.EnterActions>
+                    <Trigger.ExitActions><BeginStoryboard><Storyboard>
+                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="0" Duration="0:0:0.18">
+                            <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                        </DoubleAnimation>
+                    </Storyboard></BeginStoryboard></Trigger.ExitActions>
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
         <Style TargetType="ComboBoxItem">
@@ -336,7 +352,10 @@
 
     <Grid x:Name="AnimatedRoot" Background="{DynamicResource AppBackdrop}" Opacity="0" RenderTransformOrigin="0.5,0.5">
         <Grid.RenderTransform>
-            <TranslateTransform x:Name="WindowEnterTransform" Y="10"/>
+            <TransformGroup>
+                <ScaleTransform x:Name="WindowEnterScale" ScaleX="0.975" ScaleY="0.975"/>
+                <TranslateTransform x:Name="WindowEnterTransform" Y="16"/>
+            </TransformGroup>
         </Grid.RenderTransform>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -363,7 +382,7 @@
                 </RadialGradientBrush>
             </Ellipse.Fill>
         </Ellipse>
-        <Border Grid.Row="0" BorderBrush="#24FFFFFF" BorderThickness="0,0,0,1">
+        <Border x:Name="MainHeader" Grid.Row="0" BorderBrush="#24FFFFFF" BorderThickness="0,0,0,1">
             <Grid Margin="38,14,38,14">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <Border Width="46" Height="46" Background="#211E2A" BorderBrush="#393441" BorderThickness="1" CornerRadius="14" Padding="7">
@@ -374,6 +393,14 @@
                     <TextBlock FontSize="21" FontWeight="SemiBold" Margin="0,2,0,0"><Run Text="Suno"/><Run Text="Sync" Foreground="#A49AAA" FontWeight="Normal"/></TextBlock>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="SettingsDrawerButton" Width="36" Height="36" Padding="0" Margin="0,0,12,0"
+                            Background="#211B26" BorderBrush="#3A303C" BorderThickness="1"
+                            Click="ToggleSettingsDrawer_Click" ToolTip="Abrir configuración">
+                        <TextBlock x:Name="SettingsDrawerArrow" Text="➜" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="16"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                            <TextBlock.RenderTransform><RotateTransform x:Name="SettingsDrawerArrowRotation" Angle="0"/></TextBlock.RenderTransform>
+                        </TextBlock>
+                    </Button>
                     <Border Background="#17161E" BorderBrush="#34313C" BorderThickness="1" CornerRadius="999" Padding="10,7" Margin="0,0,12,0">
                         <TextBlock x:Name="VersionText" Text="" Foreground="#8C8795" FontSize="10" FontFamily="Consolas"/>
                     </Border>
@@ -387,14 +414,9 @@
             </Grid>
         </Border>
 
-        <Grid Grid.Row="1" Margin="38,18,38,12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.3*"/>
-                <ColumnDefinition Width="20"/>
-                <ColumnDefinition Width="0.76*"/>
-            </Grid.ColumnDefinitions>
+        <Grid Grid.Row="1" Margin="38,18,38,12" ClipToBounds="True">
 
-            <Border Grid.Column="0" Background="{DynamicResource PanelFill}" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="20" Padding="28">
+            <Border x:Name="PlayerPanel" Background="{DynamicResource PanelFill}" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="20" Padding="28">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Grid>
@@ -485,7 +507,12 @@
                 </Grid>
             </Border>
 
-            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Border x:Name="SettingsDrawer" Width="390" HorizontalAlignment="Right" VerticalAlignment="Stretch"
+                    Background="{DynamicResource PanelFill}" BorderBrush="#493A4B" BorderThickness="1" CornerRadius="20"
+                    Padding="6" Panel.ZIndex="20" Visibility="Collapsed" ClipToBounds="True">
+                <Border.Clip><RectangleGeometry x:Name="SettingsDrawerClip" Rect="0,0,390,0"/></Border.Clip>
+                <Border.RenderTransform><TranslateTransform x:Name="SettingsDrawerTransform" X="16"/></Border.RenderTransform>
+            <ScrollViewer x:Name="SideRail" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>
                     <Border Background="{DynamicResource PanelFill}" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="20" Padding="22,20,22,18">
                         <StackPanel>
@@ -617,6 +644,7 @@
                     </Border>
                 </StackPanel>
             </ScrollViewer>
+            </Border>
         </Grid>
 
         <Border Grid.Row="2" BorderBrush="#20FFFFFF" BorderThickness="0,1,0,0">

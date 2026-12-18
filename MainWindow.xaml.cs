@@ -13,6 +13,7 @@ using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 using MediaColor = System.Windows.Media.Color;
+using WpfAnimatedGif;
 
 namespace ArideevSunoPresence;
 
@@ -52,6 +53,8 @@ public partial class MainWindow : Window
     private string? _lastExtensionSource;
     private bool _reallyExit;
     private bool _closingToTray;
+    private bool _settingsDrawerOpen;
+    private bool _settingsDrawerAnimating;
     private bool _equalizerAnimating;
     private bool _vinylAnimating;
     private bool _loadingSettings = true;
@@ -95,6 +98,17 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        PreviewKeyDown += (_, args) =>
+        {
+            if (args.Key != System.Windows.Input.Key.Escape || !_settingsDrawerOpen || _settingsDrawerAnimating) return;
+            args.Handled = true;
+            CloseSettingsDrawer();
+        };
+        SizeChanged += (_, _) =>
+        {
+            if (_settingsDrawerOpen && !_settingsDrawerAnimating)
+                SettingsDrawerClip.Rect = new Rect(0, 0, SettingsDrawer.ActualWidth, SettingsDrawer.ActualHeight);
+        };
         VersionText.Text = GetCurrentAppVersionText();
         LoadSettings();
         _loadingSettings = false;
@@ -470,12 +484,21 @@ public partial class MainWindow : Window
     {
         if (AnimatedRoot is null || WindowEnterTransform is null) return;
         AnimatedRoot.Opacity = 0;
-        WindowEnterTransform.Y = 10;
-        var duration = TimeSpan.FromMilliseconds(260);
+        WindowEnterTransform.Y = 16;
+        WindowEnterScale.ScaleX = WindowEnterScale.ScaleY = 0.975;
+        var fadeDuration = TimeSpan.FromMilliseconds(250);
+        var movementDuration = TimeSpan.FromMilliseconds(340);
+        var scaleDuration = TimeSpan.FromMilliseconds(330);
         var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
-        AnimatedRoot.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration) { EasingFunction = easing });
+        AnimatedRoot.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, fadeDuration) { EasingFunction = easing });
         WindowEnterTransform.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(10, 0, duration) { EasingFunction = easing });
+            new DoubleAnimation(16, 0, movementDuration) { EasingFunction = easing });
+        WindowEnterScale.BeginAnimation(ScaleTransform.ScaleXProperty,
+            new DoubleAnimation(0.975, 1, scaleDuration) { EasingFunction = easing });
+        WindowEnterScale.BeginAnimation(ScaleTransform.ScaleYProperty,
+            new DoubleAnimation(0.975, 1, scaleDuration) { EasingFunction = easing });
+        DialogTransitions.AnimateSectionIn(MainHeader, TimeSpan.FromMilliseconds(35), offset: 8);
+        DialogTransitions.AnimateSectionIn(PlayerPanel, TimeSpan.FromMilliseconds(105), offset: 14);
     }
 
     protected override void OnClosing(CancelEventArgs e)
@@ -486,15 +509,42 @@ public partial class MainWindow : Window
             if (!_closingToTray)
             {
                 _closingToTray = true;
-                var fade = new DoubleAnimation(AnimatedRoot.Opacity, 0, TimeSpan.FromMilliseconds(150));
-                fade.Completed += (_, _) =>
+                if (!SystemParameters.ClientAreaAnimation)
                 {
                     Hide();
                     ShowInTaskbar = false;
                     AnimatedRoot.Opacity = 0;
+                    WindowEnterTransform.Y = -10;
+                    WindowEnterScale.ScaleX = WindowEnterScale.ScaleY = 0.99;
+                    _closingToTray = false;
+                    return;
+                }
+
+                var easing = new CubicEase { EasingMode = EasingMode.EaseIn };
+                var fade = new DoubleAnimation(AnimatedRoot.Opacity, 0, TimeSpan.FromMilliseconds(185))
+                {
+                    EasingFunction = easing
+                };
+                fade.Completed += (_, _) =>
+                {
+                    AnimatedRoot.BeginAnimation(OpacityProperty, null);
+                    WindowEnterTransform.BeginAnimation(TranslateTransform.YProperty, null);
+                    WindowEnterScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                    WindowEnterScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                    Hide();
+                    ShowInTaskbar = false;
+                    AnimatedRoot.Opacity = 0;
+                    WindowEnterTransform.Y = -10;
+                    WindowEnterScale.ScaleX = WindowEnterScale.ScaleY = 0.99;
                     _closingToTray = false;
                     _tray?.ShowBalloonTip(1800, "SunoSync by aarideev", "Ari, sigo contigo desde la bandeja del sistema.", Forms.ToolTipIcon.Info);
                 };
+                WindowEnterTransform.BeginAnimation(TranslateTransform.YProperty,
+                    new DoubleAnimation(WindowEnterTransform.Y, -10, TimeSpan.FromMilliseconds(185)) { EasingFunction = easing });
+                WindowEnterScale.BeginAnimation(ScaleTransform.ScaleXProperty,
+                    new DoubleAnimation(WindowEnterScale.ScaleX, 0.99, TimeSpan.FromMilliseconds(185)) { EasingFunction = easing });
+                WindowEnterScale.BeginAnimation(ScaleTransform.ScaleYProperty,
+                    new DoubleAnimation(WindowEnterScale.ScaleY, 0.99, TimeSpan.FromMilliseconds(185)) { EasingFunction = easing });
                 AnimatedRoot.BeginAnimation(OpacityProperty, fade);
             }
             return;
@@ -766,21 +816,48 @@ public partial class MainWindow : Window
         }
         try
         {
-            var bytes = await CoverHttp.GetByteArrayAsync(uri);
-            using var stream = new MemoryStream(bytes);
-            var bitmap = new BitmapImage();
-            bitmap.BeginInit();
-            bitmap.StreamSource = stream;
-            bitmap.CacheOption = BitmapCacheOption.OnLoad;
-            bitmap.DecodePixelWidth = 520;
-            bitmap.EndInit();
-            bitmap.Freeze();
+            using var response = await CoverHttp.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
+            response.EnsureSuccessStatusCode();
+            var bytes = await response.Content.ReadAsByteArrayAsync();
+            var isGif = string.Equals(response.Content.Headers.ContentType?.MediaType, "image/gif", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(Path.GetExtension(uri.AbsolutePath), ".gif", StringComparison.OrdinalIgnoreCase);
+            BitmapSource bitmap;
+            var animateCover = false;
+            if (isGif)
+            {
+                using var gifStream = new MemoryStream(bytes);
+                var gif = new GifBitmapDecoder(gifStream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                bitmap = gif.Frames[0];
+                animateCover = gif.Frames.Count > 1;
+                if (bitmap.CanFreeze && !bitmap.IsFrozen) bitmap.Freeze();
+            }
+            else
+            {
+                using var stream = new MemoryStream(bytes);
+                var still = new BitmapImage();
+                still.BeginInit();
+                still.StreamSource = stream;
+                still.CacheOption = BitmapCacheOption.OnLoad;
+                still.DecodePixelWidth = 520;
+                still.EndInit();
+                still.Freeze();
+                bitmap = still;
+            }
             // A slower request for the previous song must not overwrite the new song's cover.
             if (!string.Equals(_lastCoverUrl, coverUrl, StringComparison.Ordinal)) return;
             _artworkAccent = ExtractArtworkAccent(bitmap);
             ApplyTheme(_settings.Theme);
             TransitionAmbientArtwork(bitmap);
-            CoverImage.Source = bitmap;
+            if (animateCover)
+            {
+                CoverImage.Source = null;
+                ImageBehavior.SetAnimatedSource(CoverImage, bitmap);
+            }
+            else
+            {
+                ImageBehavior.SetAnimatedSource(CoverImage, null);
+                CoverImage.Source = bitmap;
+            }
             CoverImage.Visibility = Visibility.Visible;
             AnimateCoverIn();
         }
@@ -842,6 +919,7 @@ public partial class MainWindow : Window
         CoverImageScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
         CoverImageScale.ScaleX = 1;
         CoverImageScale.ScaleY = 1;
+        ImageBehavior.SetAnimatedSource(CoverImage, null);
         CoverImage.Source = null;
         CoverImage.Visibility = Visibility.Collapsed;
         _artworkAccent = null;
@@ -1276,9 +1354,26 @@ public partial class MainWindow : Window
 
         var releaseNotes = (update.ReleaseNotes ?? "").Trim();
         if (releaseNotes.Length > 700) releaseNotes = releaseNotes[..700] + "…";
-        var notesText = string.IsNullOrWhiteSpace(releaseNotes) ? "" : $"\n\nNovedades:\n{releaseNotes}";
+        var notesText = string.IsNullOrWhiteSpace(releaseNotes)
+            ? "Mejoras y correcciones para que SunoSync siga funcionando de maravilla."
+            : releaseNotes;
+        var message = string.Join(Environment.NewLine,
+            "╭──────────────────────────────────────╮",
+            "│        ¡HAY UNA ACTUALIZACIÓN!       │",
+            "╰──────────────────────────────────────╯",
+            "",
+            $"               SUNOSYNC · v{version}",
+            "────────────────────────────────────────",
+            "✦  NOVEDADES",
+            notesText,
+            "",
+            "────────────────────────────────────────",
+            "¿Quieres descargar e instalarla ahora?",
+            "La aplicación se reiniciará al terminar.",
+            "",
+            "Sí, actualizar ahora  ·  No, más tarde");
         var answer = System.Windows.MessageBox.Show(
-            $"Ari, ya está disponible SunoSync {version}.{notesText}\n\n¿Quieres descargar e instalar la actualización ahora? La aplicación se reiniciará al terminar.",
+            message,
             "Actualización disponible · SunoSync",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question,
@@ -1418,6 +1513,118 @@ public partial class MainWindow : Window
         if (dialog.OpenConfigFolderRequested) Process.Start(new ProcessStartInfo("explorer.exe", Path.GetDirectoryName(SettingsPath)!) { UseShellExecute = true });
         if (dialog.OpenExtensionRequested) OpenExtensionPage();
         if (dialog.CheckUpdatesRequested) _ = CheckForUpdatesAsync(_updateCheckCancellation.Token, notifyInTray: true);
+    }
+
+    private void ToggleSettingsDrawer_Click(object sender, RoutedEventArgs e)
+    {
+        if (_settingsDrawerAnimating) return;
+        if (_settingsDrawerOpen) CloseSettingsDrawer();
+        else OpenSettingsDrawer();
+    }
+
+    private void OpenSettingsDrawer()
+    {
+        _settingsDrawerOpen = true;
+        _settingsDrawerAnimating = true;
+        SettingsDrawer.Visibility = Visibility.Visible;
+        SettingsDrawerButton.IsEnabled = false;
+        SettingsDrawerButton.ToolTip = "Abriendo configuración…";
+        SettingsDrawer.UpdateLayout();
+
+        var width = SettingsDrawer.ActualWidth;
+        var height = SettingsDrawer.ActualHeight;
+        var closedRect = new Rect(0, 0, width, 0);
+        var openRect = new Rect(0, 0, width, height);
+        SettingsDrawerClip.BeginAnimation(RectangleGeometry.RectProperty, null);
+        SettingsDrawerClip.Rect = closedRect;
+        SettingsDrawerTransform.BeginAnimation(TranslateTransform.XProperty, null);
+        SettingsDrawerTransform.X = 18;
+        SettingsDrawer.BeginAnimation(OpacityProperty, null);
+        SettingsDrawer.Opacity = 0;
+        SettingsDrawerArrowRotation.BeginAnimation(RotateTransform.AngleProperty, null);
+        SettingsDrawerArrowRotation.Angle = 0;
+
+        void CompleteOpen()
+        {
+            SettingsDrawerClip.BeginAnimation(RectangleGeometry.RectProperty, null);
+            SettingsDrawerClip.Rect = openRect;
+            SettingsDrawerTransform.BeginAnimation(TranslateTransform.XProperty, null);
+            SettingsDrawerTransform.X = 0;
+            SettingsDrawer.BeginAnimation(OpacityProperty, null);
+            SettingsDrawer.Opacity = 1;
+            SettingsDrawerArrowRotation.BeginAnimation(RotateTransform.AngleProperty, null);
+            SettingsDrawerArrowRotation.Angle = 180;
+            SettingsDrawerButton.IsEnabled = true;
+            SettingsDrawerButton.ToolTip = "Cerrar configuración";
+            _settingsDrawerAnimating = false;
+        }
+
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            CompleteOpen();
+            return;
+        }
+
+        var duration = TimeSpan.FromMilliseconds(340);
+        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var reveal = new RectAnimation(closedRect, openRect, duration) { EasingFunction = easing };
+        reveal.Completed += (_, _) => CompleteOpen();
+        SettingsDrawerClip.BeginAnimation(RectangleGeometry.RectProperty, reveal, HandoffBehavior.SnapshotAndReplace);
+        SettingsDrawerTransform.BeginAnimation(TranslateTransform.XProperty,
+            new DoubleAnimation(18, 0, duration) { EasingFunction = easing });
+        SettingsDrawer.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = easing });
+        SettingsDrawerArrowRotation.BeginAnimation(RotateTransform.AngleProperty,
+            new DoubleAnimation(0, 180, TimeSpan.FromMilliseconds(300)) { EasingFunction = easing });
+    }
+
+    private void CloseSettingsDrawer()
+    {
+        _settingsDrawerOpen = false;
+        _settingsDrawerAnimating = true;
+        SettingsDrawerButton.IsEnabled = false;
+        SettingsDrawerButton.ToolTip = "Abriendo configuración…";
+        SettingsDrawer.IsHitTestVisible = false;
+
+        var width = SettingsDrawer.ActualWidth;
+        var height = SettingsDrawer.ActualHeight;
+        var openRect = new Rect(0, 0, width, height);
+        var closedRect = new Rect(0, 0, width, 0);
+
+        void CompleteClose()
+        {
+            SettingsDrawerClip.BeginAnimation(RectangleGeometry.RectProperty, null);
+            SettingsDrawerClip.Rect = closedRect;
+            SettingsDrawerTransform.BeginAnimation(TranslateTransform.XProperty, null);
+            SettingsDrawerTransform.X = 18;
+            SettingsDrawer.BeginAnimation(OpacityProperty, null);
+            SettingsDrawer.Opacity = 1;
+            SettingsDrawerArrowRotation.BeginAnimation(RotateTransform.AngleProperty, null);
+            SettingsDrawerArrowRotation.Angle = 0;
+            SettingsDrawer.Visibility = Visibility.Collapsed;
+            SettingsDrawer.IsHitTestVisible = true;
+            SettingsDrawerButton.IsEnabled = true;
+            SettingsDrawerButton.ToolTip = "Abrir configuración";
+            _settingsDrawerAnimating = false;
+        }
+
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            CompleteClose();
+            return;
+        }
+
+        var duration = TimeSpan.FromMilliseconds(300);
+        var easing = new CubicEase { EasingMode = EasingMode.EaseIn };
+        var conceal = new RectAnimation(openRect, closedRect, duration) { EasingFunction = easing };
+        conceal.Completed += (_, _) => CompleteClose();
+        SettingsDrawerClip.BeginAnimation(RectangleGeometry.RectProperty, conceal, HandoffBehavior.SnapshotAndReplace);
+        SettingsDrawerTransform.BeginAnimation(TranslateTransform.XProperty,
+            new DoubleAnimation(0, 18, duration) { EasingFunction = easing });
+        SettingsDrawer.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(210)) { EasingFunction = easing });
+        SettingsDrawerArrowRotation.BeginAnimation(RotateTransform.AngleProperty,
+            new DoubleAnimation(180, 0, TimeSpan.FromMilliseconds(270)) { EasingFunction = easing });
     }
 
     private void OpenSettingsMenu_Click(object sender, RoutedEventArgs e)

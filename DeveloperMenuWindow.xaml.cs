@@ -18,7 +18,11 @@ public partial class DeveloperMenuWindow : Window
         DeveloperModeEnabled = developerModeEnabled;
         OpenChangelogsButton.IsEnabled = developerModeEnabled;
         DialogTransitions.Attach(this, EntryTransform, DialogScale);
-        Loaded += (_, _) => DialogTransitions.AnimateIn(this, EntryTransform, DialogScale);
+        Loaded += (_, _) => DialogTransitions.AnimateIn(
+            this, EntryTransform, DialogScale,
+            DialogHeader, DialogIntro, FeatureCard,
+            OpenChangelogsButton, ConfigFolderButton,
+            ExtensionFolderButton, CheckUpdatesDialogButton, DialogFooter);
     }
 
     private void FeatureCheckBox_Changed(object sender, RoutedEventArgs e) =>

@@ -14,7 +14,7 @@
         <Border Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="20" Padding="25">
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <Grid>
+                <Grid x:Name="DialogHeader">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="8"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Text="DEVELOPER  /  RELEASE NOTES" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontFamily="Consolas"/>
@@ -23,14 +23,14 @@
                     <Button x:Name="ReloadButton" Grid.Column="1" Content="↻" Click="Reload_Click" Width="36" Height="36" Padding="0" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="18" ToolTip="Actualizar notas"/>
                     <Button Grid.Column="3" Content="×" Click="Close_Click" Width="36" Height="36" Padding="0" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="19"/>
                 </Grid>
-                <StackPanel Grid.Row="1" Margin="0,12,0,10">
+                <StackPanel x:Name="LoadingSection" Grid.Row="1" Margin="0,12,0,10">
                     <TextBlock x:Name="StatusText" Text="Cargando notas de GitHub…" Foreground="#96909F" FontSize="10"/>
                     <ProgressBar x:Name="LoadingProgress" Height="3" IsIndeterminate="True" Margin="0,7,0,0"/>
                 </StackPanel>
-                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer x:Name="ReleaseScrollSection" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel x:Name="ReleaseCardsPanel"/>
                 </ScrollViewer>
-                <Grid Grid.Row="3" Margin="0,14,0,0">
+                <Grid x:Name="DialogFooter" Grid.Row="3" Margin="0,14,0,0">
                     <TextBlock Text="Notas cargadas desde las publicaciones de GitHub." Foreground="#777380" FontSize="9" VerticalAlignment="Center"/>
                     <Button Content="Cerrar" Click="Close_Click" HorizontalAlignment="Right" Background="{DynamicResource PrimaryFill}" Foreground="White" Padding="14,8"/>
                 </Grid>

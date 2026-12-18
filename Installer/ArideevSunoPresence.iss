@@ -1,10 +1,10 @@
 ; ============================================================
-; SunoSync by aarideev — 0.4.7
+; SunoSync by aarideev — 0.4.8
 ; ============================================================
 
 #define MyAppName "SunoSync by aarideev"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.4.7"
+  #define MyAppVersion "0.4.8"
 #endif
 #ifndef MyAppSourceDir
   #define MyAppSourceDir "..\publish"
@@ -45,7 +45,7 @@ VersionInfoVersion={#MyAppVersion}.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription=Instalador de SunoSync by aarideev
 VersionInfoProductName={#MyAppName}
-VersionInfoCopyright=Copyright (C) 2025 {#MyAppPublisher}
+VersionInfoCopyright=Copyright (C) 2026 {#MyAppPublisher}
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"

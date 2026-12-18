@@ -19,6 +19,7 @@ public static class DialogTransitions
     }
 
     private static readonly ConditionalWeakTable<Window, State> States = new();
+    private static readonly ConditionalWeakTable<UIElement, TranslateTransform> SectionTransforms = new();
 
     public static void Attach(Window window, TranslateTransform translate, ScaleTransform scale)
     {
@@ -38,26 +39,97 @@ public static class DialogTransitions
         };
     }
 
-    public static void AnimateIn(Window window, TranslateTransform translate, ScaleTransform scale)
+    public static void AnimateIn(
+        Window window,
+        TranslateTransform translate,
+        ScaleTransform scale,
+        params UIElement[] sections)
     {
         if (!SystemParameters.ClientAreaAnimation)
         {
             window.Opacity = 1;
             translate.Y = 0;
             scale.ScaleX = scale.ScaleY = 1;
+            foreach (var section in sections) SetSectionVisible(section, 0);
             return;
         }
 
-        var duration = TimeSpan.FromMilliseconds(190);
+        var fadeDuration = TimeSpan.FromMilliseconds(225);
+        var movementDuration = TimeSpan.FromMilliseconds(310);
+        var scaleDuration = TimeSpan.FromMilliseconds(300);
         var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
         window.BeginAnimation(UIElement.OpacityProperty,
-            new DoubleAnimation(0, 1, duration) { EasingFunction = easing });
+            new DoubleAnimation(0, 1, fadeDuration) { EasingFunction = easing });
         translate.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(12, 0, duration) { EasingFunction = easing });
+            new DoubleAnimation(18, 0, movementDuration) { EasingFunction = easing });
         scale.BeginAnimation(ScaleTransform.ScaleXProperty,
-            new DoubleAnimation(scale.ScaleX, 1, duration) { EasingFunction = easing });
+            new DoubleAnimation(0.972, 1, scaleDuration) { EasingFunction = easing });
         scale.BeginAnimation(ScaleTransform.ScaleYProperty,
-            new DoubleAnimation(scale.ScaleY, 1, duration) { EasingFunction = easing });
+            new DoubleAnimation(0.972, 1, scaleDuration) { EasingFunction = easing });
+
+        for (var index = 0; index < sections.Length; index++)
+            AnimateSectionIn(sections[index], TimeSpan.FromMilliseconds(36 * index));
+    }
+
+    public static void AnimateSectionIn(UIElement element, TimeSpan delay, double offset = 12)
+    {
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            SetSectionVisible(element, 0);
+            return;
+        }
+
+        var translate = GetSectionTransform(element);
+        element.Opacity = 0;
+        translate.Y = offset;
+        var duration = TimeSpan.FromMilliseconds(210);
+        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var fade = new DoubleAnimation(0, 1, duration)
+        {
+            BeginTime = delay,
+            EasingFunction = easing,
+            FillBehavior = FillBehavior.Stop
+        };
+        fade.Completed += (_, _) => SetSectionVisible(element, 0);
+        element.BeginAnimation(UIElement.OpacityProperty, fade);
+        translate.BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(offset, 0, duration)
+            {
+                BeginTime = delay,
+                EasingFunction = easing,
+                FillBehavior = FillBehavior.Stop
+            });
+    }
+
+    private static TranslateTransform GetSectionTransform(UIElement element)
+    {
+        if (SectionTransforms.TryGetValue(element, out var existingTransform)) return existingTransform;
+
+        var translate = new TranslateTransform();
+        var existing = element.RenderTransform;
+        if (ReferenceEquals(existing, Transform.Identity))
+        {
+            element.RenderTransform = translate;
+        }
+        else
+        {
+            var group = new TransformGroup();
+            group.Children.Add(existing);
+            group.Children.Add(translate);
+            element.RenderTransform = group;
+        }
+        element.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
+        SectionTransforms.Add(element, translate);
+        return translate;
+    }
+
+    private static void SetSectionVisible(UIElement element, double offset)
+    {
+        var translate = GetSectionTransform(element);
+        element.BeginAnimation(UIElement.OpacityProperty, null);
+        translate.BeginAnimation(TranslateTransform.YProperty, null);
+        element.Opacity = 1;
+        translate.Y = offset;
     }
 
     public static void Close(Window window, bool? dialogResult = null)
@@ -93,9 +165,9 @@ public static class DialogTransitions
             return;
         }
 
-        const double exitOffset = 7;
+        const double exitOffset = -7;
         const double exitScale = 0.985;
-        var duration = TimeSpan.FromMilliseconds(160);
+        var duration = TimeSpan.FromMilliseconds(175);
         var easing = new CubicEase { EasingMode = EasingMode.EaseIn };
         var fade = new DoubleAnimation(window.Opacity, 0, duration) { EasingFunction = easing };
         fade.Completed += (_, _) => CompleteClose();

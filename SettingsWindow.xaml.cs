@@ -15,7 +15,10 @@ public partial class SettingsWindow : Window
         SelectedTheme = IsValidTheme(selectedTheme) ? selectedTheme : "rose";
         UpdateSelection();
         DialogTransitions.Attach(this, EntryTransform, DialogScale);
-        Loaded += (_, _) => DialogTransitions.AnimateIn(this, EntryTransform, DialogScale);
+        Loaded += (_, _) => DialogTransitions.AnimateIn(
+            this, EntryTransform, DialogScale,
+            DialogHeader, DialogIntro,
+            ThemeNote, DialogFooter);
     }
 
     private static bool IsValidTheme(string theme) =>
@@ -29,6 +32,8 @@ public partial class SettingsWindow : Window
             || !IsValidTheme(theme)) return;
         SelectedTheme = theme;
         UpdateSelection();
+        ThemeSelectionAnimation.StopAnimation();
+        ThemeSelectionAnimation.PlayAnimation();
     }
 
     private void UpdateSelection()
@@ -47,10 +52,28 @@ public partial class SettingsWindow : Window
     private static void UpdateCard(System.Windows.Controls.Border card, bool selected, string accentHex)
     {
         var accent = (MediaColor)System.Windows.Media.ColorConverter.ConvertFromString(accentHex);
-        card.BorderBrush = new SolidColorBrush(selected ? accent : MediaColor.FromRgb(48, 45, 56));
-        card.Background = new SolidColorBrush(selected
+        AnimateBrush(card, true, selected ? accent : MediaColor.FromRgb(48, 45, 56));
+        AnimateBrush(card, false, selected
             ? MediaColor.FromArgb(42, accent.R, accent.G, accent.B)
             : MediaColor.FromRgb(23, 21, 29));
+    }
+
+    private static void AnimateBrush(System.Windows.Controls.Border card, bool isBorder, MediaColor color)
+    {
+        var current = isBorder ? card.BorderBrush as SolidColorBrush : card.Background as SolidColorBrush;
+        var brush = new SolidColorBrush(current?.Color ?? color);
+        if (isBorder) card.BorderBrush = brush;
+        else card.Background = brush;
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            brush.Color = color;
+            return;
+        }
+
+        brush.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(color, TimeSpan.FromMilliseconds(190))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        });
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)
