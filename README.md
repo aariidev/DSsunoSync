@@ -37,7 +37,7 @@ SunoSync conecta la reproducción de [Suno](https://suno.com) con Discord Rich P
 - **Vinilo animado:** indicadores visuales mientras la reproducción está activa.
 - **Temas visuales:** Rosa noche, Lavanda y Océano, con transición suave.
 - **Instancia única:** evita abrir varias copias de SunoSync a la vez.
-- **Actualizador en segundo plano:** busca versiones al iniciar y cada 30 minutos; avisa y pregunta antes de descargar e instalar.
+- **Actualizador en segundo plano:** busca versiones al iniciar y cada 30 minutos; avisa y pregunta antes de descargar e instalar, evitando preguntas repetidas por una versión rechazada.
 - **Instalador inteligente:** detecta instalaciones existentes, evita downgrades, permite reinstalar la misma versión y cierra la app para actualizar.
 
 ## Inicio rápido
