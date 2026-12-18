@@ -21,6 +21,9 @@
     <GeometryGroup x:Key="IconWaveform">
         <PathGeometry Figures="M 3,12 L 6,12 L 8,7 L 11,17 L 14,9 L 16,14 L 18,12 L 21,12"/>
     </GeometryGroup>
+    <GeometryGroup x:Key="IconGrid">
+        <PathGeometry Figures="M 4,4 L 10,4 L 10,10 L 4,10 Z M 14,4 L 20,4 L 20,10 L 14,10 Z M 4,14 L 10,14 L 10,20 L 4,20 Z M 14,14 L 20,14 L 20,20 L 14,20 Z"/>
+    </GeometryGroup>
     <GeometryGroup x:Key="IconRefresh">
         <PathGeometry Figures="M 19,8 L 21,8 L 21,5 M 21,8 C 19,5.5 16,4 13,4 C 8,4 5,7 4,10 M 5,16 L 3,16 L 3,19 M 3,16 C 5,18.5 8,20 11,20 C 16,20 19,17 20,14"/>
     </GeometryGroup>

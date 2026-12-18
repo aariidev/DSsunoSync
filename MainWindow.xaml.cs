@@ -23,6 +23,8 @@ namespace ArideevSunoPresence;
 
 public partial class MainWindow : Window
 {
+    private enum DrawerSection { Settings, Player, System, Functions, Developer }
+
     private const string StartupValueName = "Arideev Suno Presence";
     private const string StartInBackgroundArgument = "--background";
     private static readonly string ExclusiveDeveloperDiscordUserId =
@@ -67,6 +69,7 @@ public partial class MainWindow : Window
     private bool _closingToTray;
     private bool _settingsDrawerOpen;
     private bool _settingsDrawerAnimating;
+    private DrawerSection _activeDrawerSection = DrawerSection.Settings;
     private bool _equalizerAnimating;
     private bool _vinylAnimating;
     private bool _developerBridgeRestarting;
@@ -247,6 +250,8 @@ public partial class MainWindow : Window
         NotifyOnUpdates.IsChecked = _settings.NotifyOnUpdates;
         NotifyOnErrors.IsChecked = _settings.NotifyOnErrors;
         NotifyOnTrackChanges.IsChecked = _settings.NotifyOnTrackChanges;
+        EnableChangelogsMenuCheckBox.IsChecked = _settings.DeveloperModeEnabled;
+        OpenChangelogsMenuButton.IsEnabled = _settings.DeveloperModeEnabled;
         _settings.Theme = ThemePalettes.ContainsKey(_settings.Theme) ? _settings.Theme : "rose";
         _sunoApiKey = null;
         SunoApiKeyStatus.Text = "Clave opcional para sincronizar cada palabra con SunoAPI.org.";
@@ -1848,19 +1853,37 @@ public partial class MainWindow : Window
 
     private void OpenDeveloperMenu_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new DeveloperMenuWindow(_settings.DeveloperModeEnabled, _track) { Owner = this };
-        if (dialog.ShowDialog() != true) return;
-        _settings.DeveloperModeEnabled = dialog.DeveloperModeEnabled;
-        SaveSettings();
-        if (dialog.OpenCurrentTrackRequested) OpenCurrentTrackFromMenu();
-        if (dialog.CopyCurrentTrackRequested) CopyCurrentTrackFromMenu();
-        if (dialog.TestDiscordRequested) _ = TestDiscordFromTrayAsync();
-        if (dialog.OpenAppearanceRequested) OpenSettingsDrawer();
-        if (dialog.CopyDiagnosticsRequested) CopyDiagnostics_Click(this, new RoutedEventArgs());
-        if (dialog.OpenChangelogsRequested) OpenChangelogs();
-        if (dialog.OpenConfigFolderRequested) Process.Start(new ProcessStartInfo("explorer.exe", Path.GetDirectoryName(SettingsPath)!) { UseShellExecute = true });
-        if (dialog.OpenExtensionRequested) OpenExtensionPage();
-        if (dialog.CheckUpdatesRequested) _ = CheckForUpdatesAsync(_updateCheckCancellation.Token, notifyInTray: true);
+        ToggleMenuDrawer(DrawerSection.Functions);
+    }
+
+    private void MenuTestDiscord_Click(object sender, RoutedEventArgs e) =>
+        _ = TestDiscordFromTrayAsync();
+
+    private void EnableChangelogsMenuCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        var enabled = EnableChangelogsMenuCheckBox.IsChecked == true;
+        OpenChangelogsMenuButton.IsEnabled = enabled;
+        if (_loadingSettings || _settings.DeveloperModeEnabled == enabled) return;
+
+        var previousValue = _settings.DeveloperModeEnabled;
+        _settings.DeveloperModeEnabled = enabled;
+        try
+        {
+            SaveSettings();
+        }
+        catch (Exception ex)
+        {
+            _settings.DeveloperModeEnabled = previousValue;
+            _loadingSettings = true;
+            EnableChangelogsMenuCheckBox.IsChecked = previousValue;
+            _loadingSettings = false;
+            OpenChangelogsMenuButton.IsEnabled = previousValue;
+            System.Windows.MessageBox.Show(
+                AriMessages.Error($"no se pudo guardar la preferencia de changelogs: {ex.Message}"),
+                "SunoSync by aarideev",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
     }
 
     private bool IsExclusiveDeveloper =>
@@ -1872,6 +1895,12 @@ public partial class MainWindow : Window
         var authorized = IsValidDiscordUserId(ExclusiveDeveloperDiscordUserId)
             && string.Equals(discordUserId, ExclusiveDeveloperDiscordUserId, StringComparison.Ordinal);
         PrivateDeveloperMenuButton.Visibility = authorized ? Visibility.Visible : Visibility.Collapsed;
+        if (!authorized && _activeDrawerSection == DrawerSection.Developer)
+        {
+            if (_settingsDrawerAnimating) SetDrawerSection(DrawerSection.Settings);
+            else if (_settingsDrawerOpen) CloseSettingsDrawer();
+        }
+        UpdateHeaderMenuButtonStates();
     }
 
     private static bool IsValidDiscordUserId(string? value) =>
@@ -1880,17 +1909,18 @@ public partial class MainWindow : Window
     private void OpenPrivateDeveloperMenu_Click(object sender, RoutedEventArgs e)
     {
         if (!IsExclusiveDeveloper) return;
-
-        var dialog = new AriDeveloperMenuWindow { Owner = this };
-        if (dialog.ShowDialog() != true || !IsExclusiveDeveloper) return;
-        if (dialog.OpenChangelogsRequested) PrivateDeveloperChangelogs_Click(this, new RoutedEventArgs());
-        if (dialog.TestDiscordRequested) PrivateDeveloperTestDiscord_Click(this, new RoutedEventArgs());
-        if (dialog.CopyDiagnosticsRequested) PrivateDeveloperCopyDiagnostics_Click(this, new RoutedEventArgs());
-        if (dialog.RestartBridgeRequested) PrivateDeveloperRestartBridge_Click(this, new RoutedEventArgs());
-        if (dialog.OpenExtensionRequested) PrivateDeveloperOpenExtension_Click(this, new RoutedEventArgs());
-        if (dialog.OpenConfigRequested) PrivateDeveloperOpenConfig_Click(this, new RoutedEventArgs());
-        if (dialog.CheckUpdatesRequested) PrivateDeveloperCheckUpdates_Click(this, new RoutedEventArgs());
+        ToggleMenuDrawer(DrawerSection.Developer);
     }
+
+    private void OpenPlayerMenu_Click(object sender, RoutedEventArgs e) => ToggleMenuDrawer(DrawerSection.Player);
+
+    private void OpenSystemMenu_Click(object sender, RoutedEventArgs e) => ToggleMenuDrawer(DrawerSection.System);
+
+    private void CloseMenuDrawer_Click(object sender, RoutedEventArgs e) => CloseSettingsDrawer();
+
+    private void MenuOpenCurrentTrack_Click(object sender, RoutedEventArgs e) => OpenCurrentTrackFromMenu();
+
+    private void MenuCopyCurrentTrack_Click(object sender, RoutedEventArgs e) => CopyCurrentTrackFromMenu();
 
     private void PrivateDeveloperChangelogs_Click(object sender, RoutedEventArgs e)
     {
@@ -1976,18 +2006,39 @@ public partial class MainWindow : Window
 
     private void ToggleSettingsDrawer_Click(object sender, RoutedEventArgs e)
     {
-        if (_settingsDrawerAnimating) return;
-        if (_settingsDrawerOpen) CloseSettingsDrawer();
-        else OpenSettingsDrawer();
+        ToggleMenuDrawer(DrawerSection.Settings);
     }
 
-    private void OpenSettingsDrawer()
+    private void ToggleMenuDrawer(DrawerSection section) => OpenMenuDrawer(section, toggle: true);
+
+    private void OpenSettingsDrawer() => OpenMenuDrawer(DrawerSection.Settings, toggle: false);
+
+    private void OpenMenuDrawer(DrawerSection section, bool toggle)
     {
+        if (section == DrawerSection.Developer && !IsExclusiveDeveloper) return;
+        if (_settingsDrawerAnimating) return;
+
+        if (_settingsDrawerOpen)
+        {
+            if (_activeDrawerSection == section)
+            {
+                if (toggle) CloseSettingsDrawer();
+                return;
+            }
+
+            SetDrawerSection(section);
+            AnimateDrawerPageTransition();
+            UpdateHeaderMenuButtonStates();
+            return;
+        }
+
+        _activeDrawerSection = section;
+        SetDrawerSection(section);
         _settingsDrawerOpen = true;
         _settingsDrawerAnimating = true;
         SettingsDrawer.Visibility = Visibility.Visible;
         SettingsDrawerButton.IsEnabled = false;
-        SettingsDrawerButton.ToolTip = "Abriendo configuración…";
+        SettingsDrawerButton.ToolTip = "Abriendo menú…";
         SettingsDrawer.UpdateLayout();
 
         var width = SettingsDrawer.ActualWidth;
@@ -2000,8 +2051,8 @@ public partial class MainWindow : Window
         SettingsDrawerTransform.X = 18;
         SettingsDrawer.BeginAnimation(OpacityProperty, null);
         SettingsDrawer.Opacity = 0;
-        SettingsDrawerArrowRotation.BeginAnimation(RotateTransform.AngleProperty, null);
-        SettingsDrawerArrowRotation.Angle = 0;
+        SettingsDrawerIconRotation.BeginAnimation(RotateTransform.AngleProperty, null);
+        SettingsDrawerIconRotation.Angle = 0;
 
         void CompleteOpen()
         {
@@ -2011,11 +2062,11 @@ public partial class MainWindow : Window
             SettingsDrawerTransform.X = 0;
             SettingsDrawer.BeginAnimation(OpacityProperty, null);
             SettingsDrawer.Opacity = 1;
-            SettingsDrawerArrowRotation.BeginAnimation(RotateTransform.AngleProperty, null);
-            SettingsDrawerArrowRotation.Angle = 180;
+            SettingsDrawerIconRotation.BeginAnimation(RotateTransform.AngleProperty, null);
+            SettingsDrawerIconRotation.Angle = _activeDrawerSection == DrawerSection.Settings ? 45 : 0;
             SettingsDrawerButton.IsEnabled = true;
-            SettingsDrawerButton.ToolTip = "Cerrar configuración";
             _settingsDrawerAnimating = false;
+            UpdateHeaderMenuButtonStates();
         }
 
         if (!SystemParameters.ClientAreaAnimation)
@@ -2033,8 +2084,76 @@ public partial class MainWindow : Window
             new DoubleAnimation(18, 0, duration) { EasingFunction = easing });
         SettingsDrawer.BeginAnimation(OpacityProperty,
             new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = easing });
-        SettingsDrawerArrowRotation.BeginAnimation(RotateTransform.AngleProperty,
-            new DoubleAnimation(0, 180, TimeSpan.FromMilliseconds(300)) { EasingFunction = easing });
+        var targetAngle = _activeDrawerSection == DrawerSection.Settings ? 45 : 0;
+        SettingsDrawerIconRotation.BeginAnimation(RotateTransform.AngleProperty,
+            new DoubleAnimation(0, targetAngle, TimeSpan.FromMilliseconds(300)) { EasingFunction = easing });
+    }
+
+    private void SetDrawerSection(DrawerSection section)
+    {
+        _activeDrawerSection = section;
+        var isSettings = section == DrawerSection.Settings;
+        SideRail.Visibility = isSettings ? Visibility.Visible : Visibility.Collapsed;
+        MenuRail.Visibility = isSettings ? Visibility.Collapsed : Visibility.Visible;
+        PlayerMenuPage.Visibility = section == DrawerSection.Player ? Visibility.Visible : Visibility.Collapsed;
+        SystemMenuPage.Visibility = section == DrawerSection.System ? Visibility.Visible : Visibility.Collapsed;
+        FunctionsMenuPage.Visibility = section == DrawerSection.Functions ? Visibility.Visible : Visibility.Collapsed;
+        DeveloperMenuPage.Visibility = section == DrawerSection.Developer ? Visibility.Visible : Visibility.Collapsed;
+
+        var (title, eyebrow, subtitle, iconKey) = section switch
+        {
+            DrawerSection.Player => ("Reproductor", "TU ESCUCHA  /  ATAJOS", "Pista actual, Suno y navegación.", "IconMusicNote"),
+            DrawerSection.System => ("Estado del sistema", "ARI, TODO EN ORDEN", "Conexiones, diagnóstico y versiones.", "IconWaveform"),
+            DrawerSection.Functions => ("Más funciones", "SUNOSYNC  /  ATAJOS", "Accesos rápidos y herramientas útiles.", "IconGrid"),
+            DrawerSection.Developer => ("Ari Dev Tools", "ARI DEVELOPER  /  PRIVADO", "Herramientas exclusivas de desarrollador.", ""),
+            _ => ("Configuración", "PERSONALIZA TU PRESENCIA", "Discord, notificaciones y plantillas.", "IconSettings")
+        };
+
+        MenuDrawerTitle.Text = title;
+        MenuDrawerEyebrow.Text = eyebrow;
+        MenuDrawerSubtitle.Text = subtitle;
+        MenuDrawerIcon.Visibility = section == DrawerSection.Developer ? Visibility.Collapsed : Visibility.Visible;
+        MenuDrawerCodeIcon.Visibility = section == DrawerSection.Developer ? Visibility.Visible : Visibility.Collapsed;
+        if (!string.IsNullOrEmpty(iconKey)) MenuDrawerIcon.Data = (Geometry)FindResource(iconKey);
+        UpdateHeaderMenuButtonStates();
+    }
+
+    private void AnimateDrawerPageTransition()
+    {
+        var content = _activeDrawerSection == DrawerSection.Settings ? (UIElement)SideRail : MenuRail;
+        content.BeginAnimation(OpacityProperty, null);
+        content.Opacity = 0;
+        content.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(190))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            });
+        UpdateHeaderMenuButtonStates();
+    }
+
+    private void UpdateHeaderMenuButtonStates()
+    {
+        SetHeaderMenuButtonState(PlayerMenuButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Player);
+        SetHeaderMenuButtonState(SystemMenuButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.System);
+        SetHeaderMenuButtonState(MoreFunctionsButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Functions);
+        SetHeaderMenuButtonState(SettingsDrawerButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Settings);
+        SetHeaderMenuButtonState(PrivateDeveloperMenuButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Developer);
+        PlayerMenuButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Player ? "Cerrar reproductor" : "Reproductor";
+        SystemMenuButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.System ? "Cerrar estado del sistema" : "Estado del sistema";
+        MoreFunctionsButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Functions ? "Cerrar más funciones" : "Más funciones";
+        SettingsDrawerButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Settings ? "Cerrar configuración" : "Configuración";
+        PrivateDeveloperMenuButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Developer ? "Cerrar Ari Dev Tools" : "Ari Dev Tools";
+    }
+
+    private void SetHeaderMenuButtonState(Button button, bool active)
+    {
+        button.Background = active
+            ? (Brush)FindResource("ThemeControlFillBrush")
+            : new SolidColorBrush(MediaColor.FromRgb(33, 27, 38));
+        button.BorderBrush = active
+            ? (Brush)FindResource("ThemeAccentStrongBrush")
+            : new SolidColorBrush(MediaColor.FromRgb(58, 48, 60));
+        button.Opacity = active ? 1 : 0.88;
     }
 
     private void CloseSettingsDrawer()
@@ -2042,7 +2161,7 @@ public partial class MainWindow : Window
         _settingsDrawerOpen = false;
         _settingsDrawerAnimating = true;
         SettingsDrawerButton.IsEnabled = false;
-        SettingsDrawerButton.ToolTip = "Abriendo configuración…";
+        SettingsDrawerButton.ToolTip = "Cerrando menú…";
         SettingsDrawer.IsHitTestVisible = false;
 
         var width = SettingsDrawer.ActualWidth;
@@ -2058,13 +2177,13 @@ public partial class MainWindow : Window
             SettingsDrawerTransform.X = 18;
             SettingsDrawer.BeginAnimation(OpacityProperty, null);
             SettingsDrawer.Opacity = 1;
-            SettingsDrawerArrowRotation.BeginAnimation(RotateTransform.AngleProperty, null);
-            SettingsDrawerArrowRotation.Angle = 0;
+            SettingsDrawerIconRotation.BeginAnimation(RotateTransform.AngleProperty, null);
+            SettingsDrawerIconRotation.Angle = 0;
             SettingsDrawer.Visibility = Visibility.Collapsed;
             SettingsDrawer.IsHitTestVisible = true;
             SettingsDrawerButton.IsEnabled = true;
-            SettingsDrawerButton.ToolTip = "Abrir configuración";
             _settingsDrawerAnimating = false;
+            UpdateHeaderMenuButtonStates();
         }
 
         if (!SystemParameters.ClientAreaAnimation)
@@ -2082,8 +2201,8 @@ public partial class MainWindow : Window
             new DoubleAnimation(0, 18, duration) { EasingFunction = easing });
         SettingsDrawer.BeginAnimation(OpacityProperty,
             new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(210)) { EasingFunction = easing });
-        SettingsDrawerArrowRotation.BeginAnimation(RotateTransform.AngleProperty,
-            new DoubleAnimation(180, 0, TimeSpan.FromMilliseconds(270)) { EasingFunction = easing });
+        SettingsDrawerIconRotation.BeginAnimation(RotateTransform.AngleProperty,
+            new DoubleAnimation(SettingsDrawerIconRotation.Angle, 0, TimeSpan.FromMilliseconds(270)) { EasingFunction = easing });
     }
 
     private void OpenSettingsMenu_Click(object sender, RoutedEventArgs e)

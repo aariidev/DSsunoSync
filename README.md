@@ -42,7 +42,8 @@ SunoSync conecta la reproducción de [Suno](https://suno.com) con Discord Rich P
 - **Identidad visual renovada:** el conector del navegador incluye iconos de SunoSync en la barra y en la ficha de extensiones; recárgalo tras actualizar para verlos.
 - **Diálogos animados:** ajustes, utilidades y changelog comparten una salida suave al guardar, cancelar, pulsar × o Escape.
 - **Centro de funciones:** un panel animado reúne accesos a la canción activa, copia de título y artista, prueba de Discord, ajustes visuales y diagnóstico privado.
-- **Menú Ari Developer opcional:** ventana animada con tarjetas e iconos para diagnóstico y mantenimiento; aparece solo para la cuenta configurada localmente.
+- **Menú Ari Developer opcional:** panel privado con icono `</>` y submenús de diagnóstico y mantenimiento; solo aparece para la cuenta configurada localmente.
+- **Navegación por paneles:** reproductor, estado, funciones, configuración y Ari Dev Tools tienen accesos directos con iconos distintivos; cada panel organiza sus acciones en secciones desplegables animadas.
 - **Prioridad moderada:** SunoSync usa la clase de proceso `AboveNormal` sin requerir privilegios de administrador ni alterar el programador de inicio de Windows.
 - **Puente local autenticado:** cada instalación genera un token privado para autorizar los reportes de la extensión y limita conexiones simultáneas y solicitudes lentas.
 - **Letras en tiempo real:** sincroniza y anima cada palabra con SunoAPI.org cuando hay clave e identificadores disponibles; si no, usa LRCLIB como alternativa por línea.

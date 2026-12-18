@@ -65,6 +65,66 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="DrawerMenuExpanderStyle" TargetType="Expander">
+            <Setter Property="Margin" Value="0,8,0,0"/>
+            <Setter Property="Foreground" Value="#F2EDF5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Expander">
+                        <Border Background="#17151E" BorderBrush="#302B38" BorderThickness="1" CornerRadius="13">
+                            <StackPanel>
+                                <ToggleButton x:Name="HeaderSite" Content="{TemplateBinding Header}"
+                                              IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                              Background="Transparent" BorderThickness="0" Padding="13,12"
+                                              HorizontalContentAlignment="Stretch">
+                                    <ToggleButton.Template>
+                                        <ControlTemplate TargetType="ToggleButton">
+                                            <Border x:Name="HeaderSurface" Background="{TemplateBinding Background}"
+                                                    CornerRadius="12" Padding="{TemplateBinding Padding}">
+                                                <Grid>
+                                                    <ContentPresenter ContentSource="Content" VerticalAlignment="Center" Margin="0,0,24,0"/>
+                                                    <TextBlock x:Name="ExpandChevron" Text="⌄" Foreground="#8C8795" FontSize="15" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,2,0" RenderTransformOrigin="0.5,0.5">
+                                                        <TextBlock.RenderTransform><RotateTransform x:Name="ExpandChevronRotation" Angle="0"/></TextBlock.RenderTransform>
+                                                    </TextBlock>
+                                                </Grid>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="HeaderSurface" Property="Background" Value="#211B2A"/></Trigger>
+                                                <Trigger Property="IsPressed" Value="True"><Setter TargetName="HeaderSurface" Property="Background" Value="#292134"/></Trigger>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Trigger.EnterActions>
+                                                        <BeginStoryboard><Storyboard>
+                                                            <DoubleAnimation Storyboard.TargetName="ExpandChevronRotation" Storyboard.TargetProperty="Angle" To="180" Duration="0:0:0.18">
+                                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                                            </DoubleAnimation>
+                                                        </Storyboard></BeginStoryboard>
+                                                    </Trigger.EnterActions>
+                                                    <Trigger.ExitActions>
+                                                        <BeginStoryboard><Storyboard>
+                                                            <DoubleAnimation Storyboard.TargetName="ExpandChevronRotation" Storyboard.TargetProperty="Angle" To="0" Duration="0:0:0.16">
+                                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                                            </DoubleAnimation>
+                                                        </Storyboard></BeginStoryboard>
+                                                    </Trigger.ExitActions>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </ToggleButton.Template>
+                                </ToggleButton>
+                                <ContentPresenter x:Name="ExpandSite" ContentSource="Content" Visibility="Collapsed" Margin="13,0,13,13" Opacity="0"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="True">
+                                <Setter TargetName="ExpandSite" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="ExpandSite" Property="Opacity" Value="1"/>
+                                <Setter TargetName="HeaderSite" Property="Background" Value="#211B2A"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
         <Style x:Key="ScrollThumb" TargetType="Thumb">
             <Setter Property="Background" Value="#514858"/>
@@ -451,25 +511,35 @@
         <Border x:Name="MainHeader" Grid.Row="0" BorderBrush="#24FFFFFF" BorderThickness="0,0,0,1">
             <Grid Margin="38,14,38,14">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <Image Width="40" Height="40" Source="pack://application:,,,/Assets/Arideev.png"
-                       Stretch="Uniform" VerticalAlignment="Center"/>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,0,0">
-                    <TextBlock Text="AARIDEEV  /  LISTENING EXPERIENCE" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontFamily="Consolas"/>
-                    <TextBlock FontSize="21" FontWeight="SemiBold" Margin="0,2,0,0"><Run Text="Suno"/><Run Text="Sync" Foreground="#A49AAA" FontWeight="Normal"/></TextBlock>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image Width="40" Height="40" Source="pack://application:,,,/Assets/Arideev.png" Stretch="Uniform"/>
+                    <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                        <TextBlock Text="AARIDEEV  /  LISTENING EXPERIENCE" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontFamily="Consolas"/>
+                        <TextBlock FontSize="21" FontWeight="SemiBold" Margin="0,2,0,0"><Run Text="Suno"/><Run Text="Sync" Foreground="#A49AAA" FontWeight="Normal"/></TextBlock>
+                    </StackPanel>
                 </StackPanel>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="SettingsDrawerButton" Width="36" Height="36" Padding="0" Margin="0,0,12,0"
-                            Background="#211B26" BorderBrush="#3A303C" BorderThickness="1"
-                            Click="ToggleSettingsDrawer_Click" ToolTip="Abrir configuración">
-                        <Path x:Name="SettingsDrawerArrow" Data="M3,12 L20,12 M14,6 L20,12 L14,18"
-                              Stroke="{DynamicResource ThemeAccentStrongBrush}" StrokeThickness="1.8"
-                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Width="18" Height="18" Stretch="Uniform" RenderTransformOrigin="0.5,0.5">
-                            <Path.RenderTransform><RotateTransform x:Name="SettingsDrawerArrowRotation" Angle="0"/></Path.RenderTransform>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Button x:Name="PlayerMenuButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#211B26" BorderBrush="#3A303C" Click="OpenPlayerMenu_Click" ToolTip="Reproductor y pista actual">
+                        <Path Data="{StaticResource IconMusicNote}" Style="{StaticResource IconPathStyle}" Width="19" Height="19" Stroke="{DynamicResource ThemeAccentStrongBrush}"/>
+                    </Button>
+                    <Button x:Name="SystemMenuButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#211B26" BorderBrush="#3A303C" Click="OpenSystemMenu_Click" ToolTip="Estado del sistema y actualizaciones">
+                        <Path Data="{StaticResource IconWaveform}" Style="{StaticResource IconPathStyle}" Width="19" Height="19" Stroke="{DynamicResource ThemeAccentStrongBrush}"/>
+                    </Button>
+                    <Button x:Name="MoreFunctionsButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#211B26" BorderBrush="#3A303C" Click="OpenDeveloperMenu_Click" ToolTip="Más funciones">
+                        <Path Data="{StaticResource IconGrid}" Style="{StaticResource IconPathStyle}" Width="18" Height="18" Stroke="{DynamicResource ThemeAccentStrongBrush}"/>
+                    </Button>
+                    <Button x:Name="SettingsDrawerButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#211B26" BorderBrush="#3A303C" Click="ToggleSettingsDrawer_Click" ToolTip="Configuración">
+                        <Path Data="{StaticResource IconSettings}" Style="{StaticResource IconPathStyle}" Width="19" Height="19" Stroke="{DynamicResource ThemeAccentStrongBrush}" RenderTransformOrigin="0.5,0.5">
+                            <Path.RenderTransform><RotateTransform x:Name="SettingsDrawerIconRotation" Angle="0"/></Path.RenderTransform>
                         </Path>
                     </Button>
+                    <Button x:Name="PrivateDeveloperMenuButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#241A2D" BorderBrush="{DynamicResource ThemeAccentStrongBrush}" Click="OpenPrivateDeveloperMenu_Click" ToolTip="Ari Dev Tools" Visibility="Collapsed">
+                        <TextBlock Text="&lt;/&gt;" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontFamily="Consolas" FontWeight="Bold" FontSize="13"/>
+                    </Button>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock x:Name="VersionText" Text="" Foreground="#8C8795" FontSize="10"
-                               FontFamily="Consolas" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                               FontFamily="Consolas" VerticalAlignment="Center" Margin="0,0,10,0"/>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="#C9A960" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock x:Name="ConnectionText" Text="Iniciando conector…" Foreground="#CECAD4" FontSize="11" VerticalAlignment="Center"/>
@@ -596,6 +666,7 @@
                     Padding="6" Panel.ZIndex="20" Visibility="Collapsed" ClipToBounds="True">
                 <Border.Clip><RectangleGeometry x:Name="SettingsDrawerClip" Rect="0,0,390,0"/></Border.Clip>
                 <Border.RenderTransform><TranslateTransform x:Name="SettingsDrawerTransform" X="16"/></Border.RenderTransform>
+                <Grid>
             <ScrollViewer x:Name="SideRail" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>
                     <Border Background="{DynamicResource PanelFill}" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="20" Padding="22,20,22,18">
@@ -734,12 +805,6 @@
                                 <Button Content="Configurar extensión  →" Click="OpenExtensionPage_Click" Background="#1A1921" BorderBrush="#302D39" Foreground="#B8AEBD" FontSize="9" Padding="8,8"/>
                                 <Button Grid.Column="2" Content="Copiar diagnóstico" Click="CopyDiagnostics_Click" Background="#1A1921" BorderBrush="#302D39" Foreground="#B8AEBD" FontSize="9" Padding="8,8"/>
                             </Grid>
-                            <Button x:Name="MoreFunctionsButton" Content="Más funciones  →" Click="OpenDeveloperMenu_Click" Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="10" Padding="10,8" Margin="0,7,0,0"/>
-                            <Button x:Name="PrivateDeveloperMenuButton" Content="Ari Developer  →" Click="OpenPrivateDeveloperMenu_Click"
-                                    Background="#241A2D" BorderBrush="{DynamicResource ThemeAccentStrongBrush}"
-                                    Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="10" Padding="10,8"
-                                    Margin="0,7,0,0" Visibility="Collapsed"
-                                    ToolTip="Menú privado para la cuenta de Discord autorizada"/>
                             <Grid Margin="0,8,0,0">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <TextBlock x:Name="UpdateStatus" Text="Ari, comprobando actualizaciones…" Foreground="#777380" FontSize="9" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -754,6 +819,203 @@
                     </Border>
                 </StackPanel>
             </ScrollViewer>
+            <ScrollViewer x:Name="MenuRail" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
+                <StackPanel Margin="6">
+                    <Border Background="{DynamicResource PanelFill}" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="18" Padding="16" Margin="0,0,0,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="42"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Border Width="36" Height="36" Background="#211B26" BorderBrush="#3A303C" BorderThickness="1" CornerRadius="10" VerticalAlignment="Center">
+                                <Grid>
+                                    <Path x:Name="MenuDrawerIcon" Data="{StaticResource IconMusicNote}" Style="{StaticResource IconPathStyle}" Width="19" Height="19" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="MenuDrawerCodeIcon" Text="&lt;/&gt;" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontFamily="Consolas" FontWeight="Bold" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                </Grid>
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,8,0">
+                                <TextBlock x:Name="MenuDrawerEyebrow" Text="SUNOSYNC  /  MENÚ" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="8" FontFamily="Consolas"/>
+                                <TextBlock x:Name="MenuDrawerTitle" Text="Reproductor" Foreground="#F5F2F7" FontSize="18" FontWeight="SemiBold" Margin="0,3,0,0"/>
+                                <TextBlock x:Name="MenuDrawerSubtitle" Text="Tu experiencia de escucha." Foreground="#8C8795" FontSize="9" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <Button Grid.Column="2" Content="×" Click="CloseMenuDrawer_Click" Width="32" Height="32" Padding="0" Background="Transparent" BorderBrush="#34313B" Foreground="#AAA5B1" FontSize="18" VerticalAlignment="Top" ToolTip="Cerrar menú"/>
+                        </Grid>
+                    </Border>
+
+                    <StackPanel x:Name="PlayerMenuPage" Visibility="Collapsed">
+                        <Expander Style="{StaticResource DrawerMenuExpanderStyle}" IsExpanded="True">
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconMusicNote}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,9,0"/>
+                                    <TextBlock Text="Pista actual" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <StackPanel>
+                                <TextBlock Text="{Binding ElementName=TrackTitle, Path=Text}" Foreground="#F5F2F7" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding ElementName=TrackArtist, Path=Text}" Foreground="#AAA4B1" FontSize="10" TextTrimming="CharacterEllipsis" Margin="0,3,0,10"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="7"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Button Content="Abrir en Suno" Click="MenuOpenCurrentTrack_Click" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" Padding="8,8"/>
+                                    <Button Grid.Column="2" Content="Copiar pista" Click="MenuCopyCurrentTrack_Click" Background="#211D25" Foreground="#C7C0CD" FontSize="9" Padding="8,8"/>
+                                </Grid>
+                            </StackPanel>
+                        </Expander>
+                        <Expander Style="{StaticResource DrawerMenuExpanderStyle}">
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconBrowser}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="#8ED6D2" Margin="0,0,9,0"/>
+                                    <TextBlock Text="Suno y navegador" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <StackPanel>
+                                <Button Content="Abrir Suno" Click="OpenSuno_Click" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#E5E0E8" FontSize="10" Padding="10,9"/>
+                                <Button Content="Configurar extensión" Click="OpenExtensionPage_Click" Background="#211D25" Foreground="#C7C0CD" FontSize="10" Padding="10,9" Margin="0,7,0,0"/>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+
+                    <StackPanel x:Name="SystemMenuPage" Visibility="Collapsed">
+                        <Expander Style="{StaticResource DrawerMenuExpanderStyle}" IsExpanded="True">
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconWaveform}" Style="{StaticResource IconPathStyle}" Width="18" Height="18" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,9,0"/>
+                                    <TextBlock Text="Conexiones" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <StackPanel>
+                                <TextBlock Text="NAVEGADOR" Foreground="#8ED6D2" FontSize="8" FontFamily="Consolas"/>
+                                <TextBlock Text="{Binding ElementName=BrowserStatus, Path=Text}" Foreground="#C9C4D0" FontSize="10" TextWrapping="Wrap" Margin="0,3,0,9"/>
+                                <TextBlock Text="DISCORD" Foreground="#AAA0FF" FontSize="8" FontFamily="Consolas"/>
+                                <TextBlock Text="{Binding ElementName=DiscordStatus, Path=Text}" Foreground="#C9C4D0" FontSize="10" TextWrapping="Wrap" Margin="0,3,0,9"/>
+                                <TextBlock Text="{Binding ElementName=BrowserDiagnostics, Path=Text}" Foreground="#8C8795" FontSize="9" TextWrapping="Wrap"/>
+                                <Button Content="Probar Discord" Click="MenuTestDiscord_Click" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" Padding="9,8" Margin="0,10,0,0"/>
+                            </StackPanel>
+                        </Expander>
+                        <Expander Style="{StaticResource DrawerMenuExpanderStyle}">
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconRefresh}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,9,0"/>
+                                    <TextBlock Text="Actualizaciones" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <StackPanel>
+                                <TextBlock Text="{Binding ElementName=UpdateStatus, Path=Text}" Foreground="#C9C4D0" FontSize="10" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding ElementName=UpdateDetailsText, Path=Text}" Foreground="#8C8795" FontSize="9" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                                <Button Content="Buscar actualizaciones" Click="CheckUpdates_Click" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" Padding="9,8"/>
+                                <Button Content="Instalar actualización" Click="InstallUpdate_Click" Visibility="{Binding ElementName=InstallUpdateButton, Path=Visibility}" Background="#26242D" Foreground="#E5E0E8" FontSize="9" Padding="9,8" Margin="0,7,0,0"/>
+                            </StackPanel>
+                        </Expander>
+                        <Expander Style="{StaticResource DrawerMenuExpanderStyle}">
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconCopy}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,9,0"/>
+                                    <TextBlock Text="Diagnóstico" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <StackPanel>
+                                <TextBlock Text="Copia datos técnicos sin incluir el título ni el artista." Foreground="#8C8795" FontSize="9" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                <Button Content="Copiar diagnóstico" Click="CopyDiagnostics_Click" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" Padding="9,8"/>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+
+                    <StackPanel x:Name="FunctionsMenuPage" Visibility="Collapsed">
+                        <Expander Style="{StaticResource DrawerMenuExpanderStyle}" IsExpanded="True">
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconGrid}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,9,0"/>
+                                    <TextBlock Text="Accesos rápidos" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <StackPanel>
+                                <Button Content="Cambiar tema" Click="OpenSettingsMenu_Click" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#E5E0E8" FontSize="9" Padding="9,8"/>
+                                <Button Content="Abrir Suno" Click="OpenSuno_Click" Background="#211D25" Foreground="#C7C0CD" FontSize="9" Padding="9,8" Margin="0,7,0,0"/>
+                                <Button Content="Developer Portal" Click="OpenDiscordDeveloper_Click" Background="#211D25" Foreground="#C7C0CD" FontSize="9" Padding="9,8" Margin="0,7,0,0"/>
+                            </StackPanel>
+                        </Expander>
+                        <Expander Style="{StaticResource DrawerMenuExpanderStyle}">
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconBrowser}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="#8ED6D2" Margin="0,0,9,0"/>
+                                    <TextBlock Text="Extensión" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <StackPanel>
+                                <TextBlock Text="Abre las instrucciones para cargar o recargar SunoSync en tu navegador." Foreground="#8C8795" FontSize="9" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                <Button Content="Configurar extensión" Click="OpenExtensionPage_Click" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" Padding="9,8"/>
+                            </StackPanel>
+                        </Expander>
+                        <Expander Style="{StaticResource DrawerMenuExpanderStyle}">
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconExternalLink}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,9,0"/>
+                                    <TextBlock Text="Changelogs &amp; more" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <StackPanel>
+                                <CheckBox x:Name="EnableChangelogsMenuCheckBox" Content="Activar changelogs" Foreground="#E5E0E8" FontSize="10" Checked="EnableChangelogsMenuCheckBox_Changed" Unchecked="EnableChangelogsMenuCheckBox_Changed"/>
+                                <Button Content="Ver notas de versión" Click="OpenChangelogs_Click" IsEnabled="False" x:Name="OpenChangelogsMenuButton" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" Padding="9,8" Margin="0,8,0,0"/>
+                            </StackPanel>
+                        </Expander>
+                        <Expander Style="{StaticResource DrawerMenuExpanderStyle}">
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconCopy}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,9,0"/>
+                                    <TextBlock Text="Herramientas" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <StackPanel>
+                                <Button Content="Copiar diagnóstico" Click="CopyDiagnostics_Click" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" Padding="9,8"/>
+                                <Button Content="Buscar actualizaciones" Click="CheckUpdates_Click" Background="#211D25" Foreground="#C7C0CD" FontSize="9" Padding="9,8" Margin="0,7,0,0"/>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+
+                    <StackPanel x:Name="DeveloperMenuPage" Visibility="Collapsed">
+                        <Border Background="#211B26" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="12" Padding="12" Margin="0,0,0,2">
+                            <StackPanel>
+                                <TextBlock Text="ACCESO DE DESARROLLADOR" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="8" FontFamily="Consolas"/>
+                                <TextBlock Text="Cuenta Discord autorizada en este equipo" Foreground="#EAE4EF" FontSize="10" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Expander Style="{StaticResource DrawerMenuExpanderStyle}" IsExpanded="True">
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&lt;/&gt;" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontFamily="Consolas" FontWeight="Bold" FontSize="10" Margin="0,0,9,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Diagnóstico y control" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <StackPanel>
+                                <Button Content="Copiar diagnóstico técnico" Click="PrivateDeveloperCopyDiagnostics_Click" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" Padding="9,8"/>
+                                <Button Content="Probar Rich Presence" Click="PrivateDeveloperTestDiscord_Click" Background="#211D25" Foreground="#C7C0CD" FontSize="9" Padding="9,8" Margin="0,7,0,0"/>
+                                <Button Content="Reiniciar puente local" Click="PrivateDeveloperRestartBridge_Click" Background="#211D25" Foreground="#C7C0CD" FontSize="9" Padding="9,8" Margin="0,7,0,0"/>
+                            </StackPanel>
+                        </Expander>
+                        <Expander Style="{StaticResource DrawerMenuExpanderStyle}">
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconBrowser}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="#8ED6D2" Margin="0,0,9,0"/>
+                                    <TextBlock Text="Archivos locales" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <StackPanel>
+                                <Button Content="Abrir carpeta de la extensión" Click="PrivateDeveloperOpenExtension_Click" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#E5E0E8" FontSize="9" Padding="9,8"/>
+                                <Button Content="Abrir configuración local" Click="PrivateDeveloperOpenConfig_Click" Background="#211D25" Foreground="#C7C0CD" FontSize="9" Padding="9,8" Margin="0,7,0,0"/>
+                            </StackPanel>
+                        </Expander>
+                        <Expander Style="{StaticResource DrawerMenuExpanderStyle}">
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconRefresh}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,9,0"/>
+                                    <TextBlock Text="Versiones y notas" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <StackPanel>
+                                <Button Content="Abrir changelogs" Click="PrivateDeveloperChangelogs_Click" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" Padding="9,8"/>
+                                <Button Content="Buscar actualizaciones" Click="PrivateDeveloperCheckUpdates_Click" Background="#211D25" Foreground="#C7C0CD" FontSize="9" Padding="9,8" Margin="0,7,0,0"/>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+                </Grid>
             </Border>
         </Grid>
 
