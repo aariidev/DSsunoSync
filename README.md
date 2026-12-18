@@ -40,6 +40,8 @@ SunoSync conecta la reproducción de [Suno](https://suno.com) con Discord Rich P
 - **Actualizador en segundo plano:** busca versiones al iniciar y cada 30 minutos; avisa y pregunta antes de descargar e instalar, evitando preguntas repetidas por una versión rechazada.
 - **Extensión con diagnóstico en vivo:** revisa la app, el permiso local, la señal de Suno y la última canción; reintenta el último reporte si la app no responde.
 - **Diálogos animados:** ajustes, utilidades y changelog comparten una salida suave al guardar, cancelar, pulsar × o Escape.
+- **Prioridad moderada:** SunoSync usa la clase de proceso `AboveNormal` sin requerir privilegios de administrador ni alterar el programador de inicio de Windows.
+- **Puente local autenticado:** cada instalación genera un token privado para autorizar los reportes de la extensión y limita conexiones simultáneas y solicitudes lentas.
 - **Instalador inteligente:** detecta instalaciones existentes, evita downgrades, permite reinstalar la misma versión y cierra la app para actualizar.
 
 ## Inicio rápido

@@ -1,0 +1,7 @@
+root = true
+
+[*.cs]
+dotnet_diagnostic.CA5350.severity = warning
+dotnet_diagnostic.CA5351.severity = warning
+dotnet_diagnostic.CA5394.severity = warning
+dotnet_diagnostic.CA5397.severity = warning

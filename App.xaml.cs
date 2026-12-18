@@ -1,4 +1,6 @@
 using System.Windows;
+using System.ComponentModel;
+using System.Diagnostics;
 namespace ArideevSunoPresence;
 public partial class App : System.Windows.Application
 {
@@ -24,6 +26,16 @@ public partial class App : System.Windows.Application
             // a second copy cannot start alongside it.
             Shutdown();
             return;
+        }
+
+        try
+        {
+            using var currentProcess = Process.GetCurrentProcess();
+            currentProcess.PriorityClass = ProcessPriorityClass.AboveNormal;
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException)
+        {
+            // SunoSync remains usable if Windows refuses the optional priority adjustment.
         }
 
         base.OnStartup(e);

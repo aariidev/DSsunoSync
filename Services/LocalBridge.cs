@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using System.Security.Cryptography;
 
 namespace ArideevSunoPresence;
 
@@ -14,13 +15,21 @@ public sealed class LocalBridge : IDisposable
 {
     private const int MaxBodyBytes = 32 * 1024;
     private const int MaxHeaderBytes = 16 * 1024;
+    private static readonly TimeSpan ClientRequestTimeout = TimeSpan.FromSeconds(8);
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _stop = new();
+    private readonly SemaphoreSlim _clientSlots = new(8, 8);
+    private readonly byte[] _bridgeToken;
     private readonly Action<TrackInfo> _onTrack;
     private readonly Action<string>? _onError;
 
-    public LocalBridge(int port, Action<TrackInfo> onTrack, Action<string>? onError = null)
+    public LocalBridge(int port, string bridgeToken, Action<TrackInfo> onTrack, Action<string>? onError = null)
     {
+        ArgumentNullException.ThrowIfNull(bridgeToken);
+        if (bridgeToken.Length != 64 || !bridgeToken.All(Uri.IsHexDigit))
+            throw new ArgumentException("El token del puente debe contener 32 bytes en hexadecimal.", nameof(bridgeToken));
+
+        _bridgeToken = Encoding.ASCII.GetBytes(bridgeToken);
         _onTrack = onTrack;
         _onError = onError;
         _listener = new TcpListener(IPAddress.Loopback, port);
@@ -42,7 +51,17 @@ public sealed class LocalBridge : IDisposable
             catch (OperationCanceledException) { break; }
             catch (SocketException) when (_stop.IsCancellationRequested) { break; }
             catch (ObjectDisposedException) { break; }
-            _ = Task.Run(() => HandleClientAsync(client, _stop.Token));
+            if (!_clientSlots.Wait(0))
+            {
+                client.Dispose();
+                continue;
+            }
+
+            _ = Task.Run(async () =>
+            {
+                try { await HandleClientAsync(client, _stop.Token).ConfigureAwait(false); }
+                finally { _clientSlots.Release(); }
+            });
         }
     }
 
@@ -50,17 +69,20 @@ public sealed class LocalBridge : IDisposable
     {
         using (client)
         {
+            using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            requestTimeout.CancelAfter(ClientRequestTimeout);
+            var requestToken = requestTimeout.Token;
             try
             {
                 await using var stream = client.GetStream();
-                var requestHead = await ReadHeaderAsync(stream, cancellationToken).ConfigureAwait(false);
+                var requestHead = await ReadHeaderAsync(stream, requestToken).ConfigureAwait(false);
                 if (requestHead is null) return;
                 var headerText = Encoding.ASCII.GetString(requestHead.Value.Header);
                 var lines = headerText.Split("\r\n", StringSplitOptions.None);
                 var requestParts = lines[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 if (requestParts.Length < 2)
                 {
-                    await WriteResponseAsync(stream, 400, "Bad Request", "", null, cancellationToken).ConfigureAwait(false);
+                    await WriteResponseAsync(stream, 400, "Bad Request", "", null, requestToken).ConfigureAwait(false);
                     return;
                 }
 
@@ -82,7 +104,7 @@ public sealed class LocalBridge : IDisposable
                 if (!allowedOrigin)
                 {
                     _onError?.Invoke("Puente local: bloqueada una solicitud con origen de extensión no válido.");
-                    await WriteResponseAsync(stream, 403, "Forbidden", "", null, cancellationToken).ConfigureAwait(false);
+                    await WriteResponseAsync(stream, 403, "Forbidden", "", null, requestToken).ConfigureAwait(false);
                     return;
                 }
 
@@ -90,7 +112,7 @@ public sealed class LocalBridge : IDisposable
                 {
                     ["Vary"] = "Origin",
                     ["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS",
-                    ["Access-Control-Allow-Headers"] = "Content-Type",
+                    ["Access-Control-Allow-Headers"] = "Content-Type, X-SunoSync-Token",
                     ["Access-Control-Max-Age"] = "600"
                 };
                 if (hasBrowserOrigin)
@@ -101,7 +123,7 @@ public sealed class LocalBridge : IDisposable
                 // (loopback-network), not the older Private Network Access preflight header.
                 if (method == "OPTIONS")
                 {
-                    await WriteResponseAsync(stream, 204, "No Content", "", corsHeaders, cancellationToken).ConfigureAwait(false);
+                    await WriteResponseAsync(stream, 204, "No Content", "", corsHeaders, requestToken).ConfigureAwait(false);
                     return;
                 }
 
@@ -118,28 +140,34 @@ public sealed class LocalBridge : IDisposable
                         version = appVersion
                     });
                     await WriteResponseAsync(stream, 200, "OK", healthJson,
-                        corsHeaders, cancellationToken).ConfigureAwait(false);
+                        corsHeaders, requestToken).ConfigureAwait(false);
                     return;
                 }
 
                 if (!hasBrowserOrigin || !IsAllowedExtensionOrigin(origin))
                 {
                     _onError?.Invoke("Puente local: el envío de pistas requiere el origen válido de la extensión.");
-                    await WriteResponseAsync(stream, 403, "Forbidden", "", null, cancellationToken).ConfigureAwait(false);
+                    await WriteResponseAsync(stream, 403, "Forbidden", "", null, requestToken).ConfigureAwait(false);
+                    return;
+                }
+
+                if (!headers.TryGetValue("X-SunoSync-Token", out var suppliedToken) || !IsValidBridgeToken(suppliedToken))
+                {
+                    await WriteResponseAsync(stream, 401, "Unauthorized", "", corsHeaders, requestToken).ConfigureAwait(false);
                     return;
                 }
 
                 if (method != "POST" || path != "/track")
                 {
                     _onError?.Invoke($"Puente local: ruta no reconocida ({method} {path}).");
-                    await WriteResponseAsync(stream, 404, "Not Found", "", corsHeaders, cancellationToken).ConfigureAwait(false);
+                    await WriteResponseAsync(stream, 404, "Not Found", "", corsHeaders, requestToken).ConfigureAwait(false);
                     return;
                 }
                 if (!headers.TryGetValue("Content-Type", out var contentType)
-                    || !contentType.StartsWith("application/json", StringComparison.OrdinalIgnoreCase))
+                    || !string.Equals(contentType.Split(';', 2)[0].Trim(), "application/json", StringComparison.OrdinalIgnoreCase))
                 {
                     _onError?.Invoke("Puente local: la extensión no envió application/json.");
-                    await WriteResponseAsync(stream, 415, "Unsupported Media Type", "", corsHeaders, cancellationToken).ConfigureAwait(false);
+                    await WriteResponseAsync(stream, 415, "Unsupported Media Type", "", corsHeaders, requestToken).ConfigureAwait(false);
                     return;
                 }
                 if (!headers.TryGetValue("Content-Length", out var contentLengthText)
@@ -147,24 +175,32 @@ public sealed class LocalBridge : IDisposable
                     || contentLength < 0 || contentLength > MaxBodyBytes)
                 {
                     _onError?.Invoke("Puente local: tamaño del mensaje no válido.");
-                    await WriteResponseAsync(stream, 413, "Payload Too Large", "", corsHeaders, cancellationToken).ConfigureAwait(false);
+                    await WriteResponseAsync(stream, 413, "Payload Too Large", "", corsHeaders, requestToken).ConfigureAwait(false);
                     return;
                 }
 
-                var body = await ReadBodyAsync(stream, contentLength, requestHead.Value.InitialBody, cancellationToken).ConfigureAwait(false);
+                var body = await ReadBodyAsync(stream, contentLength, requestHead.Value.InitialBody, requestToken).ConfigureAwait(false);
                 var track = JsonSerializer.Deserialize<TrackInfo>(body, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                 if (track is null)
                 {
-                    await WriteResponseAsync(stream, 400, "Bad Request", "", corsHeaders, cancellationToken).ConfigureAwait(false);
+                    await WriteResponseAsync(stream, 400, "Bad Request", "", corsHeaders, requestToken).ConfigureAwait(false);
                     return;
                 }
 
                 _onTrack(track.Sanitized());
-                await WriteResponseAsync(stream, 200, "OK", "{\"ok\":true}", corsHeaders, cancellationToken).ConfigureAwait(false);
+                await WriteResponseAsync(stream, 200, "OK", "{\"ok\":true}", corsHeaders, requestToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { _onError?.Invoke(ex.Message); }
         }
+    }
+
+    private bool IsValidBridgeToken(string suppliedToken)
+    {
+        if (suppliedToken.Length != _bridgeToken.Length) return false;
+        var candidate = Encoding.ASCII.GetBytes(suppliedToken);
+        try { return CryptographicOperations.FixedTimeEquals(_bridgeToken, candidate); }
+        finally { CryptographicOperations.ZeroMemory(candidate); }
     }
 
     private static bool IsAllowedExtensionOrigin(string? origin)
@@ -235,6 +271,7 @@ public sealed class LocalBridge : IDisposable
     {
         _stop.Cancel();
         _listener.Stop();
+        CryptographicOperations.ZeroMemory(_bridgeToken);
         _stop.Dispose();
     }
 }

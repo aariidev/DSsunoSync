@@ -170,7 +170,11 @@ async function checkAppHealth({ testWorker = false, silent = false } = {}) {
       cache: "no-store",
       targetAddressSpace: "loopback"
     });
-    if (!response.ok) throw new Error(`SunoSync respondió HTTP ${response.status}.`);
+    if (!response.ok) {
+      if (response.status === 401)
+        throw new Error("Recarga SunoSync Connector desde la página de extensiones del navegador.");
+      throw new Error(`SunoSync respondió HTTP ${response.status}.`);
+    }
     const health = await response.json();
     if (!health?.ok) throw new Error("La app respondió, pero no confirmó que el puente esté activo.");
 

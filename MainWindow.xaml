@@ -396,10 +396,12 @@
                     <Button x:Name="SettingsDrawerButton" Width="36" Height="36" Padding="0" Margin="0,0,12,0"
                             Background="#211B26" BorderBrush="#3A303C" BorderThickness="1"
                             Click="ToggleSettingsDrawer_Click" ToolTip="Abrir configuración">
-                        <TextBlock x:Name="SettingsDrawerArrow" Text="➜" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="16"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
-                            <TextBlock.RenderTransform><RotateTransform x:Name="SettingsDrawerArrowRotation" Angle="0"/></TextBlock.RenderTransform>
-                        </TextBlock>
+                        <Path x:Name="SettingsDrawerArrow" Data="M3,12 L20,12 M14,6 L20,12 L14,18"
+                              Stroke="{DynamicResource ThemeAccentStrongBrush}" StrokeThickness="1.8"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Width="18" Height="18" Stretch="Uniform" RenderTransformOrigin="0.5,0.5">
+                            <Path.RenderTransform><RotateTransform x:Name="SettingsDrawerArrowRotation" Angle="0"/></Path.RenderTransform>
+                        </Path>
                     </Button>
                     <Border Background="#17161E" BorderBrush="#34313C" BorderThickness="1" CornerRadius="999" Padding="10,7" Margin="0,0,12,0">
                         <TextBlock x:Name="VersionText" Text="" Foreground="#8C8795" FontSize="10" FontFamily="Consolas"/>

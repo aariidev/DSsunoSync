@@ -1,6 +1,7 @@
 "use strict";
 
 const LOCAL_TRACK_URL = "http://127.0.0.1:47831/track";
+const BRIDGE_AUTH_TOKEN = "__SUNOSYNC_BRIDGE_TOKEN__";
 const RETRY_ALARM = "ARIDEEV_RETRY_LATEST_TRACK";
 const SESSION_KEYS = {
   bridge: "bridgeStatus",
@@ -14,7 +15,10 @@ async function postToDesktop(payload) {
   const response = await fetch(LOCAL_TRACK_URL, {
     method: "POST",
     mode: "cors",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "X-SunoSync-Token": BRIDGE_AUTH_TOKEN
+    },
     body: JSON.stringify(payload),
     cache: "no-store",
     targetAddressSpace: "loopback"

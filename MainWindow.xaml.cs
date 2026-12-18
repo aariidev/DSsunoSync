@@ -4,6 +4,8 @@ using System.Net.Http;
 using System.IO;
 using System.Text.Json;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Media;
@@ -111,6 +113,7 @@ public partial class MainWindow : Window
         };
         VersionText.Text = GetCurrentAppVersionText();
         LoadSettings();
+        EnsureBridgeToken();
         _loadingSettings = false;
         ApplyTheme(_settings.Theme);
         InitializeTray();
@@ -168,9 +171,30 @@ public partial class MainWindow : Window
             using var resource = assembly.GetManifestResourceStream(resourceName)
                 ?? throw new FileNotFoundException($"No se encontró el recurso integrado {resourceName}.");
             var target = Path.Combine(ExtensionPath, file);
+            if (file == "background.js")
+            {
+                using var reader = new StreamReader(resource, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+                var script = reader.ReadToEnd();
+                const string tokenPlaceholder = "__SUNOSYNC_BRIDGE_TOKEN__";
+                if (!script.Contains(tokenPlaceholder, StringComparison.Ordinal))
+                    throw new InvalidDataException("La extensión no contiene el marcador del token del puente.");
+                script = script.Replace(tokenPlaceholder, _settings.BridgeToken, StringComparison.Ordinal);
+                File.WriteAllText(target, script, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                continue;
+            }
             using var output = File.Create(target);
             resource.CopyTo(output);
         }
+    }
+
+    private void EnsureBridgeToken()
+    {
+        // Settings are user-editable JSON and may explicitly contain null.
+        var existingToken = _settings.BridgeToken ?? string.Empty;
+        if (existingToken.Length == 64 && existingToken.All(Uri.IsHexDigit)) return;
+
+        _settings.BridgeToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        SaveSettings();
     }
 
     private void LoadSettings()
@@ -557,7 +581,7 @@ public partial class MainWindow : Window
         try
         {
             EnsureExtensionFiles();
-            _bridge = new LocalBridge(47831, OnTrackReceived, message => Dispatcher.BeginInvoke(new Action(() =>
+            _bridge = new LocalBridge(47831, _settings.BridgeToken, OnTrackReceived, message => Dispatcher.BeginInvoke(new Action(() =>
             {
                 SetAnimatedText(LogText, AriMessages.ForStatus(message));
                 if (!_lastExtensionReport.HasValue || DateTimeOffset.UtcNow - _lastExtensionReport.Value > TimeSpan.FromSeconds(4))
@@ -1733,6 +1757,7 @@ public partial class MainWindow : Window
 
 public sealed class AppSettings
 {
+    public string BridgeToken { get; set; } = "";
     public string DiscordApplicationId { get; set; } = "";
     public bool Enabled { get; set; } = true;
     public bool StartWithWindows { get; set; }
