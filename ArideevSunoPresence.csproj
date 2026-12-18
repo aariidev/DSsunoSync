@@ -9,7 +9,7 @@
     <AssemblyName>ArideevSunoPresence</AssemblyName>
     <ApplicationIcon>Assets\Arideev.ico</ApplicationIcon>
     <RootNamespace>ArideevSunoPresence</RootNamespace>
-    <Version>1.0.3</Version>
+    <Version>1.0.4</Version>
     <AssemblyTitle>SunoSync by aarideev</AssemblyTitle>
     <Company>aarideev</Company>
     <Product>SunoSync by aarideev</Product>
@@ -31,5 +31,9 @@
     <EmbeddedResource Include="BrowserExtension\background.js" LogicalName="ArideevSunoPresence.BrowserExtension.background.js" />
     <EmbeddedResource Include="BrowserExtension\popup.html" LogicalName="ArideevSunoPresence.BrowserExtension.popup.html" />
     <EmbeddedResource Include="BrowserExtension\popup.js" LogicalName="ArideevSunoPresence.BrowserExtension.popup.js" />
+    <EmbeddedResource Include="BrowserExtension\icons\icon16.png" LogicalName="ArideevSunoPresence.BrowserExtension.icons.icon16.png" />
+    <EmbeddedResource Include="BrowserExtension\icons\icon32.png" LogicalName="ArideevSunoPresence.BrowserExtension.icons.icon32.png" />
+    <EmbeddedResource Include="BrowserExtension\icons\icon48.png" LogicalName="ArideevSunoPresence.BrowserExtension.icons.icon48.png" />
+    <EmbeddedResource Include="BrowserExtension\icons\icon128.png" LogicalName="ArideevSunoPresence.BrowserExtension.icons.icon128.png" />
   </ItemGroup>
 </Project>

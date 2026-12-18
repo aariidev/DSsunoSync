@@ -186,13 +186,18 @@ public partial class MainWindow : Window
     {
         Directory.CreateDirectory(ExtensionPath);
         var assembly = Assembly.GetExecutingAssembly();
-        var extensionFiles = new[] { "manifest.json", "page-bridge.js", "content.js", "background.js", "popup.html", "popup.js" };
+        var extensionFiles = new[]
+        {
+            "manifest.json", "page-bridge.js", "content.js", "background.js", "popup.html", "popup.js",
+            "icons/icon16.png", "icons/icon32.png", "icons/icon48.png", "icons/icon128.png"
+        };
         foreach (var file in extensionFiles)
         {
-            var resourceName = $"ArideevSunoPresence.BrowserExtension.{file}";
+            var resourceName = $"ArideevSunoPresence.BrowserExtension.{file.Replace('/', '.')}";
             using var resource = assembly.GetManifestResourceStream(resourceName)
                 ?? throw new FileNotFoundException($"No se encontró el recurso integrado {resourceName}.");
-            var target = Path.Combine(ExtensionPath, file);
+            var target = Path.Combine(ExtensionPath, file.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             if (file == "background.js")
             {
                 using var reader = new StreamReader(resource, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
