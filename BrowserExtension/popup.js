@@ -1,13 +1,39 @@
 "use strict";
 
 const LOCAL_HEALTH_URL = "http://127.0.0.1:47831/health";
+const extensionVersion = chrome.runtime.getManifest().version;
 const connectButton = document.getElementById("connect");
 const statusBox = document.getElementById("status");
-const permissionBox = document.getElementById("permission");
+const appRow = document.getElementById("app-row");
+const appStateText = document.getElementById("app-state");
+const permissionRow = document.getElementById("permission-row");
+const permissionStateText = document.getElementById("permission-state");
+const bridgeRow = document.getElementById("bridge-row");
+const bridgeStateText = document.getElementById("bridge-state");
+const sunoRow = document.getElementById("suno-row");
+const sunoStateText = document.getElementById("suno-state");
+const trackCard = document.getElementById("track-card");
+const cover = document.getElementById("cover");
+const coverPlaceholder = document.getElementById("cover-placeholder");
+const trackTitle = document.getElementById("track-title");
+const trackArtist = document.getElementById("track-artist");
+const trackState = document.getElementById("track-state");
+const versionWarning = document.getElementById("version-warning");
+
+let permissionState = "unknown";
+let appStatus = { connected: false, error: "", version: "" };
+let latestSnapshot = null;
+
+document.getElementById("version").textContent = `EXT ${extensionVersion}`;
 
 function showStatus(message, kind = "") {
   statusBox.textContent = message;
   statusBox.className = kind;
+}
+
+function setRow(row, valueElement, state, value) {
+  row.dataset.state = state;
+  valueElement.textContent = value;
 }
 
 async function readLoopbackPermission() {
@@ -16,57 +42,212 @@ async function readLoopbackPermission() {
     const permission = await navigator.permissions.query({ name: "loopback-network" });
     return permission.state;
   } catch {
-    // Some Chromium/Edge builds do not expose this PermissionName to extension pages.
-    // The explicit fetch below is the authoritative capability test.
     return "no expuesto por el navegador";
   }
 }
 
-(async () => {
-  const state = await readLoopbackPermission();
-  permissionBox.textContent = `Permiso de red local: ${state}`;
-  if (state === "granted") {
-    showStatus("¡Listo, Ari! Pulsa «Conectar» y compruebo que SunoSync está abierto.", "ok");
-  } else if (state === "denied") {
-    showStatus("Ari, el navegador bloqueó el acceso local. Revisa el permiso de red local / loopback.", "bad");
-  }
-})();
+async function sendWorkerMessage(message) {
+  return chrome.runtime.sendMessage(message);
+}
 
-connectButton.addEventListener("click", async () => {
-  connectButton.disabled = true;
-  showStatus("Ari, un momento: estoy comprobando SunoSync y el acceso local…");
+async function reportBridgeStatus(connected, error = "") {
   try {
-    // This request is deliberately made from the popup's document and directly
-    // inside the click handler. MV3 service workers cannot initiate the first
-    // LNA permission prompt because they have no active Document/user gesture.
+    await sendWorkerMessage({ type: "ARIDEEV_SET_BRIDGE_STATUS", connected, error });
+  } catch { /* The popup can still report the app health if its worker is restarting. */ }
+}
+
+function renderTrack(snapshot) {
+  const report = snapshot?.latestReport;
+  const ageMs = report ? Math.max(0, Date.now() - report.lastSeenAt) : Number.POSITIVE_INFINITY;
+  const fresh = !!snapshot?.hasRecentSuno && ageMs <= 10000;
+
+  if (!fresh) {
+    setRow(sunoRow, sunoStateText, "wait", report ? "Sin señal reciente" : "Abre o recarga Suno");
+  } else if (report.hasTrack) {
+    setRow(sunoRow, sunoStateText, "ok", report.isPlaying ? "Reproduciendo" : "Canción en pausa");
+  } else {
+    setRow(sunoRow, sunoStateText, "wait", "Pestaña conectada · esperando canción");
+  }
+
+  if (!report?.hasTrack) {
+    trackCard.hidden = true;
+    return;
+  }
+
+  trackCard.hidden = false;
+  trackTitle.textContent = report.title || "Canción desconocida";
+  trackArtist.textContent = report.artist || "Artista desconocido";
+  trackState.textContent = fresh
+    ? (report.isPlaying ? "Reproduciendo ahora" : "En pausa")
+    : `Última señal hace ${Math.max(1, Math.floor(ageMs / 1000))} s`;
+  trackState.style.color = fresh && report.isPlaying ? "#65d8a6" : "#e4b85c";
+
+  const nextCover = report.coverUrl || "";
+  if (cover.dataset.src !== nextCover) {
+    cover.dataset.src = nextCover;
+    cover.onerror = () => {
+      cover.style.display = "none";
+      coverPlaceholder.style.display = "block";
+    };
+    if (nextCover) {
+      cover.src = nextCover;
+      cover.style.display = "block";
+      coverPlaceholder.style.display = "none";
+    } else {
+      cover.removeAttribute("src");
+      cover.style.display = "none";
+      coverPlaceholder.style.display = "block";
+    }
+  }
+}
+
+function renderSnapshot(snapshot) {
+  if (!snapshot?.ok) return;
+  latestSnapshot = snapshot;
+  const now = Date.now();
+  const bridge = snapshot.bridgeStatus;
+  const bridgeFresh = bridge && now - bridge.updatedAt <= 20000;
+
+  setRow(appRow, appStateText, appStatus.connected ? "ok" : (appStatus.error ? "bad" : "wait"),
+    appStatus.connected ? `Conectada · v${appStatus.version || "?"}` : (appStatus.error ? "No responde" : "Sin comprobar"));
+
+  const permissionLabel = permissionState === "granted" ? "Concedido"
+    : permissionState === "denied" ? "Bloqueado"
+    : permissionState === "prompt" ? "Pendiente de permiso"
+    : permissionState;
+  setRow(permissionRow, permissionStateText,
+    permissionState === "granted" ? "ok" : permissionState === "denied" ? "bad" : "wait",
+    permissionLabel);
+
+  if (snapshot.retryPending) {
+    setRow(bridgeRow, bridgeStateText, "wait", "Reintentando envío");
+  } else if (bridge?.connected && bridgeFresh) {
+    setRow(bridgeRow, bridgeStateText, "ok", "Comunicando con la app");
+  } else if (bridge?.connected) {
+    setRow(bridgeRow, bridgeStateText, "wait", "Esperando datos recientes");
+  } else if (bridge?.error) {
+    setRow(bridgeRow, bridgeStateText, "bad", "Sin conexión local");
+  } else {
+    setRow(bridgeRow, bridgeStateText, "wait", "Aún sin una canción enviada");
+  }
+
+  const appVersion = appStatus.version;
+  if (appStatus.connected && appVersion && appVersion !== extensionVersion) {
+    versionWarning.style.display = "block";
+    versionWarning.textContent = `Ari, la app está en ${appVersion} y la extensión en ${extensionVersion}. Actualiza SunoSync y recarga la extensión desde brave://extensions, chrome://extensions o edge://extensions.`;
+  } else {
+    versionWarning.style.display = "none";
+    versionWarning.textContent = "";
+  }
+
+  renderTrack(snapshot);
+}
+
+async function refreshSnapshot() {
+  try {
+    const snapshot = await sendWorkerMessage({ type: "ARIDEEV_GET_STATUS" });
+    renderSnapshot(snapshot);
+  } catch {
+    setRow(bridgeRow, bridgeStateText, "wait", "Reiniciando el conector…");
+  }
+}
+
+async function checkAppHealth({ testWorker = false, silent = false } = {}) {
+  if (!silent) {
+    connectButton.disabled = true;
+    showStatus("Ari, comprobando el puente y el permiso local…");
+  }
+
+  let healthReached = false;
+  try {
+    // Keep the first loopback request directly inside the popup click handler so
+    // Chromium can show its local-network permission prompt when needed.
     const response = await fetch(LOCAL_HEALTH_URL, {
       method: "GET",
       mode: "cors",
       cache: "no-store",
       targetAddressSpace: "loopback"
     });
-    if (!response.ok) throw new Error(`Arideev respondió HTTP ${response.status}.`);
+    if (!response.ok) throw new Error(`SunoSync respondió HTTP ${response.status}.`);
     const health = await response.json();
-    if (!health?.ok) throw new Error("La aplicación respondió, pero no confirmó el estado del puente.");
+    if (!health?.ok) throw new Error("La app respondió, pero no confirmó que el puente esté activo.");
 
-    // Verify the MV3 service-worker path as well. This is the exact path used
-    // for every Suno playback heartbeat and track update.
-    const workerTest = await chrome.runtime.sendMessage({ type: "ARIDEEV_TEST_BRIDGE" });
-    if (!workerTest?.ok)
-      throw new Error(`El popup llega a Arideev, pero el service worker no puede enviar datos: ${workerTest?.error || "sin respuesta"}`);
+    healthReached = true;
+    appStatus = { connected: true, error: "", version: String(health.version || "") };
+    permissionState = await readLoopbackPermission();
 
-    const permissionState = await readLoopbackPermission();
-    permissionBox.textContent = `Permiso de red local: ${permissionState}`;
-    showStatus("¡Conexión lista, Ari! Vuelve a Suno, recarga la pestaña (Ctrl+R) y pon una canción.", "ok");
+    if (testWorker) {
+      const workerTest = await sendWorkerMessage({ type: "ARIDEEV_TEST_BRIDGE" });
+      if (!workerTest?.ok)
+        throw new Error(`La página llega a SunoSync, pero el service worker no: ${workerTest?.error || "sin respuesta"}`);
+    }
+
+    showStatus(silent
+      ? `Ari, SunoSync está conectado · v${appStatus.version || "?"}.`
+      : "¡Conexión comprobada, Ari! Vuelve a Suno y reproduce una canción.", "ok");
+    await refreshSnapshot();
   } catch (error) {
-    const message = String(error?.message || error);
-    showStatus(
-      `Ari, esto no funciona todavía: comprueba que SunoSync siga abierto. Si el navegador pregunta por acceso local / loopback, pulsa «Permitir». Detalle: ${message}`,
-      "bad"
-    );
-    const permissionState = await readLoopbackPermission();
-    permissionBox.textContent = `Permiso de red local: ${permissionState}`;
+    const message = String(error?.message || error).slice(0, 200);
+    permissionState = await readLoopbackPermission();
+    if (!healthReached) appStatus = { connected: false, error: message, version: "" };
+    await reportBridgeStatus(false, message);
+    showStatus(healthReached
+      ? `Ari, la app responde, pero falló el envío de la extensión. Detalle: ${message}`
+      : `Ari, no pude conectar con SunoSync. Comprueba que esté abierto y permite el acceso local si Brave lo pregunta. Detalle: ${message}`, "bad");
   } finally {
-    connectButton.disabled = false;
+    if (!silent) connectButton.disabled = false;
+    renderSnapshot(latestSnapshot);
+  }
+}
+
+function renderPermissionPrompt() {
+  permissionState = permissionState || "unknown";
+  if (permissionState === "denied") {
+    showStatus("Ari, el navegador bloqueó la red local. Permite el acceso de esta extensión a la red local / loopback.", "bad");
+  } else if (permissionState !== "granted") {
+    showStatus("Ari, pulsa Conectar para autorizar y comprobar la conexión local.");
+  }
+}
+
+connectButton.addEventListener("click", async () => {
+  // The fetch is the first awaited operation, preserving the extension popup's user gesture.
+  await checkAppHealth({ testWorker: true });
+});
+
+document.getElementById("open-suno").addEventListener("click", () => {
+  chrome.tabs.create({ url: "https://suno.com" });
+});
+
+document.getElementById("copy-diagnosis").addEventListener("click", async event => {
+  const report = latestSnapshot?.latestReport;
+  const bridge = latestSnapshot?.bridgeStatus;
+  const diagnosis = {
+    extensionVersion,
+    appVersion: appStatus.version || null,
+    appConnected: appStatus.connected,
+    loopbackPermission: permissionState,
+    extensionToAppConnected: !!bridge?.connected,
+    retryPending: !!latestSnapshot?.retryPending,
+    sunoPageRecent: !!latestSnapshot?.hasRecentSuno,
+    playerDetected: !!report?.hasTrack,
+    playerState: report?.hasTrack ? (report.isPlaying ? "playing" : "paused") : "idle",
+    mediaDiagnostics: report?.diagnosticMessage || "",
+    lastBridgeError: bridge?.error || appStatus.error || "",
+    generatedAt: new Date().toISOString()
+  };
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(diagnosis, null, 2));
+    showStatus("Diagnóstico copiado, Ari. No incluye el título ni el artista.", "ok");
+  } catch (error) {
+    showStatus(`Ari, no pude copiar el diagnóstico: ${String(error?.message || error)}`, "bad");
   }
 });
+
+(async () => {
+  permissionState = await readLoopbackPermission();
+  await refreshSnapshot();
+  if (permissionState === "granted") await checkAppHealth({ silent: true });
+  else renderPermissionPrompt();
+  renderSnapshot(latestSnapshot);
+  window.setInterval(refreshSnapshot, 1800);
+})();

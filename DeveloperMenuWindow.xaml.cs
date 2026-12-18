@@ -1,5 +1,5 @@
 using System.Windows;
-using System.Windows.Media.Animation;
+using System.Windows.Media;
 
 namespace ArideevSunoPresence;
 
@@ -17,7 +17,8 @@ public partial class DeveloperMenuWindow : Window
         EnableChangelogsCheckBox.IsChecked = developerModeEnabled;
         DeveloperModeEnabled = developerModeEnabled;
         OpenChangelogsButton.IsEnabled = developerModeEnabled;
-        Loaded += (_, _) => AnimateIn();
+        DialogTransitions.Attach(this, EntryTransform, DialogScale);
+        Loaded += (_, _) => DialogTransitions.AnimateIn(this, EntryTransform, DialogScale);
     }
 
     private void FeatureCheckBox_Changed(object sender, RoutedEventArgs e) =>
@@ -26,7 +27,7 @@ public partial class DeveloperMenuWindow : Window
     private void Save_Click(object sender, RoutedEventArgs e)
     {
         DeveloperModeEnabled = EnableChangelogsCheckBox.IsChecked == true;
-        DialogResult = true;
+        DialogTransitions.Close(this, true);
     }
 
     private void OpenChangelogs_Click(object sender, RoutedEventArgs e)
@@ -34,36 +35,27 @@ public partial class DeveloperMenuWindow : Window
         DeveloperModeEnabled = EnableChangelogsCheckBox.IsChecked == true;
         if (!DeveloperModeEnabled) return;
         OpenChangelogsRequested = true;
-        DialogResult = true;
+        DialogTransitions.Close(this, true);
     }
 
     private void OpenConfigFolder_Click(object sender, RoutedEventArgs e)
     {
         OpenConfigFolderRequested = true;
-        DialogResult = true;
+        DialogTransitions.Close(this, true);
     }
 
     private void OpenExtension_Click(object sender, RoutedEventArgs e)
     {
         OpenExtensionRequested = true;
-        DialogResult = true;
+        DialogTransitions.Close(this, true);
     }
 
     private void CheckUpdates_Click(object sender, RoutedEventArgs e)
     {
         CheckUpdatesRequested = true;
-        DialogResult = true;
+        DialogTransitions.Close(this, true);
     }
 
-    private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
-
-    private void AnimateIn()
-    {
-        var duration = TimeSpan.FromMilliseconds(190);
-        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
-        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration) { EasingFunction = easing });
-        EntryTransform.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty,
-            new DoubleAnimation(12, 0, duration) { EasingFunction = easing });
-    }
+    private void Cancel_Click(object sender, RoutedEventArgs e) => DialogTransitions.Close(this, false);
+    private void Close_Click(object sender, RoutedEventArgs e) => DialogTransitions.Close(this);
 }

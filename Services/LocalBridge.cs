@@ -107,11 +107,15 @@ public sealed class LocalBridge : IDisposable
 
                 if (method == "GET" && path == "/health")
                 {
+                    var assemblyVersion = typeof(LocalBridge).Assembly.GetName().Version;
+                    var appVersion = assemblyVersion is null
+                        ? "0.0.0"
+                        : $"{assemblyVersion.Major}.{assemblyVersion.Minor}.{Math.Max(0, assemblyVersion.Build)}";
                     var healthJson = JsonSerializer.Serialize(new
                     {
                         ok = true,
                         service = "SunoSync by aarideev",
-                        version = "0.4.5"
+                        version = appVersion
                     });
                     await WriteResponseAsync(stream, 200, "OK", healthJson,
                         corsHeaders, cancellationToken).ConfigureAwait(false);

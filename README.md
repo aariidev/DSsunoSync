@@ -38,6 +38,8 @@ SunoSync conecta la reproducción de [Suno](https://suno.com) con Discord Rich P
 - **Temas visuales:** Rosa noche, Lavanda y Océano, con transición suave.
 - **Instancia única:** evita abrir varias copias de SunoSync a la vez.
 - **Actualizador en segundo plano:** busca versiones al iniciar y cada 30 minutos; avisa y pregunta antes de descargar e instalar, evitando preguntas repetidas por una versión rechazada.
+- **Extensión con diagnóstico en vivo:** revisa la app, el permiso local, la señal de Suno y la última canción; reintenta el último reporte si la app no responde.
+- **Diálogos animados:** ajustes, utilidades y changelog comparten una salida suave al guardar, cancelar, pulsar × o Escape.
 - **Instalador inteligente:** detecta instalaciones existentes, evita downgrades, permite reinstalar la misma versión y cierra la app para actualizar.
 
 ## Inicio rápido
@@ -125,6 +127,12 @@ El checksum se publica junto a:
 ArideevSunoPresence-Setup-x64-<versión>.exe
 ArideevSunoPresence-Setup-x64-<versión>.exe.sha256
 ```
+
+## Extensión del navegador
+
+El popup comprueba SunoSync y el permiso de red local, informa si Suno está enviando datos y muestra una vista previa de la pista. Tanto el popup como la app permiten copiar un diagnóstico técnico sin título ni artista.
+
+La extensión conserva en `storage.session` el estado más reciente por pestaña de Suno y el último envío pendiente. Si SunoSync no está abierto, reintenta el reporte más reciente con esperas crecientes; no acumula un historial de canciones. La app y la extensión avisan si sus versiones no coinciden. Tras actualizar los archivos de la extensión integrada, recárgala en `brave://extensions`, `chrome://extensions` o `edge://extensions`.
 
 ## Compilar desde el código
 

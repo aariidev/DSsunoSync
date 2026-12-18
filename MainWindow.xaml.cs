@@ -48,6 +48,8 @@ public partial class MainWindow : Window
     private string? _selectedSourceId;
     private DateTimeOffset? _startedAt;
     private DateTimeOffset? _lastExtensionReport;
+    private string? _lastExtensionVersion;
+    private string? _lastExtensionSource;
     private bool _reallyExit;
     private bool _closingToTray;
     private bool _equalizerAnimating;
@@ -87,6 +89,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        VersionText.Text = GetCurrentAppVersionText();
         LoadSettings();
         _loadingSettings = false;
         ApplyTheme(_settings.Theme);
@@ -485,7 +488,10 @@ public partial class MainWindow : Window
         var sourceId = string.IsNullOrWhiteSpace(next.SourceId) ? "unknown" : next.SourceId;
         var now = DateTimeOffset.UtcNow;
         _lastExtensionReport = now;
+        if (!string.IsNullOrWhiteSpace(next.ExtensionVersion)) _lastExtensionVersion = next.ExtensionVersion;
+        _lastExtensionSource = next.Source;
 
+        var extensionVersionNotice = GetExtensionVersionNotice(next.ExtensionVersion, next.Source.Equals("suno", StringComparison.OrdinalIgnoreCase));
         SetAnimatedText(BrowserDiagnostics, BuildPlaybackDiagnosis(next));
 
         if (next.DiagnosticMessage.StartsWith("Error", StringComparison.OrdinalIgnoreCase))
@@ -505,8 +511,10 @@ public partial class MainWindow : Window
                 state.StopRequestedAt = null;
             }
 
-            SetAnimatedText(BrowserStatus, $"Ari, Suno ya se detectó en la pestaña {sourceId}");
-            BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(115, 224, 176));
+            SetAnimatedText(BrowserStatus, extensionVersionNotice ?? $"Ari, Suno ya se detectó en la pestaña {sourceId}");
+            BrowserDot.Fill = extensionVersionNotice is null
+                ? new SolidColorBrush(MediaColor.FromRgb(115, 224, 176))
+                : new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
             SetAnimatedText(LogText, next.IsPlaying ? "Ari, canción recibida desde Suno" : "Ari, canción recibida; está en pausa");
         }
         else
@@ -518,8 +526,10 @@ public partial class MainWindow : Window
                 existing.LastSeen = now;
             }
 
-            SetAnimatedText(BrowserStatus, "Ari, el conector está listo; esperando una canción");
-            BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(115, 224, 176));
+            SetAnimatedText(BrowserStatus, extensionVersionNotice ?? "Ari, el conector está listo; esperando una canción");
+            BrowserDot.Fill = extensionVersionNotice is null
+                ? new SolidColorBrush(MediaColor.FromRgb(115, 224, 176))
+                : new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
             if (_track is null)
             {
                 SourceText.Text = "EXTENSIÓN";
@@ -545,6 +555,10 @@ public partial class MainWindow : Window
             return AriMessages.Error($"el detector de Suno encontró un problema. Recarga la pestaña; detalle: {detail}");
         }
 
+        var versionNotice = GetExtensionVersionNotice(track.ExtensionVersion, track.Source.Equals("suno", StringComparison.OrdinalIgnoreCase));
+        if (versionNotice is not null)
+            return versionNotice;
+
         if (track.HasTrack)
             return track.IsPlaying
                 ? $"¡Listo, Ari! Detecté «{track.Title}» de {track.Artist} y ya puedo compartirlo en Discord."
@@ -569,6 +583,31 @@ public partial class MainWindow : Window
 
         return "Ari, la extensión está conectada y espera una canción reproducible. Abre Suno y pulsa Play.";
     }
+
+    private static string? GetExtensionVersionNotice(string? extensionVersionText, bool requireVersion = false)
+    {
+        if (string.IsNullOrWhiteSpace(extensionVersionText))
+            return requireVersion
+                ? "Ari, no recibo la versión de la extensión. Recárgala desde brave://extensions, chrome://extensions o edge://extensions."
+                : null;
+        if (!Version.TryParse(extensionVersionText, out var extensionVersion))
+            return "Ari, no pude leer la versión de la extensión. Recárgala desde la página de extensiones del navegador.";
+
+        var appVersion = GetCurrentAppVersion();
+        extensionVersion = new Version(extensionVersion.Major, extensionVersion.Minor, Math.Max(0, extensionVersion.Build));
+        if (extensionVersion == appVersion) return null;
+        return extensionVersion < appVersion
+            ? $"Ari, la extensión v{extensionVersion} está desactualizada. Actualiza la app y recárgala desde brave://extensions, chrome://extensions o edge://extensions."
+            : $"Ari, la app v{appVersion} es anterior a la extensión v{extensionVersion}. Actualiza SunoSync para que coincidan.";
+    }
+
+    private static Version GetCurrentAppVersion()
+    {
+        var assemblyVersion = typeof(MainWindow).Assembly.GetName().Version ?? new Version(0, 0, 0);
+        return new Version(assemblyVersion.Major, assemblyVersion.Minor, Math.Max(0, assemblyVersion.Build));
+    }
+
+    private static string GetCurrentAppVersionText() => GetCurrentAppVersion().ToString();
 
     private async Task RefreshSelectedTrackAsync()
     {
@@ -639,8 +678,13 @@ public partial class MainWindow : Window
         Equalizer.Opacity = track.IsPlaying ? 1 : 0.35;
         AnimateEqualizer(track.IsPlaying);
         AnimateVinyl(track.IsPlaying);
-        SetAnimatedText(BrowserStatus, "Ari, Suno está conectado");
-        BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(115, 224, 176));
+        var extensionVersionNotice = GetExtensionVersionNotice(
+            track.ExtensionVersion,
+            track.Source.Equals("suno", StringComparison.OrdinalIgnoreCase));
+        SetAnimatedText(BrowserStatus, extensionVersionNotice ?? "Ari, Suno está conectado");
+        BrowserDot.Fill = extensionVersionNotice is null
+            ? new SolidColorBrush(MediaColor.FromRgb(115, 224, 176))
+            : new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
         if (changed && track.IsPlaying && _settings.NotifyOnTrackChanges)
             _tray?.ShowBalloonTip(3000, "Ari, canción detectada", $"{track.Title} · {track.Artist}", Forms.ToolTipIcon.Info);
 
@@ -1332,6 +1376,42 @@ public partial class MainWindow : Window
     }
 
     private void OpenExtensionPage_Click(object sender, RoutedEventArgs e) => OpenExtensionPage();
+
+    private void CopyDiagnostics_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var appVersion = GetCurrentAppVersionText();
+            var lastReportAge = _lastExtensionReport.HasValue
+                ? $"hace {Math.Max(0, (int)(DateTimeOffset.UtcNow - _lastExtensionReport.Value).TotalSeconds)} s"
+                : "nunca";
+            var playerState = _track is null ? "sin pista" : _track.IsPlaying ? "reproduciendo" : "en pausa";
+            var extensionVersion = string.IsNullOrWhiteSpace(_lastExtensionVersion)
+                ? "sin señal"
+                : _lastExtensionVersion;
+            var versionNotice = GetExtensionVersionNotice(
+                _lastExtensionVersion,
+                _lastExtensionSource?.Equals("suno", StringComparison.OrdinalIgnoreCase) == true)
+                ?? "versiones compatibles";
+            var report = string.Join(Environment.NewLine,
+                "Diagnóstico de SunoSync",
+                $"Aplicación: {appVersion}",
+                $"Extensión: {extensionVersion}",
+                $"Compatibilidad: {versionNotice}",
+                $"Puente local: {(_bridge is null ? "no activo" : "activo en 127.0.0.1:47831")}",
+                $"Último reporte del navegador: {lastReportAge}",
+                $"Reproductor: {playerState}",
+                $"Media Session: {_track?.MediaSessionState ?? "sin datos"}",
+                $"Audio/vídeo/reproduciendo: {_track?.AudioElementCount ?? 0}/{_track?.VideoElementCount ?? 0}/{_track?.PlayingMediaCount ?? 0}",
+                $"Diagnóstico del reproductor: {_track?.DiagnosticMessage ?? "sin datos"}");
+            System.Windows.Clipboard.SetText(report);
+            SetAnimatedText(LogText, "Ari, diagnóstico copiado; no incluí título ni artista.");
+        }
+        catch (Exception ex)
+        {
+            SetAnimatedText(LogText, AriMessages.Error($"no pude copiar el diagnóstico: {ex.Message}"));
+        }
+    }
 
     private void OpenExtensionPage()
     {

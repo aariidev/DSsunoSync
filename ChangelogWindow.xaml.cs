@@ -19,9 +19,10 @@ public partial class ChangelogWindow : Window
         InitializeComponent();
         Loaded += async (_, _) =>
         {
-            AnimateIn();
+            DialogTransitions.AnimateIn(this, EntryTransform, DialogScale);
             await LoadReleasesAsync();
         };
+        DialogTransitions.Attach(this, EntryTransform, DialogScale);
         Closed += (_, _) => _loadCancellation.Cancel();
     }
 
@@ -176,14 +177,5 @@ public partial class ChangelogWindow : Window
     }
 
     private async void Reload_Click(object sender, RoutedEventArgs e) => await LoadReleasesAsync();
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
-
-    private void AnimateIn()
-    {
-        var duration = TimeSpan.FromMilliseconds(190);
-        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
-        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration) { EasingFunction = easing });
-        EntryTransform.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(12, 0, duration) { EasingFunction = easing });
-    }
+    private void Close_Click(object sender, RoutedEventArgs e) => DialogTransitions.Close(this);
 }

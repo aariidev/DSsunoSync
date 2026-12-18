@@ -350,7 +350,7 @@
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Background="#17161E" BorderBrush="#34313C" BorderThickness="1" CornerRadius="999" Padding="10,7" Margin="0,0,12,0">
-                        <TextBlock x:Name="VersionText" Text="0.4.5" Foreground="#8C8795" FontSize="10" FontFamily="Consolas"/>
+                        <TextBlock x:Name="VersionText" Text="" Foreground="#8C8795" FontSize="10" FontFamily="Consolas"/>
                     </Border>
                     <Border Background="#17161E" BorderBrush="#34313C" BorderThickness="1" CornerRadius="999" Padding="13,9">
                         <StackPanel Orientation="Horizontal">
@@ -574,7 +574,11 @@
                                     <TextBlock x:Name="BrowserDiagnostics" Text="Ari, esperando que conectes la extensión y abras Suno." Foreground="#D3CED8" FontSize="10" TextWrapping="Wrap" MaxHeight="72" LineHeight="15"/>
                                 </StackPanel>
                             </Border>
-                            <Button Content="Configurar extensión  →" Click="OpenExtensionPage_Click" Background="#1A1921" BorderBrush="#302D39" Foreground="#B8AEBD" FontSize="10" Padding="10,8"/>
+                            <Grid Margin="0,0,0,0">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="7"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <Button Content="Configurar extensión  →" Click="OpenExtensionPage_Click" Background="#1A1921" BorderBrush="#302D39" Foreground="#B8AEBD" FontSize="9" Padding="8,8"/>
+                                <Button Grid.Column="2" Content="Copiar diagnóstico" Click="CopyDiagnostics_Click" Background="#1A1921" BorderBrush="#302D39" Foreground="#B8AEBD" FontSize="9" Padding="8,8"/>
+                            </Grid>
                             <Button x:Name="MoreFunctionsButton" Content="Más funciones  →" Click="OpenDeveloperMenu_Click" Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="10" Padding="10,8" Margin="0,7,0,0"/>
                             <Grid Margin="0,8,0,0">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

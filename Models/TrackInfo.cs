@@ -14,6 +14,7 @@ public sealed class TrackInfo
     public double PositionSeconds { get; set; }
     public bool IsPlaying { get; set; }
     public string Source { get; set; } = "browser";
+    public string ExtensionVersion { get; set; } = "";
 
     // Browser diagnostics. These fields are informational and never contain page content
     // beyond the current track's visible metadata.
@@ -54,6 +55,7 @@ public sealed class TrackInfo
             PositionSeconds = position,
             IsPlaying = HasTrack && IsPlaying,
             Source = Clean(Source, 20, "Suno"),
+            ExtensionVersion = Clean(ExtensionVersion, 24, ""),
             MediaSessionAvailable = MediaSessionAvailable,
             MediaSessionHasMetadata = MediaSessionHasMetadata,
             MediaSessionState = Clean(MediaSessionState, 24, "unknown"),

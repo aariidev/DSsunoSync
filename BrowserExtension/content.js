@@ -3,13 +3,21 @@
   const SOURCE = "ARIDEEV_SUNO_PRESENCE_V3";
   let lastSignature = "";
   let lastSentAt = 0;
+  let lastBridgeWarningAt = 0;
 
   const sendToApp = payload => {
     chrome.runtime.sendMessage({ type: "ARIDEEV_TRACK", payload })
       .then(response => {
-        if (!response?.ok) console.warn("[Arideev Suno Presence] Puente local rechazó el envío:", response?.error || "sin respuesta");
+        if (!response?.ok && Date.now() - lastBridgeWarningAt > 15000) {
+          lastBridgeWarningAt = Date.now();
+          console.warn("[Arideev Suno Presence] Puente local rechazó el envío:", response?.error || "sin respuesta");
+        }
       })
-      .catch(error => console.warn("[Arideev Suno Presence] No se pudo contactar con la aplicación:", String(error)));
+      .catch(error => {
+        if (Date.now() - lastBridgeWarningAt <= 15000) return;
+        lastBridgeWarningAt = Date.now();
+        console.warn("[Arideev Suno Presence] No se pudo contactar con la aplicación:", String(error));
+      });
   };
 
   window.addEventListener("message", event => {
@@ -54,7 +62,8 @@
       audioElementCount: Number(payload.audioElementCount) || 0,
       videoElementCount: Number(payload.videoElementCount) || 0,
       playingMediaCount: Number(payload.playingMediaCount) || 0,
-      diagnosticMessage: String(payload.diagnosticMessage || "").slice(0, 240)
+      diagnosticMessage: String(payload.diagnosticMessage || "").slice(0, 240),
+      extensionVersion: chrome.runtime.getManifest().version
     };
 
     // Keep reporting a lightweight heartbeat while Suno is open so the desktop app

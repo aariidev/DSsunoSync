@@ -14,7 +14,8 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         SelectedTheme = IsValidTheme(selectedTheme) ? selectedTheme : "rose";
         UpdateSelection();
-        Loaded += (_, _) => AnimateIn();
+        DialogTransitions.Attach(this, EntryTransform, DialogScale);
+        Loaded += (_, _) => DialogTransitions.AnimateIn(this, EntryTransform, DialogScale);
     }
 
     private static bool IsValidTheme(string theme) =>
@@ -47,18 +48,9 @@ public partial class SettingsWindow : Window
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
-        DialogResult = true;
+        DialogTransitions.Close(this, true);
     }
 
-    private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
-
-    private void AnimateIn()
-    {
-        var duration = TimeSpan.FromMilliseconds(190);
-        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
-        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration) { EasingFunction = easing });
-        EntryTransform.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty,
-            new DoubleAnimation(12, 0, duration) { EasingFunction = easing });
-    }
+    private void Cancel_Click(object sender, RoutedEventArgs e) => DialogTransitions.Close(this, false);
+    private void Close_Click(object sender, RoutedEventArgs e) => DialogTransitions.Close(this);
 }

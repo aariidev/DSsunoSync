@@ -6,25 +6,90 @@
   <title>SunoSync by aarideev</title>
   <style>
     :root { color-scheme: dark; font-family: "Segoe UI", Arial, sans-serif; }
-    body { width: 310px; margin: 0; padding: 18px; color: #f4f0ff; background: #100d19; }
-    .brand { color: #b69aff; font-weight: 700; letter-spacing: .14em; font-size: 11px; }
-    h1 { font-size: 19px; margin: 5px 0 8px; font-weight: 650; }
-    p { margin: 0 0 14px; color: #b9b1ca; line-height: 1.45; font-size: 12px; }
-    button { width: 100%; border: 0; border-radius: 9px; padding: 11px 12px; font-weight: 650; color: white; background: #8b5cf6; cursor: pointer; }
+    * { box-sizing: border-box; }
+    body { width: 360px; margin: 0; padding: 17px; color: #f4f0ff; background: #100d19; }
+    .brand-row { display: flex; justify-content: space-between; align-items: center; }
+    .brand { color: #b69aff; font-weight: 700; letter-spacing: .14em; font-size: 10px; }
+    #version { color: #827a91; font: 10px Consolas, monospace; }
+    h1 { font-size: 20px; margin: 5px 0 7px; font-weight: 650; }
+    .intro { margin: 0 0 13px; color: #b9b1ca; line-height: 1.45; font-size: 12px; }
+    .panel { border: 1px solid #30283e; border-radius: 12px; background: #191523; padding: 10px 11px; }
+    .checks { display: grid; gap: 8px; }
+    .check-row { display: grid; grid-template-columns: 11px 1fr auto; align-items: center; gap: 8px; min-height: 27px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #777181; box-shadow: 0 0 0 3px #ffffff08; }
+    .check-row[data-state="ok"] .dot { background: #5cdaa5; }
+    .check-row[data-state="bad"] .dot { background: #ff718a; }
+    .check-row[data-state="wait"] .dot { background: #e4b85c; }
+    .check-label { color: #e9e3f2; font-size: 11px; font-weight: 600; }
+    .check-value { color: #a69db3; font-size: 10px; text-align: right; max-width: 150px; }
+    #track-card { display: grid; grid-template-columns: 54px 1fr; gap: 10px; align-items: center; margin-top: 10px; min-height: 70px; }
+    #track-card[hidden] { display: none; }
+    #cover-frame { width: 54px; height: 54px; border-radius: 9px; overflow: hidden; background: linear-gradient(140deg, #392453, #191523); display: grid; place-items: center; }
+    #cover { width: 100%; height: 100%; object-fit: cover; display: none; }
+    #cover-placeholder { font-size: 21px; color: #b69aff; }
+    #track-title { font-size: 12px; font-weight: 650; color: #f3eff8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #track-artist { font-size: 10px; color: #aaa1b7; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #track-state { color: #65d8a6; font-size: 9px; margin-top: 5px; }
+    #status { margin-top: 10px; padding: 9px 10px; border-radius: 9px; background: #211c31; color: #d8d1e8; font-size: 11px; line-height: 1.45; min-height: 35px; }
+    #status.ok { color: #86efac; }
+    #status.bad { color: #fca5a5; }
+    #status.warn { color: #f3cc7e; }
+    .actions { display: grid; gap: 8px; margin-top: 10px; }
+    .secondary-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    button { width: 100%; border: 0; border-radius: 9px; padding: 10px 11px; font-weight: 650; font-size: 11px; color: white; background: #8b5cf6; cursor: pointer; transition: background .16s ease, transform .16s ease, opacity .16s ease; }
+    button:hover:not(:disabled) { background: #9c72fa; transform: translateY(-1px); }
+    button:active:not(:disabled) { transform: translateY(0) scale(.985); }
+    button:focus-visible { outline: 2px solid #d5c2ff; outline-offset: 2px; }
     button:disabled { opacity: .55; cursor: wait; }
-    #status { margin-top: 12px; padding: 10px; border-radius: 9px; background: #211c31; color: #d8d1e8; font-size: 12px; line-height: 1.45; min-height: 36px; }
-    #permission { margin-top: 8px; font-size: 10px; color: #958ba9; }
-    .ok { color: #86efac !important; }
-    .bad { color: #fca5a5 !important; }
+    button.secondary { color: #d8d1e8; background: #211c31; border: 1px solid #393144; }
+    button.secondary:hover:not(:disabled) { background: #2a2439; }
+    #version-warning { display: none; margin-top: 8px; color: #f3cc7e; font-size: 10px; line-height: 1.45; }
+    .privacy { margin: 9px 1px 0; color: #827a91; font-size: 9px; line-height: 1.4; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; } }
   </style>
 </head>
 <body>
-  <div class="brand">aarideev&nbsp; |</div>
+  <div class="brand-row">
+    <div class="brand">aarideev&nbsp; |</div>
+    <div id="version">EXT</div>
+  </div>
   <h1>SunoSync</h1>
-  <p>Ari, autoriza la conexión local con Windows para que pueda mostrar en Discord lo que suena en Suno.</p>
-  <button id="connect">Conectar con SunoSync</button>
-  <div id="status" role="status" aria-live="polite">Ari, pulsa Conectar y comprobamos el puente local.</div>
-  <div id="permission">Permiso de red local: sin comprobar</div>
+  <p class="intro">Ari revisa el puente, el permiso local y la señal del reproductor.</p>
+
+  <section class="panel checks" aria-label="Estado de conexión">
+    <div id="app-row" class="check-row" data-state="wait">
+      <span class="dot" aria-hidden="true"></span><span class="check-label">Aplicación SunoSync</span><span id="app-state" class="check-value">Comprobando…</span>
+    </div>
+    <div id="permission-row" class="check-row" data-state="wait">
+      <span class="dot" aria-hidden="true"></span><span class="check-label">Permiso de red local</span><span id="permission-state" class="check-value">Sin comprobar</span>
+    </div>
+    <div id="bridge-row" class="check-row" data-state="wait">
+      <span class="dot" aria-hidden="true"></span><span class="check-label">Extensión → aplicación</span><span id="bridge-state" class="check-value">Esperando datos</span>
+    </div>
+    <div id="suno-row" class="check-row" data-state="wait">
+      <span class="dot" aria-hidden="true"></span><span class="check-label">Reproductor de Suno</span><span id="suno-state" class="check-value">Abre o recarga Suno</span>
+    </div>
+  </section>
+
+  <section id="track-card" class="panel" aria-label="Sonando ahora" hidden>
+    <div id="cover-frame"><img id="cover" alt="Portada de la canción" referrerpolicy="no-referrer"><span id="cover-placeholder" aria-hidden="true">♫</span></div>
+    <div>
+      <div id="track-title">Canción</div>
+      <div id="track-artist">Artista</div>
+      <div id="track-state">Reproduciendo ahora</div>
+    </div>
+  </section>
+
+  <div id="version-warning" role="status"></div>
+  <div id="status" role="status" aria-live="polite">Ari, comprobando la conexión…</div>
+  <div class="actions">
+    <button id="connect">Conectar con SunoSync</button>
+    <div class="secondary-actions">
+      <button id="open-suno" class="secondary">Abrir Suno</button>
+      <button id="copy-diagnosis" class="secondary">Copiar diagnóstico</button>
+    </div>
+  </div>
+  <p class="privacy">La vista de reproducción y el diagnóstico se conservan solo durante esta sesión del navegador. El diagnóstico no incluye título ni artista.</p>
   <script src="popup.js"></script>
 </body>
 </html>
