@@ -7,6 +7,9 @@ public partial class DeveloperMenuWindow : Window
 {
     public bool DeveloperModeEnabled { get; private set; }
     public bool OpenChangelogsRequested { get; private set; }
+    public bool OpenConfigFolderRequested { get; private set; }
+    public bool OpenExtensionRequested { get; private set; }
+    public bool CheckUpdatesRequested { get; private set; }
 
     public DeveloperMenuWindow(bool developerModeEnabled)
     {
@@ -31,6 +34,24 @@ public partial class DeveloperMenuWindow : Window
         DeveloperModeEnabled = EnableChangelogsCheckBox.IsChecked == true;
         if (!DeveloperModeEnabled) return;
         OpenChangelogsRequested = true;
+        DialogResult = true;
+    }
+
+    private void OpenConfigFolder_Click(object sender, RoutedEventArgs e)
+    {
+        OpenConfigFolderRequested = true;
+        DialogResult = true;
+    }
+
+    private void OpenExtension_Click(object sender, RoutedEventArgs e)
+    {
+        OpenExtensionRequested = true;
+        DialogResult = true;
+    }
+
+    private void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        CheckUpdatesRequested = true;
         DialogResult = true;
     }
 

@@ -1,7 +1,7 @@
 <Window x:Class="ArideevSunoPresence.DeveloperMenuWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Menú avanzado" Width="470" Height="340"
+        Title="Más funciones" Width="470" Height="470"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Opacity="0">
     <Grid x:Name="AnimatedRoot" RenderTransformOrigin="0.5,0.5">
@@ -11,8 +11,8 @@
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="AARIDEEV  /  AJUSTES" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontFamily="Consolas"/>
-                        <TextBlock Text="Menú avanzado" Foreground="#F5F2F7" FontSize="22" FontWeight="SemiBold" Margin="0,5,0,0"/>
+                        <TextBlock Text="AARIDEEV  /  UTILIDADES" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontFamily="Consolas"/>
+                        <TextBlock Text="Más funciones" Foreground="#F5F2F7" FontSize="22" FontWeight="SemiBold" Margin="0,5,0,0"/>
                     </StackPanel>
                     <Button Grid.Column="1" Content="×" Click="Close_Click" Width="34" Height="34" Padding="0" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="19"/>
                 </Grid>
@@ -24,6 +24,9 @@
                     </StackPanel>
                 </Border>
                 <Button x:Name="OpenChangelogsButton" Content="Ver changelogs &amp; more  →" Click="OpenChangelogs_Click" IsEnabled="False" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#E5DCEB" BorderBrush="{DynamicResource ThemeAccentBrush}" Margin="0,12,0,0" Padding="12,10"/>
+                <Button Content="Abrir carpeta de configuración  →" Click="OpenConfigFolder_Click" Background="#211B26" BorderBrush="#393440" Foreground="#D8D2DE" Margin="0,8,0,0" Padding="12,10"/>
+                <Button Content="Abrir carpeta de la extensión  →" Click="OpenExtension_Click" Background="#211B26" BorderBrush="#393440" Foreground="#D8D2DE" Margin="0,8,0,0" Padding="12,10"/>
+                <Button Content="Comprobar actualizaciones  ↻" Click="CheckUpdates_Click" Background="#211B26" BorderBrush="#393440" Foreground="#D8D2DE" Margin="0,8,0,0" Padding="12,10"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
                     <Button Content="Cancelar" Click="Cancel_Click" Background="Transparent" Foreground="#9B96A2" BorderBrush="#393440" Margin="0,0,8,0" Padding="12,9"/>
                     <Button Content="Guardar" Click="Save_Click" Background="{DynamicResource PrimaryFill}" Foreground="White" Padding="16,9"/>

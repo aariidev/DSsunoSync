@@ -168,7 +168,6 @@ public partial class MainWindow : Window
         NotifyOnErrors.IsChecked = _settings.NotifyOnErrors;
         NotifyOnTrackChanges.IsChecked = _settings.NotifyOnTrackChanges;
         _settings.Theme = ThemePalettes.ContainsKey(_settings.Theme) ? _settings.Theme : "rose";
-        ChangelogsButton.Visibility = _settings.DeveloperModeEnabled ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static MediaColor ParseThemeColor(string value) =>
@@ -249,8 +248,6 @@ public partial class MainWindow : Window
             Opacity = 0.26,
             RenderingBias = RenderingBias.Performance
         };
-        UpdateThemePreviewCards(themeName, accentColor);
-
         foreach (var resources in new[] { Resources, System.Windows.Application.Current.Resources })
         {
             resources["AppBackdrop"] = appBackdrop;
@@ -295,25 +292,9 @@ public partial class MainWindow : Window
             || normalized.Contains("failed", StringComparison.Ordinal);
     }
 
-    private void UpdateThemePreviewCards(string selectedTheme, MediaColor accent)
+    private void ApplyThemeChoice(string themeName)
     {
-        SetThemePreviewCard(ThemeRoseCard, selectedTheme.Equals("rose", StringComparison.OrdinalIgnoreCase), accent);
-        SetThemePreviewCard(ThemeLavenderCard, selectedTheme.Equals("lavender", StringComparison.OrdinalIgnoreCase), accent);
-        SetThemePreviewCard(ThemeOceanCard, selectedTheme.Equals("ocean", StringComparison.OrdinalIgnoreCase), accent);
-    }
-
-    private static void SetThemePreviewCard(System.Windows.Controls.Border card, bool selected, MediaColor accent)
-    {
-        card.BorderBrush = new SolidColorBrush(selected ? accent : ParseThemeColor("#302D38"));
-        card.Background = new SolidColorBrush(selected
-            ? MediaColor.FromArgb(42, accent.R, accent.G, accent.B)
-            : ParseThemeColor("#17151D"));
-    }
-
-    private void ThemePreview_Click(object sender, RoutedEventArgs e)
-    {
-        if (_loadingSettings || sender is not System.Windows.Controls.Button button
-            || button.Tag is not string themeName || !ThemePalettes.ContainsKey(themeName)) return;
+        if (_loadingSettings || !ThemePalettes.ContainsKey(themeName)) return;
         if (string.Equals(_settings.Theme, themeName, StringComparison.OrdinalIgnoreCase)) return;
 
         _settings.Theme = themeName;
@@ -1328,8 +1309,17 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog() != true) return;
         _settings.DeveloperModeEnabled = dialog.DeveloperModeEnabled;
         SaveSettings();
-        ChangelogsButton.Visibility = _settings.DeveloperModeEnabled ? Visibility.Visible : Visibility.Collapsed;
         if (dialog.OpenChangelogsRequested) OpenChangelogs();
+        if (dialog.OpenConfigFolderRequested) Process.Start(new ProcessStartInfo("explorer.exe", Path.GetDirectoryName(SettingsPath)!) { UseShellExecute = true });
+        if (dialog.OpenExtensionRequested) OpenExtensionPage();
+        if (dialog.CheckUpdatesRequested) _ = CheckForUpdatesAsync(_updateCheckCancellation.Token, notifyInTray: true);
+    }
+
+    private void OpenSettingsMenu_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SettingsWindow(_settings.Theme) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        ApplyThemeChoice(dialog.SelectedTheme);
     }
 
     private void OpenChangelogs_Click(object sender, RoutedEventArgs e) => OpenChangelogs();
@@ -1341,7 +1331,9 @@ public partial class MainWindow : Window
         window.ShowDialog();
     }
 
-    private void OpenExtensionPage_Click(object sender, RoutedEventArgs e)
+    private void OpenExtensionPage_Click(object sender, RoutedEventArgs e) => OpenExtensionPage();
+
+    private void OpenExtensionPage()
     {
         if (!Directory.Exists(ExtensionPath))
         {
