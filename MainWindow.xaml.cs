@@ -74,7 +74,13 @@ public partial class MainWindow : Window
     {
         ["rose"] = new("#211728", "#0B0B10", "#11101B", "#17161F", "#111118", "#A84F74", "#855AA5", "#FF647D", "#C183FF", "#B56C91", "#D985A6", "#211B26"),
         ["lavender"] = new("#211938", "#0B0A13", "#151126", "#1B1928", "#12111C", "#7659D8", "#A45AA7", "#927CFF", "#D278D5", "#9A83E8", "#C1A9FF", "#211D31"),
-        ["ocean"] = new("#10242A", "#090E14", "#101A23", "#14212A", "#10161E", "#247D8D", "#5660B8", "#47C4CC", "#7983FF", "#55B8C6", "#8BDFE5", "#17262E")
+        ["ocean"] = new("#10242A", "#090E14", "#101A23", "#14212A", "#10161E", "#247D8D", "#5660B8", "#47C4CC", "#7983FF", "#55B8C6", "#8BDFE5", "#17262E"),
+        ["sunset"] = new("#2D1722", "#140B12", "#25151D", "#241720", "#171117", "#C05A68", "#C58A57", "#FF7A77", "#FFC36A", "#D99679", "#F2B45D", "#351F24"),
+        ["forest"] = new("#10251E", "#091210", "#101D18", "#14251E", "#101815", "#3D8668", "#77A871", "#64CFA0", "#B2D98A", "#67B996", "#9CCB86", "#172B22"),
+        ["midnight"] = new("#11172C", "#090B16", "#151A32", "#171C31", "#111423", "#4D63A8", "#7464B7", "#67A7FF", "#A58AFF", "#7C91D4", "#A7A0E8", "#1D2440"),
+        ["aurora"] = new("#102128", "#081114", "#171124", "#152126", "#11161C", "#348A96", "#9A5EB5", "#55D8C8", "#D26CCB", "#72CFC1", "#D2A0E8", "#1A2A31"),
+        ["cyber"] = new("#16162C", "#090914", "#1C1028", "#1B1930", "#11111E", "#6B63D8", "#C24A99", "#4CE3FF", "#FF5CC8", "#7E88F6", "#FF74B8", "#24243A"),
+        ["ember"] = new("#2A1712", "#100907", "#21100C", "#281A16", "#17100E", "#B75A3C", "#D87B43", "#FF8A4C", "#FFD166", "#E39A63", "#FFC78B", "#382116")
     };
 
     private static HttpClient CreateCoverHttpClient()
@@ -213,12 +219,67 @@ public partial class MainWindow : Window
         }
     };
 
+    private static void StartThemeBackdropAnimation(string themeName, LinearGradientBrush backdrop)
+    {
+        if (backdrop.GradientStops.Count < 3) return;
+
+        MediaColor first;
+        MediaColor middle;
+        MediaColor last;
+        switch (themeName)
+        {
+            case "aurora":
+                first = ParseThemeColor("#102128");
+                middle = ParseThemeColor("#081114");
+                last = ParseThemeColor("#171124");
+                break;
+            case "cyber":
+                first = ParseThemeColor("#16162C");
+                middle = ParseThemeColor("#090914");
+                last = ParseThemeColor("#311044");
+                break;
+            case "sunset":
+                first = ParseThemeColor("#2D1722");
+                middle = ParseThemeColor("#140B12");
+                last = ParseThemeColor("#4A2418");
+                break;
+            case "ember":
+                first = ParseThemeColor("#2A1712");
+                middle = ParseThemeColor("#100907");
+                last = ParseThemeColor("#3A150D");
+                break;
+            default:
+                return;
+        }
+
+        AnimateGradientStop(backdrop.GradientStops[0], first, last, 8);
+        AnimateGradientStop(backdrop.GradientStops[1], middle, last, 11);
+        AnimateGradientStop(backdrop.GradientStops[2], last, first, 9);
+    }
+
+    private static void AnimateGradientStop(
+        GradientStop stop,
+        MediaColor from,
+        MediaColor to,
+        double seconds)
+    {
+        stop.BeginAnimation(
+            GradientStop.ColorProperty,
+            new ColorAnimation(from, to, TimeSpan.FromSeconds(seconds))
+            {
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+            });
+    }
+
     private void ApplyTheme(string themeName)
     {
         if (!ThemePalettes.TryGetValue(themeName, out var theme))
             theme = ThemePalettes["rose"];
 
         var appBackdrop = CreateThemeGradient(theme.BackgroundStart, theme.BackgroundMid, theme.BackgroundEnd);
+        StartThemeBackdropAnimation(themeName, appBackdrop);
         var panelFill = CreateThemeGradient(theme.PanelStart, theme.PanelEnd);
         var artworkColor = _artworkAccent;
         var accentColor = ParseThemeColor(theme.Accent);
