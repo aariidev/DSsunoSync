@@ -36,7 +36,7 @@
     .check-row[data-state="wait"] .dot { background: #e4b85c; box-shadow: 0 0 0 3px #e4b85c1a; }
     .check-label { color: #e9e3f2; font-size: 11px; font-weight: 600; }
     .check-value { color: #a69db3; font-size: 10px; text-align: right; max-width: 150px; }
-    #track-card { display: grid; grid-template-columns: 54px 1fr; gap: 10px; align-items: center; margin-top: 10px; min-height: 70px; }
+    #track-card { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 10px; align-items: center; margin-top: 10px; min-height: 70px; }
     #track-card:not([hidden]) { animation: curtain-enter .34s cubic-bezier(.2,.8,.2,1) both; }
     #cover-frame { transition: transform .24s cubic-bezier(.2,.8,.2,1), border-radius .24s ease; }
     #track-card:hover #cover-frame { transform: scale(1.045); border-radius: 12px; }
@@ -47,6 +47,9 @@
     #track-title { font-size: 12px; font-weight: 650; color: #f3eff8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #track-artist { font-size: 10px; color: #aaa1b7; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #track-state { color: #65d8a6; font-size: 9px; margin-top: 5px; }
+    .track-timeline { grid-column: 1 / -1; height: 4px; overflow: hidden; border-radius: 999px; background: #ffffff12; }
+    #track-progress-fill { height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #8b5cf6, #53d8d1); transition: width .45s cubic-bezier(.2,.8,.2,1); }
+    .track-time { grid-column: 1 / -1; display: flex; justify-content: space-between; color: #92899f; font: 9px Consolas, monospace; margin-top: -6px; }
     #status { margin-top: 10px; padding: 9px 10px; border-radius: 9px; background: #211c31; color: #d8d1e8; font-size: 11px; line-height: 1.45; min-height: 35px; transition: color .18s ease, background .18s ease; }
     #status.message-enter { animation: status-enter .24s cubic-bezier(.2,.8,.2,1) both; }
     #status.ok { color: #86efac; }
@@ -96,6 +99,10 @@
       <div id="track-artist">Artista</div>
       <div id="track-state">Reproduciendo ahora</div>
     </div>
+    <div id="track-timeline" class="track-timeline" role="progressbar" aria-label="Progreso de la canción" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+      <div id="track-progress-fill"></div>
+    </div>
+    <div class="track-time"><span id="track-position">00:00</span><span id="track-duration">--:--</span></div>
   </section>
 
   <div id="version-warning" role="status"></div>

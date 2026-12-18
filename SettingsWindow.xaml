@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:xf="clr-namespace:XamlFlair;assembly=XamlFlair.WPF"
         xmlns:lottie="clr-namespace:LottieSharp.WPF;assembly=LottieSharp"
-        Title="Ajustes" Width="470" Height="590"
+        Title="Ajustes" Width="470" Height="660"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Opacity="0">
     <Window.Resources>
@@ -28,7 +28,7 @@
                 </Grid>
 
                 <TextBlock x:Name="DialogIntro" Text="Elige la apariencia principal de SunoSync." Foreground="#928D9B" FontSize="11" Margin="0,12,0,16"/>
-                <UniformGrid Columns="3" Rows="3" Margin="0,0,0,0">
+                <UniformGrid Columns="3" Rows="4" Margin="0,0,0,0">
                     <Border x:Name="ThemeRoseCard" xf:Animations.Primary="{xf:Animate BasedOn={StaticResource ThemeCardArrival}, Delay=30}" Margin="0,0,8,8" BorderBrush="#302D38" BorderThickness="1" Background="#17151D" CornerRadius="12">
                         <Button Tag="rose" Click="ThemePreview_Click" Background="Transparent" BorderThickness="0" Padding="12,14">
                             <StackPanel HorizontalAlignment="Center">
@@ -137,7 +137,7 @@
                                         <Border Width="17" Height="10" CornerRadius="4" Background="#6B63D8" Margin="3,0"/>
                                     </StackPanel>
                                 </Border>
-                                <TextBlock Text="Cyber ✦" Foreground="#E5E0E8" FontSize="10" FontWeight="SemiBold" Margin="0,7,0,0"/>
+                                <TextBlock Text="Cyberpunk ✦" Foreground="#E5E0E8" FontSize="10" FontWeight="SemiBold" Margin="0,7,0,0"/>
                             </StackPanel>
                         </Button>
                     </Border>
@@ -152,6 +152,34 @@
                                     </StackPanel>
                                 </Border>
                                 <TextBlock Text="Brasas ✦" Foreground="#E5E0E8" FontSize="10" FontWeight="SemiBold" Margin="0,7,0,0"/>
+                            </StackPanel>
+                        </Button>
+                    </Border>
+                    <Border x:Name="ThemeNeonCard" xf:Animations.Primary="{xf:Animate BasedOn={StaticResource ThemeCardArrival}, Delay=255}" Margin="0,0,8,8" BorderBrush="#302D38" BorderThickness="1" Background="#17151D" CornerRadius="12">
+                        <Button Tag="neon" Click="ThemePreview_Click" Background="Transparent" BorderThickness="0" Padding="8,10">
+                            <StackPanel HorizontalAlignment="Center">
+                                <Border Width="88" Height="38" CornerRadius="7" Background="#151226">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Border Width="17" Height="10" CornerRadius="4" Background="#35E7FF" Margin="3,0"/>
+                                        <Border Width="17" Height="10" CornerRadius="4" Background="#FF48C4" Margin="3,0"/>
+                                        <Border Width="17" Height="10" CornerRadius="4" Background="#6488FF" Margin="3,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock Text="Neón Tokio ✦" Foreground="#E5E0E8" FontSize="10" FontWeight="SemiBold" Margin="0,7,0,0"/>
+                            </StackPanel>
+                        </Button>
+                    </Border>
+                    <Border x:Name="ThemeSynthwaveCard" xf:Animations.Primary="{xf:Animate BasedOn={StaticResource ThemeCardArrival}, Delay=280}" Margin="0,0,8,8" BorderBrush="#302D38" BorderThickness="1" Background="#17151D" CornerRadius="12">
+                        <Button Tag="synthwave" Click="ThemePreview_Click" Background="Transparent" BorderThickness="0" Padding="8,10">
+                            <StackPanel HorizontalAlignment="Center">
+                                <Border Width="88" Height="38" CornerRadius="7" Background="#291638">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Border Width="17" Height="10" CornerRadius="4" Background="#C77DFF" Margin="3,0"/>
+                                        <Border Width="17" Height="10" CornerRadius="4" Background="#FF8C6B" Margin="3,0"/>
+                                        <Border Width="17" Height="10" CornerRadius="4" Background="#A978E8" Margin="3,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock Text="Synthwave ✦" Foreground="#E5E0E8" FontSize="10" FontWeight="SemiBold" Margin="0,7,0,0"/>
                             </StackPanel>
                         </Button>
                     </Border>

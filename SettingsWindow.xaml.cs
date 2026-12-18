@@ -23,7 +23,7 @@ public partial class SettingsWindow : Window
 
     private static bool IsValidTheme(string theme) =>
         theme is "rose" or "lavender" or "ocean" or "sunset" or "forest"
-            or "midnight" or "aurora" or "cyber" or "ember";
+            or "midnight" or "aurora" or "cyber" or "ember" or "neon" or "synthwave";
 
     private void ThemePreview_Click(object sender, RoutedEventArgs e)
     {
@@ -47,6 +47,8 @@ public partial class SettingsWindow : Window
         UpdateCard(ThemeAuroraCard, SelectedTheme == "aurora", "#72CFC1");
         UpdateCard(ThemeCyberCard, SelectedTheme == "cyber", "#7E88F6");
         UpdateCard(ThemeEmberCard, SelectedTheme == "ember", "#E39A63");
+        UpdateCard(ThemeNeonCard, SelectedTheme == "neon", "#6488FF");
+        UpdateCard(ThemeSynthwaveCard, SelectedTheme == "synthwave", "#A978E8");
     }
 
     private static void UpdateCard(System.Windows.Controls.Border card, bool selected, string accentHex)

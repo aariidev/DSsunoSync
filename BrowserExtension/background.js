@@ -64,6 +64,8 @@ async function cacheSunoReport(tabId, payload) {
     title: String(payload.title || "Canción desconocida").slice(0, 120),
     artist: String(payload.artist || "Artista desconocido").slice(0, 100),
     coverUrl: safeCoverUrl(payload.coverUrl),
+    durationSeconds: Math.max(0, Number(payload.durationSeconds) || 0),
+    positionSeconds: Math.max(0, Number(payload.positionSeconds) || 0),
     isPlaying: !!payload.isPlaying,
     diagnosticMessage: String(payload.diagnosticMessage || "").slice(0, 180),
     extensionVersion: String(payload.extensionVersion || "").slice(0, 24),

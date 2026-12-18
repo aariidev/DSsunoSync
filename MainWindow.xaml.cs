@@ -100,7 +100,9 @@ public partial class MainWindow : Window
         ["midnight"] = new("#11172C", "#090B16", "#151A32", "#171C31", "#111423", "#4D63A8", "#7464B7", "#67A7FF", "#A58AFF", "#7C91D4", "#A7A0E8", "#1D2440"),
         ["aurora"] = new("#102128", "#081114", "#171124", "#152126", "#11161C", "#348A96", "#9A5EB5", "#55D8C8", "#D26CCB", "#72CFC1", "#D2A0E8", "#1A2A31"),
         ["cyber"] = new("#16162C", "#090914", "#1C1028", "#1B1930", "#11111E", "#6B63D8", "#C24A99", "#4CE3FF", "#FF5CC8", "#7E88F6", "#FF74B8", "#24243A"),
-        ["ember"] = new("#2A1712", "#100907", "#21100C", "#281A16", "#17100E", "#B75A3C", "#D87B43", "#FF8A4C", "#FFD166", "#E39A63", "#FFC78B", "#382116")
+        ["ember"] = new("#2A1712", "#100907", "#21100C", "#281A16", "#17100E", "#B75A3C", "#D87B43", "#FF8A4C", "#FFD166", "#E39A63", "#FFC78B", "#382116"),
+        ["neon"] = new("#151226", "#090A12", "#21102A", "#1B1830", "#11111D", "#4169D8", "#B83F91", "#35E7FF", "#FF48C4", "#6488FF", "#FF78D2", "#23253D"),
+        ["synthwave"] = new("#291638", "#100B1E", "#35162A", "#261A35", "#15111F", "#8252C8", "#D35378", "#C77DFF", "#FF8C6B", "#A978E8", "#FF9B9B", "#30203F")
     };
 
     private static HttpClient CreateCoverHttpClient()
@@ -352,6 +354,16 @@ public partial class MainWindow : Window
                 first = ParseThemeColor("#16162C");
                 middle = ParseThemeColor("#090914");
                 last = ParseThemeColor("#311044");
+                break;
+            case "neon":
+                first = ParseThemeColor("#151226");
+                middle = ParseThemeColor("#090A12");
+                last = ParseThemeColor("#3A1235");
+                break;
+            case "synthwave":
+                first = ParseThemeColor("#291638");
+                middle = ParseThemeColor("#100B1E");
+                last = ParseThemeColor("#4A1A38");
                 break;
             case "sunset":
                 first = ParseThemeColor("#2D1722");

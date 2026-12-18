@@ -29,16 +29,16 @@ SunoSync conecta la reproducción de [Suno](https://suno.com) con Discord Rich P
 
 | Personalización | Escritorio | Privacidad |
 |:---|:---|:---|
-| Plantillas de texto y nueve paletas que toman matices de la portada. | Menú y tooltip WPF en la bandeja; puede mostrar una sola instancia. | El puente HTTP escucha solamente en `127.0.0.1`. |
+| Plantillas de texto y once paletas que toman matices de la portada. | Menú y tooltip WPF en la bandeja; puede mostrar una sola instancia. | El puente HTTP escucha solamente en `127.0.0.1`. |
 
 ## Novedades destacadas
 
 - **Ambiente basado en la portada:** fondo, brillo, marco y acentos se adaptan a la obra actual.
 - **Vinilo animado:** indicadores visuales mientras la reproducción está activa.
-- **Temas visuales:** nueve paletas animadas, de Rosa noche y Océano hasta Aurora, Cyber y Brasas.
+- **Temas visuales:** once paletas, con fondos animados para Aurora, Cyberpunk, Neón Tokio y Synthwave.
 - **Instancia única:** evita abrir varias copias de SunoSync a la vez.
 - **Actualizador en segundo plano:** busca versiones al iniciar y cada 30 minutos; avisa y pregunta antes de descargar e instalar, evitando preguntas repetidas por una versión rechazada.
-- **Extensión con diagnóstico en vivo:** revisa la app, el permiso local, la señal de Suno y la última canción; reintenta el último reporte si la app no responde.
+- **Extensión con diagnóstico en vivo:** revisa la app, el permiso local, la señal de Suno y la última canción; muestra su progreso en el popup y reintenta el último reporte si la app no responde.
 - **Identidad visual renovada:** el conector del navegador incluye iconos de SunoSync en la barra y en la ficha de extensiones; recárgalo tras actualizar para verlos.
 - **Diálogos animados:** ajustes, utilidades y changelog comparten una salida suave al guardar, cancelar, pulsar × o Escape.
 - **Centro de funciones:** un panel animado reúne accesos a la canción activa, copia de título y artista, prueba de Discord, ajustes visuales y diagnóstico privado.
@@ -98,7 +98,7 @@ SunoSync permite modificar las plantillas que muestran las líneas de Discord.
 
 Las plantillas tienen límites de longitud y una limpieza automática para evitar saltos de línea o texto vacío.
 
-También puedes elegir entre **Rosa noche**, **Lavanda**, **Océano**, **Atardecer**, **Bosque**, **Medianoche**, **Aurora**, **Cyber** y **Brasas**. La portada activa añade matices de color a la paleta.
+También puedes elegir entre **Rosa noche**, **Lavanda**, **Océano**, **Atardecer**, **Bosque**, **Medianoche**, **Aurora**, **Cyberpunk**, **Brasas**, **Neón Tokio** y **Synthwave**. Algunos fondos cambian de color suavemente, y la portada activa añade matices a la paleta.
 
 Para activar la sincronización palabra a palabra, introduce tu clave de SunoAPI.org en **Configuración → Letras sincronizadas**. La clave se cifra con DPAPI para el usuario actual de Windows. SunoAPI.org es un proveedor externo, no una API oficial de Suno, y puede requerir créditos. Si la página no expone el identificador de tarea, SunoSync recurre a LRCLIB automáticamente.
 
@@ -141,7 +141,7 @@ ArideevSunoPresence-Setup-x64-<versión>.exe.sha256
 
 ## Extensión del navegador
 
-El popup comprueba SunoSync y el permiso de red local, informa si Suno está enviando datos y muestra una vista previa de la pista. Tanto el popup como la app permiten copiar un diagnóstico técnico sin título ni artista.
+El popup comprueba SunoSync y el permiso de red local, informa si Suno está enviando datos y muestra una vista previa de la pista con su progreso de reproducción. Tanto el popup como la app permiten copiar un diagnóstico técnico sin título ni artista.
 
 La extensión conserva en `storage.session` el estado más reciente por pestaña de Suno y el último envío pendiente. Si SunoSync no está abierto, reintenta el reporte más reciente con esperas crecientes; no acumula un historial de canciones. La app y la extensión avisan si sus versiones no coinciden. Tras actualizar los archivos de la extensión integrada, recárgala en `brave://extensions`, `chrome://extensions` o `edge://extensions`.
 

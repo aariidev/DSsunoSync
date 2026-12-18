@@ -18,6 +18,10 @@ const coverPlaceholder = document.getElementById("cover-placeholder");
 const trackTitle = document.getElementById("track-title");
 const trackArtist = document.getElementById("track-artist");
 const trackState = document.getElementById("track-state");
+const trackTimeline = document.getElementById("track-timeline");
+const trackProgressFill = document.getElementById("track-progress-fill");
+const trackPosition = document.getElementById("track-position");
+const trackDuration = document.getElementById("track-duration");
 const versionWarning = document.getElementById("version-warning");
 
 let permissionState = "unknown";
@@ -36,6 +40,11 @@ function showStatus(message, kind = "") {
 function setRow(row, valueElement, state, value) {
   row.dataset.state = state;
   valueElement.textContent = value;
+}
+
+function formatTime(seconds) {
+  const totalSeconds = Math.max(0, Math.floor(Number(seconds) || 0));
+  return `${String(Math.floor(totalSeconds / 60)).padStart(2, "0")}:${String(totalSeconds % 60).padStart(2, "0")}`;
 }
 
 async function readLoopbackPermission() {
@@ -83,6 +92,14 @@ function renderTrack(snapshot) {
     ? (report.isPlaying ? "Reproduciendo ahora" : "En pausa")
     : `Última señal hace ${Math.max(1, Math.floor(ageMs / 1000))} s`;
   trackState.style.color = fresh && report.isPlaying ? "#65d8a6" : "#e4b85c";
+  const duration = Math.max(0, Number(report.durationSeconds) || 0);
+  const position = Math.min(duration || Number.POSITIVE_INFINITY, Math.max(0, Number(report.positionSeconds) || 0));
+  const progress = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
+  trackProgressFill.style.width = `${progress}%`;
+  trackTimeline.setAttribute("aria-valuemax", String(Math.floor(duration)));
+  trackTimeline.setAttribute("aria-valuenow", String(Math.floor(position)));
+  trackPosition.textContent = formatTime(position);
+  trackDuration.textContent = duration > 0 ? formatTime(duration) : "--:--";
 
   const nextCover = report.coverUrl || "";
   if (cover.dataset.src !== nextCover) {

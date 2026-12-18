@@ -498,8 +498,8 @@
             <Image.CacheMode><BitmapCache RenderAtScale="0.45"/></Image.CacheMode>
             <Image.Effect><BlurEffect Radius="44" KernelType="Gaussian"/></Image.Effect>
         </Image>
-        <Border Grid.RowSpan="3" Background="#B90B0B10" IsHitTestVisible="False"/>
-        <Ellipse x:Name="AmbientGlow" Grid.RowSpan="3" Width="560" Height="460" Margin="0,-150,-150,0"
+        <Border Grid.RowSpan="3" Background="#A80B0B10" IsHitTestVisible="False"/>
+        <Ellipse x:Name="AmbientGlow" Grid.RowSpan="3" Width="680" Height="560" Margin="0,-165,-190,0"
                  HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False">
             <Ellipse.Fill>
                 <RadialGradientBrush>
