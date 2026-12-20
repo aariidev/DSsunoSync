@@ -29,7 +29,7 @@ public sealed class LyricsService
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd(
-            "SunoSync/1.1.6 (https://github.com/aariidev/DSsunoSync)");
+            "SunoSync/1.1.7 (https://github.com/aariidev/DSsunoSync)");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
         return client;
     }

@@ -896,7 +896,7 @@ public partial class MainWindow : Window
         extensionVersion = new Version(extensionVersion.Major, extensionVersion.Minor, Math.Max(0, extensionVersion.Build));
         if (extensionVersion == appVersion) return null;
         return extensionVersion < appVersion
-            ? $"Ari, la extensión v{extensionVersion} está desactualizada. Actualiza la app y recárgala desde brave://extensions, chrome://extensions o edge://extensions."
+            ? $"Ari, la extensión v{extensionVersion} está desactualizada. Recárgala una vez desde brave://extensions, chrome://extensions o edge://extensions; las siguientes versiones se actualizarán automáticamente junto a SunoSync."
             : $"Ari, la app v{appVersion} es anterior a la extensión v{extensionVersion}. Actualiza SunoSync para que coincidan.";
     }
 
@@ -2371,7 +2371,7 @@ public partial class MainWindow : Window
             return;
         }
         Process.Start(new ProcessStartInfo("explorer.exe", ExtensionPath) { UseShellExecute = true });
-        System.Windows.MessageBox.Show($"Ari, vamos a conectar el navegador en unos pasos:\n\n1. Abre brave://extensions (Brave), chrome://extensions (Chrome) o edge://extensions (Edge).\n2. Activa Modo de desarrollador.\n3. Pulsa Cargar descomprimida.\n4. Selecciona la carpeta que se acaba de abrir en el Explorador.\n5. Si la extensión ya estaba instalada, pulsa Recargar.\n6. Pulsa el icono de Arideev en la barra del navegador y luego «Conectar con Arideev».\n7. Si el navegador pregunta por acceso local / loopback, pulsa «Permitir».\n8. Recarga Suno (Ctrl+R) y vuelve a reproducir la canción.\n\n¡Listo! Solo hay que hacer esto una vez en cada navegador.", "Conectar Suno con Ari", MessageBoxButton.OK, MessageBoxImage.Information);
+        System.Windows.MessageBox.Show($"Ari, vamos a conectar el navegador en unos pasos:\n\n1. Abre brave://extensions (Brave), chrome://extensions (Chrome) o edge://extensions (Edge).\n2. Activa Modo de desarrollador.\n3. Pulsa Cargar descomprimida.\n4. Selecciona la carpeta que se acaba de abrir en el Explorador.\n5. Si vienes de una versión anterior a 1.1.7 y la extensión ya estaba instalada, pulsa Recargar una vez para activar las actualizaciones automáticas.\n6. Pulsa el icono de Arideev en la barra del navegador y luego «Conectar con Arideev».\n7. Si el navegador pregunta por acceso local / loopback, pulsa «Permitir».\n8. Recarga Suno (Ctrl+R) y vuelve a reproducir la canción.\n\n¡Listo! Solo hay que hacer esto una vez en cada navegador.", "Conectar Suno con Ari", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private async Task ExitApplicationAsync(bool installUpdate = false)

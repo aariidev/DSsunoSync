@@ -1,8 +1,11 @@
 "use strict";
 
 const LOCAL_TRACK_URL = "http://127.0.0.1:47831/track";
+const LOCAL_HEALTH_URL = "http://127.0.0.1:47831/health";
 const BRIDGE_AUTH_TOKEN = "__SUNOSYNC_BRIDGE_TOKEN__";
 const RETRY_ALARM = "ARIDEEV_RETRY_LATEST_TRACK";
+const APP_UPDATE_ALARM = "ARIDEEV_CHECK_APP_UPDATE";
+const APP_UPDATE_CHECK_INTERVAL_MINUTES = 1;
 const SESSION_KEYS = {
   bridge: "bridgeStatus",
   reports: "sunoReportsByTab",
@@ -10,6 +13,65 @@ const SESSION_KEYS = {
 };
 
 let trackQueue = Promise.resolve();
+let appUpdateCheckInFlight = false;
+
+function compareVersions(left, right) {
+  const parse = value => {
+    const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(value || ""));
+    return match ? match.slice(1).map(Number) : null;
+  };
+  const leftParts = parse(left);
+  const rightParts = parse(right);
+  if (!leftParts || !rightParts) return 0;
+
+  for (let index = 0; index < leftParts.length; index++) {
+    if (leftParts[index] !== rightParts[index])
+      return leftParts[index] > rightParts[index] ? 1 : -1;
+  }
+  return 0;
+}
+
+async function ensureAppUpdateAlarm() {
+  if (await chrome.alarms.get(APP_UPDATE_ALARM)) return;
+  await chrome.alarms.create(APP_UPDATE_ALARM, {
+    delayInMinutes: APP_UPDATE_CHECK_INTERVAL_MINUTES,
+    periodInMinutes: APP_UPDATE_CHECK_INTERVAL_MINUTES
+  });
+}
+
+async function checkForAppUpdate() {
+  if (appUpdateCheckInFlight) return;
+  appUpdateCheckInFlight = true;
+  try {
+    const response = await fetch(LOCAL_HEALTH_URL, {
+      method: "GET",
+      mode: "cors",
+      cache: "no-store",
+      targetAddressSpace: "loopback"
+    });
+    if (!response.ok) return;
+
+    const health = await response.json();
+    const extensionVersion = chrome.runtime.getManifest().version;
+    if (health?.ok && compareVersions(health.version, extensionVersion) > 0) {
+      console.info(`[SunoSync] La app v${health.version} está lista; recargando la extensión v${extensionVersion}.`);
+      chrome.runtime.reload();
+    }
+  } catch (error) {
+    console.debug("[SunoSync] No se pudo comprobar si hay una actualización de la extensión:", error);
+  } finally {
+    appUpdateCheckInFlight = false;
+  }
+}
+
+function scheduleAppUpdateCheck() {
+  ensureAppUpdateAlarm().catch(error =>
+    console.error("[SunoSync] No se pudo programar la comprobación de actualizaciones:", error));
+}
+
+chrome.runtime.onInstalled.addListener(scheduleAppUpdateCheck);
+chrome.runtime.onStartup.addListener(scheduleAppUpdateCheck);
+scheduleAppUpdateCheck();
 
 async function postToDesktop(payload) {
   const response = await fetch(LOCAL_TRACK_URL, {
@@ -182,6 +244,10 @@ async function flushPendingTrack() {
 }
 
 chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === APP_UPDATE_ALARM) {
+    void checkForAppUpdate();
+    return;
+  }
   if (alarm.name !== RETRY_ALARM) return;
   trackQueue = trackQueue.then(flushPendingTrack).catch(error => {
     console.error("[Arideev Suno Presence] Falló el reintento local:", String(error));
