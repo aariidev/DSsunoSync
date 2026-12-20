@@ -8,7 +8,6 @@ public partial class DeveloperMenuWindow : Window
     public bool OpenChangelogsRequested { get; private set; }
     public bool OpenConfigFolderRequested { get; private set; }
     public bool OpenExtensionRequested { get; private set; }
-    public bool CheckUpdatesRequested { get; private set; }
     public bool OpenCurrentTrackRequested { get; private set; }
     public bool CopyCurrentTrackRequested { get; private set; }
     public bool TestDiscordRequested { get; private set; }
@@ -75,9 +74,6 @@ public partial class DeveloperMenuWindow : Window
 
     private void OpenExtension_Click(object sender, RoutedEventArgs e) =>
         RequestAction(() => OpenExtensionRequested = true);
-
-    private void CheckUpdates_Click(object sender, RoutedEventArgs e) =>
-        RequestAction(() => CheckUpdatesRequested = true);
 
     private void RequestAction(Action markRequested)
     {

@@ -27,6 +27,9 @@
     <GeometryGroup x:Key="IconRefresh">
         <PathGeometry Figures="M 19,8 L 21,8 L 21,5 M 21,8 C 19,5.5 16,4 13,4 C 8,4 5,7 4,10 M 5,16 L 3,16 L 3,19 M 3,16 C 5,18.5 8,20 11,20 C 16,20 19,17 20,14"/>
     </GeometryGroup>
+    <GeometryGroup x:Key="IconUpdate">
+        <PathGeometry Figures="M 12,3 L 12,14 M 8,10 L 12,14 L 16,10 M 5,16 L 5,20 L 19,20 L 19,16"/>
+    </GeometryGroup>
     <GeometryGroup x:Key="IconExternalLink">
         <PathGeometry Figures="M 13,4 L 20,4 L 20,11 M 20,4 L 11,13 M 18,13 L 18,19 L 5,19 L 5,6 L 11,6"/>
     </GeometryGroup>

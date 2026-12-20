@@ -37,19 +37,19 @@ SunoSync conecta la reproducción de [Suno](https://suno.com) con Discord Rich P
 - **Vinilo animado:** indicadores visuales mientras la reproducción está activa.
 - **Temas visuales:** once paletas, con fondos animados para Aurora, Cyberpunk, Neón Tokio y Synthwave.
 - **Instancia única:** evita abrir varias copias de SunoSync a la vez.
-- **Actualizador en segundo plano:** busca versiones al iniciar y cada 30 minutos; avisa y pregunta antes de descargar e instalar, evitando preguntas repetidas por una versión rechazada.
+- **Centro de actualizaciones:** su propio menú y ventana temática muestran notas, progreso de descarga y estado; valida SHA-256 antes de instalar. La comprobación automática avisa al detectar una nueva versión.
 - **Extensión con diagnóstico en vivo:** revisa la app, el permiso local, la señal de Suno y la última canción; muestra su progreso en el popup y reintenta el último reporte si la app no responde.
 - **Identidad visual renovada:** el conector del navegador incluye iconos de SunoSync en la barra y en la ficha de extensiones; recárgalo tras actualizar para verlos.
 - **Diálogos animados:** ajustes, utilidades y changelog comparten una salida suave al guardar, cancelar, pulsar × o Escape.
 - **Centro de funciones:** un panel animado reúne accesos a la canción activa, copia de título y artista, prueba de Discord, ajustes visuales y diagnóstico privado.
-- **Menú Ari Developer opcional:** panel privado con icono `</>` y submenús de diagnóstico y mantenimiento; solo aparece para la cuenta configurada localmente.
+- **Menú Ari Developer opcional:** panel privado con icono `</>` y herramientas de diagnóstico, prueba RPC, reinicio del puente, carpetas de soporte y copia de información técnica sin secretos; solo aparece para la cuenta configurada localmente.
 - **Navegación por paneles:** reproductor, estado, funciones, configuración y Ari Dev Tools tienen accesos directos con iconos distintivos; cada panel organiza sus acciones en secciones desplegables animadas.
 - **Prioridad moderada:** SunoSync usa la clase de proceso `AboveNormal` sin requerir privilegios de administrador ni alterar el programador de inicio de Windows.
 - **Puente local autenticado:** cada instalación genera un token privado para autorizar los reportes de la extensión y limita conexiones simultáneas y solicitudes lentas.
 - **Letras en tiempo real:** sincroniza y anima cada palabra con SunoAPI.org cuando hay clave e identificadores disponibles; si no, usa LRCLIB como alternativa por línea.
 - **Bandeja nativa de WPF:** menú contextual acorde al tema y tooltip que muestra la canción actual; doble clic abre la ventana.
 - **Vista de letras con MVVM:** mantiene la carga, el estado y la sincronización de letras fuera de la ventana principal.
-- **Instalador inteligente:** detecta instalaciones existentes, evita downgrades, permite reinstalar la misma versión y cierra la app para actualizar.
+- **Instalador temático e inteligente:** interfaz en tonos oscuros y acentos SunoSync; detecta instalaciones existentes, evita downgrades, permite reinstalar la misma versión y cierra la app para actualizar.
 
 ## Inicio rápido
 
@@ -124,7 +124,7 @@ Discord Desktop
 
 ## Actualizaciones
 
-SunoSync consulta GitHub Releases al iniciar y, mientras permanece abierto, cada 30 minutos. Si detecta una versión nueva, muestra una notificación y pregunta si quieres actualizar. Al aceptar, descarga el instalador x64, valida su SHA-256, lo instala y vuelve a abrir la aplicación. Si la rechazas, no vuelve a preguntarte por esa misma versión en segundo plano; puedes revisarla manualmente desde la aplicación.
+SunoSync consulta GitHub Releases al iniciar y, mientras permanece abierto, cada 30 minutos. El menú **Actualizaciones** reúne la versión instalada, el estado, el progreso, la búsqueda manual y la instalación pendiente. Si detecta una versión nueva, muestra una ventana temática con sus notas y pregunta si quieres actualizar. Al aceptar, descarga el instalador x64, valida su SHA-256, lo instala y vuelve a abrir la aplicación. Si la rechazas, no vuelve a preguntarte por esa misma versión en segundo plano; puedes revisarla manualmente desde ese menú.
 
 La descarga se verifica con SHA-256 antes de ejecutarse. Después de actualizar:
 

@@ -10,7 +10,6 @@ public partial class AriDeveloperMenuWindow : Window
     public bool RestartBridgeRequested { get; private set; }
     public bool OpenExtensionRequested { get; private set; }
     public bool OpenConfigRequested { get; private set; }
-    public bool CheckUpdatesRequested { get; private set; }
 
     public AriDeveloperMenuWindow()
     {
@@ -39,9 +38,6 @@ public partial class AriDeveloperMenuWindow : Window
 
     private void OpenConfig_Click(object sender, RoutedEventArgs e) =>
         RequestAction(() => OpenConfigRequested = true);
-
-    private void CheckUpdates_Click(object sender, RoutedEventArgs e) =>
-        RequestAction(() => CheckUpdatesRequested = true);
 
     private void RequestAction(Action markRequested)
     {

@@ -98,7 +98,7 @@
 
                         <StackPanel x:Name="UtilitiesSection" Margin="0,16,0,0">
                             <TextBlock Text="HERRAMIENTAS" Foreground="#898492" FontSize="8" FontFamily="Consolas" Margin="2,0,0,8"/>
-                            <UniformGrid Columns="3" Rows="1">
+                            <UniformGrid Columns="2" Rows="1">
                                 <Button Click="OpenExtension_Click" Background="Transparent" Padding="4" Margin="0,0,6,0">
                                     <Border Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="#393440" BorderThickness="1" CornerRadius="11" Padding="10">
                                         <StackPanel>
@@ -112,14 +112,6 @@
                                         <StackPanel>
                                             <Path Data="{StaticResource IconSettings}" Style="{StaticResource IconPathStyle}" Width="19" Height="19" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Left"/>
                                             <TextBlock Text="Configuración" Foreground="#E9E4EC" FontSize="9" FontWeight="SemiBold" Margin="0,8,0,0"/>
-                                        </StackPanel>
-                                    </Border>
-                                </Button>
-                                <Button Click="CheckUpdates_Click" Background="Transparent" Padding="4">
-                                    <Border Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="#393440" BorderThickness="1" CornerRadius="11" Padding="10">
-                                        <StackPanel>
-                                            <Path Data="{StaticResource IconRefresh}" Style="{StaticResource IconPathStyle}" Width="19" Height="19" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Left"/>
-                                            <TextBlock Text="Actualizaciones" Foreground="#E9E4EC" FontSize="9" FontWeight="SemiBold" Margin="0,8,0,0"/>
                                         </StackPanel>
                                     </Border>
                                 </Button>

@@ -23,7 +23,7 @@ namespace ArideevSunoPresence;
 
 public partial class MainWindow : Window
 {
-    private enum DrawerSection { Settings, Player, System, Functions, Developer }
+    private enum DrawerSection { Settings, Player, System, Updates, Functions, Developer }
 
     private const string StartupValueName = "Arideev Suno Presence";
     private const string StartInBackgroundArgument = "--background";
@@ -45,7 +45,6 @@ public partial class MainWindow : Window
     private string? _lastCoverUrl;
     private TaskbarIcon? _tray;
     private MenuItem? _trayPresenceItem;
-    private MenuItem? _trayInstallUpdateItem;
     private TextBlock? _trayTooltipTrack;
     private TextBlock? _trayTooltipMeta;
     private sealed class BrowserTrackState
@@ -192,6 +191,9 @@ public partial class MainWindow : Window
     private string SettingsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Arideev", "SunoPresence", "settings.json");
     // The extension is embedded in the EXE and extracted to a writable per-user directory on first launch.
     private string ExtensionPath => Path.Combine(Path.GetDirectoryName(SettingsPath)!, "BrowserExtension");
+    private string UpdateDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Arideev", "SunoPresence", "Updates");
 
     private void EnsureExtensionFiles()
     {
@@ -572,16 +574,6 @@ public partial class MainWindow : Window
         trayMenu.Items.Add(_trayPresenceItem);
         AddItem("Abrir Suno", OpenSuno);
         AddItem("Probar conexión con Discord", () => _ = TestDiscordFromTrayAsync());
-        AddItem("Comprobar actualizaciones", () => _ = CheckForUpdatesAsync(_updateCheckCancellation.Token, notifyInTray: true));
-        _trayInstallUpdateItem = new MenuItem
-        {
-            Header = "Instalar actualización y salir",
-            IsEnabled = false,
-            Visibility = Visibility.Collapsed,
-            Style = menuItemStyle
-        };
-        _trayInstallUpdateItem.Click += (_, _) => _ = ExitApplicationAsync(installUpdate: true);
-        trayMenu.Items.Add(_trayInstallUpdateItem);
         AddSeparator();
         AddItem("Salir", () => _ = ExitApplicationAsync());
 
@@ -1581,7 +1573,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task CheckForUpdatesAsync(CancellationToken cancellationToken, bool notifyInTray = false, bool automatic = false)
+    private async Task CheckForUpdatesAsync(CancellationToken cancellationToken, bool automatic = false)
     {
         if (!IsInstalledBuild())
         {
@@ -1599,12 +1591,6 @@ public partial class MainWindow : Window
             }
             _pendingUpdateInstaller = null;
             InstallUpdateButton.Visibility = Visibility.Collapsed;
-            if (_trayInstallUpdateItem is not null)
-            {
-                _trayInstallUpdateItem.IsEnabled = false;
-                _trayInstallUpdateItem.Visibility = Visibility.Collapsed;
-            }
-
             UpdateStatus.Text = automatic ? "Ari, estoy buscando novedades…" : "Ari, buscando una nueva versión…";
             UpdateDetailsText.Text = "Consultando las publicaciones de GitHub…";
             UpdateProgress.Value = 0;
@@ -1641,17 +1627,15 @@ public partial class MainWindow : Window
                 case UpdateCheckStatus.NoRelease:
                     UpdateStatus.Text = "Ari, todavía no hay versiones publicadas.";
                     UpdateDetailsText.Text = "En cuanto salga una, te aviso por aquí.";
-                    if (notifyInTray && _settings.NotifyOnUpdates) ShowTrayNotification("SunoSync", "Ari, todavía no hay versiones publicadas.");
                     break;
                 case UpdateCheckStatus.UpToDate:
                     UpdateStatus.Text = $"Ari, ya tienes la versión {result.Version}.";
                     UpdateDetailsText.Text = "Todo al día; puedes seguir escuchando.";
-                    if (notifyInTray && _settings.NotifyOnUpdates) ShowTrayNotification("SunoSync", $"Ari, ya tienes la versión {result.Version}.");
                     break;
                 case UpdateCheckStatus.Declined:
                     UpdateStatus.Text = $"Ari, la versión {result.Version} está disponible.";
                     UpdateDetailsText.Text = automatic && string.Equals(_settings.LastDeclinedUpdateVersion, result.Version?.ToString(), StringComparison.OrdinalIgnoreCase)
-                        ? "Ya me dijiste que no por ahora. Puedes volver a preguntarme desde «Comprobar actualizaciones»."
+                        ? "Ya me dijiste que no por ahora. Puedes volver a buscarla desde el menú «Actualizaciones»."
                         : "La actualización queda pendiente; puedes buscarla de nuevo cuando quieras.";
                     break;
                 case UpdateCheckStatus.Downloaded:
@@ -1673,11 +1657,6 @@ public partial class MainWindow : Window
                         UpdateStatus.Text = $"Ari, la actualización {result.Version} está lista";
                         UpdateDetailsText.Text = AppendReleaseNotes("¡Listo, Ari! Descarga completada y SHA-256 verificado.", result.ReleaseNotes);
                         InstallUpdateButton.Visibility = Visibility.Visible;
-                        if (_trayInstallUpdateItem is not null)
-                        {
-                            _trayInstallUpdateItem.IsEnabled = true;
-                            _trayInstallUpdateItem.Visibility = Visibility.Visible;
-                        }
                     }
                     break;
             }
@@ -1712,33 +1691,8 @@ public partial class MainWindow : Window
             && !string.Equals(_settings.LastNotifiedUpdateVersion, version, StringComparison.OrdinalIgnoreCase))
             ShowTrayNotification("Hay una versión nueva", $"Ari, encontré la versión {version}. Te preguntaré si quieres actualizar.");
 
-        var releaseNotes = (update.ReleaseNotes ?? "").Trim();
-        if (releaseNotes.Length > 700) releaseNotes = releaseNotes[..700] + "…";
-        var notesText = string.IsNullOrWhiteSpace(releaseNotes)
-            ? "Mejoras y correcciones para que SunoSync siga funcionando de maravilla."
-            : releaseNotes;
-        var message = string.Join(Environment.NewLine,
-            "╭──────────────────────────────────────╮",
-            "│        ¡HAY UNA ACTUALIZACIÓN!       │",
-            "╰──────────────────────────────────────╯",
-            "",
-            $"               SUNOSYNC · v{version}",
-            "────────────────────────────────────────",
-            "✦  NOVEDADES",
-            notesText,
-            "",
-            "────────────────────────────────────────",
-            "¿Quieres descargar e instalarla ahora?",
-            "La aplicación se reiniciará al terminar.",
-            "",
-            "Sí, actualizar ahora  ·  No, más tarde");
-        var answer = System.Windows.MessageBox.Show(
-            message,
-            "Actualización disponible · SunoSync",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question,
-            MessageBoxResult.No);
-        var accepted = answer == MessageBoxResult.Yes;
+        var prompt = new UpdatePromptWindow(version, update.ReleaseNotes) { Owner = this };
+        var accepted = prompt.ShowDialog() == true;
 
         _settings.LastNotifiedUpdateVersion = version;
         _settings.LastDeclinedUpdateVersion = accepted ? "" : version;
@@ -1928,6 +1882,11 @@ public partial class MainWindow : Window
 
     private void OpenSystemMenu_Click(object sender, RoutedEventArgs e) => ToggleMenuDrawer(DrawerSection.System);
 
+    private void OpenUpdatesMenu_Click(object sender, RoutedEventArgs e) => ToggleMenuDrawer(DrawerSection.Updates);
+
+    private void OpenReleasePage_Click(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo("https://github.com/aariidev/DSsunoSync/releases") { UseShellExecute = true });
+
     private void CloseMenuDrawer_Click(object sender, RoutedEventArgs e) => CloseSettingsDrawer();
 
     private void MenuOpenCurrentTrack_Click(object sender, RoutedEventArgs e) => OpenCurrentTrackFromMenu();
@@ -1981,10 +1940,49 @@ public partial class MainWindow : Window
         Process.Start(new ProcessStartInfo("explorer.exe", configDirectory) { UseShellExecute = true });
     }
 
-    private void PrivateDeveloperCheckUpdates_Click(object sender, RoutedEventArgs e)
+    private void PrivateDeveloperOpenUpdates_Click(object sender, RoutedEventArgs e)
     {
-        if (IsExclusiveDeveloper)
-            _ = CheckForUpdatesAsync(_updateCheckCancellation.Token, notifyInTray: true);
+        if (!IsExclusiveDeveloper) return;
+        Directory.CreateDirectory(UpdateDirectory);
+        Process.Start(new ProcessStartInfo("explorer.exe", UpdateDirectory) { UseShellExecute = true });
+    }
+
+    private void PrivateDeveloperCopyEnvironment_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsExclusiveDeveloper) return;
+        try
+        {
+            var report = string.Join(Environment.NewLine,
+                "SunoSync · Información técnica",
+                $"Aplicación: {GetCurrentAppVersionText()}",
+                $"Windows: {Environment.OSVersion.VersionString}",
+                $"Arquitectura del proceso: {(Environment.Is64BitProcess ? "x64" : "x86")}",
+                $".NET: {Environment.Version}",
+                $"Extensión integrada: {GetExtensionVersion()}",
+                $"Puente local: {(_bridge is null ? "detenido" : "activo")}");
+            System.Windows.Clipboard.SetText(report);
+            SetAnimatedText(LogText, "Ari, copié la información técnica sin claves ni datos de escucha.");
+        }
+        catch (Exception ex)
+        {
+            SetAnimatedText(LogText, AriMessages.Error($"no pude copiar la información del entorno: {ex.Message}"));
+        }
+    }
+
+    private string GetExtensionVersion()
+    {
+        var manifestPath = Path.Combine(ExtensionPath, "manifest.json");
+        if (!File.Exists(manifestPath)) return "no extraída";
+        using var manifest = JsonDocument.Parse(File.ReadAllText(manifestPath));
+        return manifest.RootElement.TryGetProperty("version", out var version)
+            ? version.GetString() ?? "desconocida"
+            : "desconocida";
+    }
+
+    private void PrivateDeveloperOpenRepository_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsExclusiveDeveloper) return;
+        Process.Start(new ProcessStartInfo("https://github.com/aariidev/DSsunoSync") { UseShellExecute = true });
     }
 
     private void OpenCurrentTrackFromMenu()
@@ -2109,13 +2107,15 @@ public partial class MainWindow : Window
         MenuRail.Visibility = isSettings ? Visibility.Collapsed : Visibility.Visible;
         PlayerMenuPage.Visibility = section == DrawerSection.Player ? Visibility.Visible : Visibility.Collapsed;
         SystemMenuPage.Visibility = section == DrawerSection.System ? Visibility.Visible : Visibility.Collapsed;
+        UpdatesMenuPage.Visibility = section == DrawerSection.Updates ? Visibility.Visible : Visibility.Collapsed;
         FunctionsMenuPage.Visibility = section == DrawerSection.Functions ? Visibility.Visible : Visibility.Collapsed;
         DeveloperMenuPage.Visibility = section == DrawerSection.Developer ? Visibility.Visible : Visibility.Collapsed;
 
         var (title, eyebrow, subtitle, iconKey) = section switch
         {
             DrawerSection.Player => ("Reproductor", "TU ESCUCHA  /  ATAJOS", "Pista actual, Suno y navegación.", "IconMusicNote"),
-            DrawerSection.System => ("Estado del sistema", "ARI, TODO EN ORDEN", "Conexiones, diagnóstico y versiones.", "IconWaveform"),
+            DrawerSection.System => ("Estado del sistema", "ARI, TODO EN ORDEN", "Conexiones y diagnóstico.", "IconWaveform"),
+            DrawerSection.Updates => ("Actualizaciones", "SUNOSYNC  /  VERSIONES", "Descarga verificada y novedades.", "IconUpdate"),
             DrawerSection.Functions => ("Más funciones", "SUNOSYNC  /  ATAJOS", "Accesos rápidos y herramientas útiles.", "IconGrid"),
             DrawerSection.Developer => ("Ari Dev Tools", "ARI DEVELOPER  /  PRIVADO", "Herramientas exclusivas de desarrollador.", ""),
             _ => ("Configuración", "PERSONALIZA TU PRESENCIA", "Discord, notificaciones y plantillas.", "IconSettings")
@@ -2147,11 +2147,13 @@ public partial class MainWindow : Window
     {
         SetHeaderMenuButtonState(PlayerMenuButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Player);
         SetHeaderMenuButtonState(SystemMenuButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.System);
+        SetHeaderMenuButtonState(UpdatesMenuButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Updates);
         SetHeaderMenuButtonState(MoreFunctionsButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Functions);
         SetHeaderMenuButtonState(SettingsDrawerButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Settings);
         SetHeaderMenuButtonState(PrivateDeveloperMenuButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Developer);
         PlayerMenuButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Player ? "Cerrar reproductor" : "Reproductor";
         SystemMenuButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.System ? "Cerrar estado del sistema" : "Estado del sistema";
+        UpdatesMenuButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Updates ? "Cerrar actualizaciones" : "Actualizaciones";
         MoreFunctionsButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Functions ? "Cerrar más funciones" : "Más funciones";
         SettingsDrawerButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Settings ? "Cerrar configuración" : "Configuración";
         PrivateDeveloperMenuButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Developer ? "Cerrar Ari Dev Tools" : "Ari Dev Tools";

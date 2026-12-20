@@ -92,15 +92,6 @@
                                         </StackPanel>
                                     </Border>
                                 </Button>
-                                <Button x:Name="CheckUpdatesDialogButton" Click="CheckUpdates_Click" Background="Transparent" Padding="4">
-                                    <Border Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="#393440" BorderThickness="1" CornerRadius="12" Padding="12">
-                                        <StackPanel>
-                                            <Path Data="{StaticResource IconRefresh}" Style="{StaticResource IconPathStyle}" Width="20" Height="20" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Left"/>
-                                            <TextBlock Text="Buscar updates" Foreground="#F5F2F7" FontSize="11" FontWeight="SemiBold" Margin="0,11,0,0"/>
-                                            <TextBlock Text="Comprobar nueva versión" Foreground="#928D9B" FontSize="9" Margin="0,3,0,0"/>
-                                        </StackPanel>
-                                    </Border>
-                                </Button>
                             </UniformGrid>
                         </Grid>
 

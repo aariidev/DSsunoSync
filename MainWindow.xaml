@@ -522,8 +522,11 @@
                     <Button x:Name="PlayerMenuButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#211B26" BorderBrush="#3A303C" Click="OpenPlayerMenu_Click" ToolTip="Reproductor y pista actual">
                         <Path Data="{StaticResource IconMusicNote}" Style="{StaticResource IconPathStyle}" Width="19" Height="19" Stroke="{DynamicResource ThemeAccentStrongBrush}"/>
                     </Button>
-                    <Button x:Name="SystemMenuButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#211B26" BorderBrush="#3A303C" Click="OpenSystemMenu_Click" ToolTip="Estado del sistema y actualizaciones">
+                    <Button x:Name="SystemMenuButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#211B26" BorderBrush="#3A303C" Click="OpenSystemMenu_Click" ToolTip="Estado del sistema">
                         <Path Data="{StaticResource IconWaveform}" Style="{StaticResource IconPathStyle}" Width="19" Height="19" Stroke="{DynamicResource ThemeAccentStrongBrush}"/>
+                    </Button>
+                    <Button x:Name="UpdatesMenuButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#211B26" BorderBrush="#3A303C" Click="OpenUpdatesMenu_Click" ToolTip="Actualizaciones">
+                        <Path Data="{StaticResource IconUpdate}" Style="{StaticResource IconPathStyle}" Width="19" Height="19" Stroke="{DynamicResource ThemeAccentStrongBrush}"/>
                     </Button>
                     <Button x:Name="MoreFunctionsButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#211B26" BorderBrush="#3A303C" Click="OpenDeveloperMenu_Click" ToolTip="Más funciones">
                         <Path Data="{StaticResource IconGrid}" Style="{StaticResource IconPathStyle}" Width="18" Height="18" Stroke="{DynamicResource ThemeAccentStrongBrush}"/>
@@ -805,16 +808,6 @@
                                 <Button Content="Configurar extensión  →" Click="OpenExtensionPage_Click" Background="#1A1921" BorderBrush="#302D39" Foreground="#B8AEBD" FontSize="9" Padding="8,8"/>
                                 <Button Grid.Column="2" Content="Copiar diagnóstico" Click="CopyDiagnostics_Click" Background="#1A1921" BorderBrush="#302D39" Foreground="#B8AEBD" FontSize="9" Padding="8,8"/>
                             </Grid>
-                            <Grid Margin="0,8,0,0">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <TextBlock x:Name="UpdateStatus" Text="Ari, comprobando actualizaciones…" Foreground="#777380" FontSize="9" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                <Button x:Name="CheckUpdatesButton" Grid.Column="1" Click="CheckUpdates_Click" Background="Transparent" BorderThickness="0" Padding="5,0" ToolTip="Comprobar actualizaciones">
-                                    <Path Data="{StaticResource IconRefresh}" Style="{StaticResource IconPathStyle}" Width="16" Height="16" Stroke="#A9A2B0"/>
-                                </Button>
-                            </Grid>
-                            <ProgressBar x:Name="UpdateProgress" Height="4" Margin="0,5,0,0" Minimum="0" Maximum="100" Value="0" Foreground="{DynamicResource ProgressFill}" Visibility="Collapsed"/>
-                            <TextBlock x:Name="UpdateDetailsText" Text="El instalador se verifica con SHA-256 antes de instalarse." Foreground="#777380" FontSize="9" TextWrapping="Wrap" MaxHeight="50" Margin="0,5,0,0"/>
-                            <Button x:Name="InstallUpdateButton" Content="Instalar actualización y salir" Click="InstallUpdate_Click" Background="#26242D" BorderBrush="#34313B" Foreground="#E5E0E8" FontSize="10" Padding="9,8" Margin="0,7,0,0" Visibility="Collapsed"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -891,20 +884,6 @@
                         <Expander Style="{StaticResource DrawerMenuExpanderStyle}">
                             <Expander.Header>
                                 <StackPanel Orientation="Horizontal">
-                                    <Path Data="{StaticResource IconRefresh}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,9,0"/>
-                                    <TextBlock Text="Actualizaciones" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Expander.Header>
-                            <StackPanel>
-                                <TextBlock Text="{Binding ElementName=UpdateStatus, Path=Text}" Foreground="#C9C4D0" FontSize="10" TextWrapping="Wrap"/>
-                                <TextBlock Text="{Binding ElementName=UpdateDetailsText, Path=Text}" Foreground="#8C8795" FontSize="9" TextWrapping="Wrap" Margin="0,4,0,8"/>
-                                <Button Content="Buscar actualizaciones" Click="CheckUpdates_Click" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" Padding="9,8"/>
-                                <Button Content="Instalar actualización" Click="InstallUpdate_Click" Visibility="{Binding ElementName=InstallUpdateButton, Path=Visibility}" Background="#26242D" Foreground="#E5E0E8" FontSize="9" Padding="9,8" Margin="0,7,0,0"/>
-                            </StackPanel>
-                        </Expander>
-                        <Expander Style="{StaticResource DrawerMenuExpanderStyle}">
-                            <Expander.Header>
-                                <StackPanel Orientation="Horizontal">
                                     <Path Data="{StaticResource IconCopy}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,9,0"/>
                                     <TextBlock Text="Diagnóstico" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 </StackPanel>
@@ -963,7 +942,42 @@
                             </Expander.Header>
                             <StackPanel>
                                 <Button Content="Copiar diagnóstico" Click="CopyDiagnostics_Click" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" Padding="9,8"/>
-                                <Button Content="Buscar actualizaciones" Click="CheckUpdates_Click" Background="#211D25" Foreground="#C7C0CD" FontSize="9" Padding="9,8" Margin="0,7,0,0"/>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+
+                    <StackPanel x:Name="UpdatesMenuPage" Visibility="Collapsed">
+                        <Border Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="14" Padding="15" Margin="0,0,0,9">
+                            <StackPanel>
+                                <TextBlock Text="SUNOSYNC  /  CANAL ESTABLE" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="8" FontFamily="Consolas"/>
+                                <TextBlock Text="VERSIÓN INSTALADA" Foreground="#8C8795" FontSize="8" FontFamily="Consolas" Margin="0,10,0,0"/>
+                                <TextBlock Text="{Binding ElementName=VersionText, Path=Text}" Foreground="#D8D2DE" FontSize="10" Margin="0,3,0,0"/>
+                                <TextBlock x:Name="UpdateStatus" Text="Ari, las actualizaciones se comprueban automáticamente." Foreground="#F5F2F7" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                                <ProgressBar x:Name="UpdateProgress" Height="5" Margin="0,10,0,0" Minimum="0" Maximum="100" Value="0" Foreground="{DynamicResource ProgressFill}" Visibility="Collapsed"/>
+                                <TextBlock x:Name="UpdateDetailsText" Text="Las descargas se verifican con SHA-256 antes de instalarse." Foreground="#9C96A4" FontSize="9" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Button x:Name="CheckUpdatesButton" Content="Buscar actualizaciones" Click="CheckUpdates_Click" Background="{DynamicResource PrimaryFill}" Foreground="White" FontSize="10" Padding="11,10"/>
+                        <Button x:Name="InstallUpdateButton" Content="Instalar actualización y reiniciar" Click="InstallUpdate_Click" Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="10" Padding="11,9" Margin="0,8,0,0" Visibility="Collapsed"/>
+                        <Expander Style="{StaticResource DrawerMenuExpanderStyle}" IsExpanded="True">
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconUpdate}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,9,0"/>
+                                    <TextBlock Text="Actualizador seguro" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <TextBlock Text="SunoSync consulta GitHub, descarga el instalador oficial y valida su SHA-256. La aplicación se cierra durante la instalación y vuelve a abrirse al terminar." Foreground="#AAA4B1" FontSize="9" TextWrapping="Wrap" LineHeight="15"/>
+                        </Expander>
+                        <Expander Style="{StaticResource DrawerMenuExpanderStyle}">
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconExternalLink}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,9,0"/>
+                                    <TextBlock Text="Historial de versiones" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <StackPanel>
+                                <TextBlock Text="Consulta las notas de parche y los detalles publicados para cada versión." Foreground="#8C8795" FontSize="9" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                <Button Content="Ver notas en GitHub" Click="OpenReleasePage_Click" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" Padding="9,8"/>
                             </StackPanel>
                         </Expander>
                     </StackPanel>
@@ -998,18 +1012,20 @@
                             <StackPanel>
                                 <Button Content="Abrir carpeta de la extensión" Click="PrivateDeveloperOpenExtension_Click" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#E5E0E8" FontSize="9" Padding="9,8"/>
                                 <Button Content="Abrir configuración local" Click="PrivateDeveloperOpenConfig_Click" Background="#211D25" Foreground="#C7C0CD" FontSize="9" Padding="9,8" Margin="0,7,0,0"/>
+                                <Button Content="Abrir caché de descargas" Click="PrivateDeveloperOpenUpdates_Click" Background="#211D25" Foreground="#C7C0CD" FontSize="9" Padding="9,8" Margin="0,7,0,0"/>
+                                <Button Content="Copiar información del entorno" Click="PrivateDeveloperCopyEnvironment_Click" Background="#211D25" Foreground="#C7C0CD" FontSize="9" Padding="9,8" Margin="0,7,0,0"/>
                             </StackPanel>
                         </Expander>
                         <Expander Style="{StaticResource DrawerMenuExpanderStyle}">
                             <Expander.Header>
                                 <StackPanel Orientation="Horizontal">
-                                    <Path Data="{StaticResource IconRefresh}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,9,0"/>
-                                    <TextBlock Text="Versiones y notas" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    <Path Data="{StaticResource IconWaveform}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,9,0"/>
+                                    <TextBlock Text="Sesión y diagnóstico" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Expander.Header>
                             <StackPanel>
                                 <Button Content="Abrir changelogs" Click="PrivateDeveloperChangelogs_Click" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" Padding="9,8"/>
-                                <Button Content="Buscar actualizaciones" Click="PrivateDeveloperCheckUpdates_Click" Background="#211D25" Foreground="#C7C0CD" FontSize="9" Padding="9,8" Margin="0,7,0,0"/>
+                                <Button Content="Abrir repositorio del proyecto" Click="PrivateDeveloperOpenRepository_Click" Background="#211D25" Foreground="#C7C0CD" FontSize="9" Padding="9,8" Margin="0,7,0,0"/>
                             </StackPanel>
                         </Expander>
                     </StackPanel>
