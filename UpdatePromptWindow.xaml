@@ -50,7 +50,7 @@
                                 <StackPanel Orientation="Horizontal">
                                     <Path Data="{StaticResource IconUpdate}" Style="{StaticResource IconPathStyle}" Width="15" Height="15" Stroke="#B7A7FF" Margin="0,0,8,0"/>
                                     <TextBlock Text="NUEVA VERSIÓN" Foreground="#A9AFC2" FontSize="8" FontFamily="Consolas" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="VersionText" Text="v1.1.10" Foreground="#C6B9FF" FontSize="11" FontWeight="Bold" Margin="9,0,0,0" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="VersionText" Text="v1.2.0" Foreground="#C6B9FF" FontSize="11" FontWeight="Bold" Margin="9,0,0,0" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
