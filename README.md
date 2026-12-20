@@ -144,6 +144,19 @@ ArideevSunoPresence-Setup-x64-<versión>.exe.sha256
 
 Notas resumidas de las últimas versiones. El detalle completo está en cada [release](https://github.com/aariidev/DSsunoSync/releases).
 
+### v1.2.7 — Acabado final del reproductor
+- **🎨 Reproductor más limpio:** el indicador `EN ESPERA` / `EN VIVO` / `EN PAUSA` ya no tiene fondo y destaca solo con texto en negrita.
+- **🎵 Estado y duración claros:** el reproductor distingue reproducción y pausa, y muestra correctamente las horas en pistas largas.
+- **🧭 Centro de menús renovado:** acceso con un engranaje propio y atajo `ESC · cerrar` sin fondo.
+- **📦 Instalación con identidad SunoSync:** instalador WPF animado con logo, progreso y accesos directos; reemplaza Inno Setup, permite instalación silenciosa y migra instalaciones anteriores.
+- **🔄 Actualizaciones más seguras:** descarga en segundo plano, verificación SHA-256 y reutilización del instalador listo para instalar.
+
+### v1.2.6 — Bugfixes y limpieza visual
+- El reproductor muestra un indicador de reproducción neutro en lugar del nombre de la plataforma.
+- Las pistas de una hora o más muestran la duración con horas, sin volver a `00:00`.
+- El atajo `ESC · cerrar` del Centro de menús ya no tiene fondo y conserva el énfasis en negrita.
+- El botón para abrir el Centro de menús tiene un icono de engranaje distinto al de Configuración.
+
 ### v1.2.5 — Actualizaciones silenciosas y centro de menús
 - **Actualizaciones en segundo plano:** al detectar una versión nueva se descarga y se verifica con SHA-256 sin esperar confirmación; el instalador queda en la caché local y se avisa con «Listo para instalar».
 - El aviso y el centro de Actualizaciones muestran la actualización ya descargada y lista para instalar y reiniciar; si se pospone, el botón «Instalar actualización y reiniciar» sigue disponible.
@@ -256,10 +269,9 @@ Necesitas:
 
 - Windows 10/11 x64  
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)  
-- [Inno Setup 6 o 7](https://jrsoftware.org/isinfo.php)
 
 ```powershell
-# App + instalador
+# App + instalador WPF
 .\Scripts\Build-Windows.ps1
 
 # Solo la app
@@ -273,6 +285,8 @@ publish\ArideevSunoPresence.exe
 dist\ArideevSunoPresence-Setup-x64-<versión>.exe
 ```
 
+No requiere Inno Setup: el instalador WPF usa la identidad visual de SunoSync, administra accesos directos y registro de desinstalación, y migra instalaciones anteriores.
+
 ### Firma de releases (opcional)
 
 En `Settings → Secrets and variables → Actions`:
@@ -280,7 +294,7 @@ En `Settings → Secrets and variables → Actions`:
 - `WINDOWS_SIGNING_PFX_BASE64`
 - `WINDOWS_SIGNING_PFX_PASSWORD`
 
-Si están, el workflow firma exe e instalador con SHA-256. Si no, publica unsigned con aviso en el log.
+Si están, el workflow firma la app, el desinstalador integrado y el instalador con SHA-256. Si no, publica unsigned con aviso en el log.
 
 ---
 

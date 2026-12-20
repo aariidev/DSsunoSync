@@ -1,0 +1,166 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Paleta de SunoSync -->
+    <SolidColorBrush x:Key="AccentBrush" Color="#B56C91"/>
+    <SolidColorBrush x:Key="AccentStrongBrush" Color="#D985A6"/>
+    <SolidColorBrush x:Key="AccentMutedBrush" Color="#A84F74"/>
+    <SolidColorBrush x:Key="VioletBrush" Color="#855AA5"/>
+    <SolidColorBrush x:Key="ControlFillBrush" Color="#211B26"/>
+    <SolidColorBrush x:Key="CardFillBrush" Color="#17151E"/>
+    <SolidColorBrush x:Key="CardBorderBrush" Color="#302B38"/>
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F7F4FA"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#B0B3C4"/>
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#7E8398"/>
+    <SolidColorBrush x:Key="TextSoftBrush" Color="#DDE0EC"/>
+    <SolidColorBrush x:Key="SuccessBrush" Color="#73E0B0"/>
+    <SolidColorBrush x:Key="SuccessSoftBrush" Color="#182722"/>
+    <SolidColorBrush x:Key="SuccessBorderBrush" Color="#2E6B56"/>
+
+    <LinearGradientBrush x:Key="ShellBackgroundBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#14131C" Offset="0"/>
+        <GradientStop Color="#0B0B10" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="PanelBackgroundBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#17161F" Offset="0"/>
+        <GradientStop Color="#111118" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="SidebarBackgroundBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#241B2F" Offset="0"/>
+        <GradientStop Color="#15121D" Offset="0.55"/>
+        <GradientStop Color="#0F0F17" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="PrimaryFillBrush" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#A84F74" Offset="0"/>
+        <GradientStop Color="#855AA5" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="ProgressFillBrush" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#FF647D" Offset="0"/>
+        <GradientStop Color="#C183FF" Offset="1"/>
+    </LinearGradientBrush>
+
+    <!-- Iconos vectoriales (trazo) -->
+    <PathGeometry x:Key="IconCheck" Figures="M 3,10 L 8,15 L 17,4"/>
+    <PathGeometry x:Key="IconClose" Figures="M 5,5 L 15,15 M 15,5 L 5,15"/>
+    <PathGeometry x:Key="IconArrowRight" Figures="M 3,9 L 16,9 M 10,3 L 16,9 L 10,15"/>
+    <PathGeometry x:Key="IconArrowLeft" Figures="M 16,9 L 3,9 M 9,3 L 3,9 L 9,15"/>
+    <PathGeometry x:Key="IconFolder" Figures="M 2,5 L 8,5 L 10,7 L 18,7 L 18,15 L 2,15 Z"/>
+    <PathGeometry x:Key="IconDownload" Figures="M 10,2 L 10,13 M 5,8 L 10,13 L 15,8 M 3,17 L 17,17"/>
+    <PathGeometry x:Key="IconWaveform" Figures="M 2,9 L 2,11 M 5.5,5 L 5.5,15 M 9,2 L 9,18 M 12.5,6 L 12.5,14 M 16,8 L 16,12"/>
+    <PathGeometry x:Key="IconSparkles" Figures="M 10,1 L 12,8 L 19,10 L 12,12 L 10,19 L 8,12 L 1,10 L 8,8 Z"/>
+    <PathGeometry x:Key="IconTrash" Figures="M 4,6 L 16,6 M 7,6 L 7,3 L 13,3 L 13,6 M 5,6 L 6,17 L 14,17 L 15,6 M 8,9 L 8,14 M 12,9 L 12,14"/>
+    <PathGeometry x:Key="IconInfo" Figures="M 10,2 A 8,8 0 1 1 9.99,2 Z M 10,9 L 10,14 M 10,6 L 10,6.2"/>
+    <GeometryGroup x:Key="IconShield">
+        <PathGeometry Figures="M 10,2 L 17,5 L 17,10 C 17,14 14,17 10,18 C 6,17 3,14 3,10 L 3,5 Z"/>
+        <PathGeometry Figures="M 7,10 L 9,12 L 13,7"/>
+    </GeometryGroup>
+
+    <Style x:Key="IconPathStyle" TargetType="Path">
+        <Setter Property="StrokeThickness" Value="1.8"/>
+        <Setter Property="StrokeStartLineCap" Value="Round"/>
+        <Setter Property="StrokeEndLineCap" Value="Round"/>
+        <Setter Property="StrokeLineJoin" Value="Round"/>
+        <Setter Property="Stretch" Value="Uniform"/>
+        <Setter Property="Width" Value="18"/>
+        <Setter Property="Height" Value="18"/>
+    </Style>
+
+    <Style x:Key="ButtonFocusVisual">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Border Margin="-3" BorderBrush="{StaticResource AccentStrongBrush}" BorderThickness="1.5" CornerRadius="12" SnapsToDevicePixels="True"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Botón base animado -->
+    <Style x:Key="AnimatedButtonStyle" TargetType="Button">
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <Setter Property="Background" Value="{StaticResource ControlFillBrush}"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="FontFamily" Value="Segoe UI"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Padding" Value="18,10"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource ButtonFocusVisual}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid x:Name="ButtonRoot" RenderTransformOrigin="0.5,0.5">
+                        <Grid.RenderTransform>
+                            <ScaleTransform ScaleX="1" ScaleY="1"/>
+                        </Grid.RenderTransform>
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10"/>
+                        <Border x:Name="HoverOverlay" Background="#FFFFFF" Opacity="0" CornerRadius="10"/>
+                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0.09" Duration="0:0:0.12"/>
+                                        <DoubleAnimation Storyboard.TargetName="ButtonRoot" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.018" Duration="0:0:0.12"/>
+                                        <DoubleAnimation Storyboard.TargetName="ButtonRoot" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.018" Duration="0:0:0.12"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.14"/>
+                                        <DoubleAnimation Storyboard.TargetName="ButtonRoot" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.14"/>
+                                        <DoubleAnimation Storyboard.TargetName="ButtonRoot" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.14"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="ButtonRoot" Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="PrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource AnimatedButtonStyle}">
+        <Setter Property="Background" Value="{StaticResource PrimaryFillBrush}"/>
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="Padding" Value="20,11"/>
+    </Style>
+
+    <Style x:Key="SecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource AnimatedButtonStyle}">
+        <Setter Property="Background" Value="{StaticResource ControlFillBrush}"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+        <Setter Property="Padding" Value="16,10"/>
+    </Style>
+
+    <Style x:Key="GhostButtonStyle" TargetType="Button" BasedOn="{StaticResource AnimatedButtonStyle}">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{StaticResource AccentStrongBrush}"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="FontWeight" Value="Normal"/>
+        <Setter Property="Padding" Value="8,8"/>
+    </Style>
+
+    <Style x:Key="CloseButtonStyle" TargetType="Button" BasedOn="{StaticResource AnimatedButtonStyle}">
+        <Setter Property="Width" Value="34"/>
+        <Setter Property="Height" Value="34"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Background" Value="{StaticResource ControlFillBrush}"/>
+        <Setter Property="Foreground" Value="{StaticResource AccentStrongBrush}"/>
+    </Style>
+
+    <Style x:Key="EyebrowTextStyle" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource AccentStrongBrush}"/>
+        <Setter Property="FontSize" Value="9.5"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+
+</ResourceDictionary>

@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AssemblyName Condition="'$(UninstallerBuild)' == 'true'">SunoSyncUninstaller</AssemblyName>
+    <AssemblyName Condition="'$(UninstallerBuild)' != 'true'">SunoSyncSetup</AssemblyName>
+    <RootNamespace>SunoSync.Setup</RootNamespace>
+    <ApplicationIcon>..\..\Assets\Arideev.ico</ApplicationIcon>
+    <SyncVersion>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\..\syncversion').Trim())</SyncVersion>
+    <Version>$(SyncVersion)</Version>
+    <AssemblyTitle>SunoSync by aarideev — Instalador</AssemblyTitle>
+    <Company>aarideev</Company>
+    <Product>SunoSync by aarideev</Product>
+    <Authors>Arideev</Authors>
+    <Description>Instalador y actualizador de SunoSync by aarideev</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\**\*.cs" Link="Shared\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Page Include="..\Shared\Theme.xaml" Link="Shared\Theme.xaml" />
+    <Page Include="..\Shared\Controls.xaml" Link="Shared\Controls.xaml" />
+    <Resource Include="..\..\Assets\Arideev.png" Link="Assets\Arideev.png" />
+    <EmbeddedResource Include="$(PayloadArchive)" LogicalName="payload.zip"
+                      Condition="'$(UninstallerBuild)' != 'true' and '$(PayloadArchive)' != '' and Exists('$(PayloadArchive)')" />
+    <EmbeddedResource Include="$(UninstallerExecutable)" LogicalName="uninstaller.exe"
+                      Condition="'$(UninstallerBuild)' != 'true' and '$(UninstallerExecutable)' != '' and Exists('$(UninstallerExecutable)')" />
+  </ItemGroup>
+  <Target Name="RequireInstallerPayload" BeforeTargets="PrepareForBuild" Condition="'$(UninstallerBuild)' != 'true'">
+    <Error Condition="'$(PayloadArchive)' == '' or !Exists('$(PayloadArchive)')" Text="Build the app first and set PayloadArchive to its ZIP file." />
+    <Error Condition="'$(UninstallerExecutable)' == '' or !Exists('$(UninstallerExecutable)')" Text="Build the uninstaller first and set UninstallerExecutable to its EXE file." />
+  </Target>
+</Project>

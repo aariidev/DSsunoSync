@@ -1,0 +1,135 @@
+<Window x:Class="SunoSync.Setup.SetupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SunoSync by aarideev — Asistente de instalación"
+        Width="760" Height="500" MinWidth="760" MinHeight="500"
+        WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True"
+        Background="Transparent" WindowStartupLocation="CenterScreen"
+        ShowInTaskbar="True" TextOptions.TextFormattingMode="Ideal">
+    <Border Background="{StaticResource ShellBackgroundBrush}"
+            BorderBrush="{StaticResource CardBorderBrush}"
+            BorderThickness="1" CornerRadius="20">
+        <Border.RenderTransform>
+            <TransformGroup>
+                <TranslateTransform x:Name="WindowTranslation" Y="16" />
+                <ScaleTransform x:Name="WindowScale" ScaleX="0.975" ScaleY="0.975" />
+            </TransformGroup>
+        </Border.RenderTransform>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="68" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="78" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Margin="26,0,20,0" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="38" Height="38" CornerRadius="12" Background="#211B26" BorderBrush="#302B38" BorderThickness="1">
+                        <Image Source="/Assets/Arideev.png" Width="27" Height="27" Stretch="Uniform" />
+                    </Border>
+                    <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="SunoSync" Foreground="{StaticResource TextPrimaryBrush}" FontSize="14" FontWeight="Bold" />
+                        <TextBlock Text="by aarideev" Foreground="{StaticResource TextMutedBrush}" FontSize="10" Margin="0,2,0,0" />
+                    </StackPanel>
+                </StackPanel>
+                <Button Grid.Column="1" Content="×" Width="34" Height="34" FontSize="20"
+                        Style="{StaticResource CloseButtonStyle}" Click="Close_Click" />
+            </Grid>
+
+            <Grid Grid.Row="1" Margin="30,10,30,18">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="0.95*" />
+                    <ColumnDefinition Width="1.05*" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,25,0">
+                    <TextBlock Text="INSTALADOR OFICIAL" Style="{StaticResource EyebrowTextStyle}" />
+                    <TextBlock x:Name="TitleText" Text="Tu música, siempre contigo."
+                               Foreground="{StaticResource TextPrimaryBrush}" FontSize="27" FontWeight="Bold"
+                               TextWrapping="Wrap" Margin="0,13,0,0" />
+                    <TextBlock x:Name="SubtitleText"
+                               Text="Conecta Suno con Discord en unos pasos. Una experiencia cuidada, lista para ti."
+                               Foreground="{StaticResource TextSecondaryBrush}" FontSize="12.5" LineHeight="20"
+                               TextWrapping="Wrap" Margin="0,12,0,0" />
+                    <Border Background="#17151E" BorderBrush="#302B38" BorderThickness="1"
+                            CornerRadius="12" Padding="12,10" Margin="0,24,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="7" Height="7" Fill="{StaticResource SuccessBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="  Instalación segura · Sin permisos de administrador"
+                                       Foreground="{StaticResource TextSoftBrush}" FontSize="10.5" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock x:Name="VersionText" Text="VERSIÓN 1.2.5" Style="{StaticResource EyebrowTextStyle}" Margin="0,18,0,0" />
+                </StackPanel>
+
+                <Border Grid.Column="1" Background="{StaticResource PanelBackgroundBrush}"
+                        BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1"
+                        CornerRadius="16" Padding="22,20">
+                    <StackPanel VerticalAlignment="Center">
+                        <StackPanel x:Name="InstallPanel">
+                            <TextBlock Text="Elige dónde instalar" Foreground="{StaticResource TextPrimaryBrush}"
+                                       FontSize="15" FontWeight="SemiBold" />
+                            <TextBlock Text="Tus preferencias y datos personales se conservarán al actualizar."
+                                       Foreground="{StaticResource TextMutedBrush}" FontSize="10.5"
+                                       TextWrapping="Wrap" Margin="0,6,0,15" />
+                            <TextBlock Text="CARPETA DE INSTALACIÓN" Style="{StaticResource EyebrowTextStyle}" />
+                            <Grid Margin="0,8,0,14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="InstallDirectoryBox" Height="40" Style="{StaticResource SunoTextBoxStyle}"
+                                         VerticalContentAlignment="Center" />
+                                <Button x:Name="BrowseButton" Grid.Column="1" Content="Examinar" Margin="8,0,0,0"
+                                        Style="{StaticResource SecondaryButtonStyle}" Click="Browse_Click" />
+                            </Grid>
+                            <CheckBox x:Name="DesktopShortcutCheck" Content="Crear un acceso directo en el escritorio"
+                                      Style="{StaticResource SunoCheckBoxStyle}" Margin="0,2,0,0" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="UninstallPanel" Visibility="Collapsed">
+                            <TextBlock Text="Desinstalar SunoSync" Foreground="{StaticResource TextPrimaryBrush}"
+                                       FontSize="15" FontWeight="SemiBold" />
+                            <TextBlock Text="La aplicación y sus accesos directos se quitarán de este equipo."
+                                       Foreground="{StaticResource TextMutedBrush}" FontSize="10.5"
+                                       TextWrapping="Wrap" Margin="0,6,0,16" />
+                            <Border Background="#17151E" BorderBrush="#302B38" BorderThickness="1" CornerRadius="12" Padding="13">
+                                <CheckBox x:Name="RemoveDataCheck" Content="Eliminar también mis ajustes y datos en caché"
+                                          Style="{StaticResource SunoCheckBoxStyle}" />
+                            </Border>
+                            <TextBlock Text="Si no marcas esta opción, podrás conservar tus preferencias para una futura instalación."
+                                       Foreground="{StaticResource TextMutedBrush}" FontSize="10"
+                                       TextWrapping="Wrap" Margin="2,11,0,0" />
+                        </StackPanel>
+
+                        <ProgressBar x:Name="InstallProgress" Style="{StaticResource SunoProgressBarStyle}"
+                                     Minimum="0" Maximum="100" Value="0" Margin="0,21,0,9" />
+                        <TextBlock x:Name="StatusText" Text="Listo para empezar."
+                                   Foreground="{StaticResource TextSecondaryBrush}" FontSize="10.5"
+                                   TextWrapping="Wrap" MinHeight="16" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <Grid Grid.Row="2" Margin="30,0,30,18">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="SunoSync · Hecho para disfrutar la música"
+                           Foreground="{StaticResource TextMutedBrush}" FontSize="10" VerticalAlignment="Center" />
+                <Button x:Name="SecondaryActionButton" Grid.Column="1" Content="Cancelar"
+                        Style="{StaticResource SecondaryButtonStyle}" MinWidth="95" Margin="0,0,10,0"
+                        Click="Close_Click" />
+                <Button x:Name="PrimaryActionButton" Grid.Column="2" Content="Instalar"
+                        Style="{StaticResource PrimaryButtonStyle}" MinWidth="118"
+                        Click="PrimaryActionButton_Click" />
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

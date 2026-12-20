@@ -780,9 +780,8 @@
                             <TextBlock Text="TU ESCUCHA" Foreground="#807C89" FontSize="9" FontWeight="Bold"/>
                             <TextBlock Text="Ahora suena" FontSize="23" FontWeight="SemiBold" Margin="0,5,0,0"/>
                         </StackPanel>
-                        <Border HorizontalAlignment="Right" VerticalAlignment="Top" Background="#201E27" BorderBrush="#3A3541" BorderThickness="1" CornerRadius="999" Padding="10,7">
-                            <TextBlock x:Name="SourceText" Text="EN ESPERA" Foreground="#C2B9C9" FontSize="9" FontWeight="Bold"/>
-                        </Border>
+                        <TextBlock x:Name="SourceText" Text="EN ESPERA" Foreground="#C2B9C9" FontSize="9" FontWeight="Bold"
+                                   HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,7,10,0"/>
                     </Grid>
 
                     <Grid Grid.Row="1" Margin="0,22,0,20" VerticalAlignment="Center">
@@ -913,7 +912,7 @@
                         <Border.Effect>
                             <DropShadowEffect Color="#0A0810" BlurRadius="16" ShadowDepth="3" Opacity="0.55"/>
                         </Border.Effect>
-                        <Path Data="{StaticResource IconSettings}" Style="{StaticResource IconPathStyle}" Width="22" Height="22"
+                        <Path Data="{StaticResource IconGear}" Style="{StaticResource IconPathStyle}" Width="22" Height="22"
                               Stroke="{DynamicResource ThemeAccentStrongBrush}" StrokeThickness="2"
                               HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
                             <Path.RenderTransform><RotateTransform x:Name="MenuGearIconRotation" Angle="0"/></Path.RenderTransform>
@@ -960,9 +959,7 @@
                                 </StackPanel>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Border Background="#1A1822" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="999" Padding="11,7" Margin="0,0,10,0" VerticalAlignment="Center">
-                                    <TextBlock Text="ESC  ·  cerrar" Foreground="#9A95A8" FontSize="9" FontWeight="Bold"/>
-                                </Border>
+                                <TextBlock Text="ESC  ·  cerrar" Foreground="#9A95A8" FontSize="9" FontWeight="Bold" Margin="0,0,18,0" VerticalAlignment="Center"/>
                                 <Button x:Name="CloseMenuScreenButton" Style="{StaticResource DrawerActionButtonStyle}" Click="CloseMenuScreen_Click" Padding="13,9" ToolTip="Volver al reproductor">
                                     <StackPanel Orientation="Horizontal">
                                         <Path Data="{StaticResource IconMusicNote}" Style="{StaticResource IconPathStyle}" Width="15" Height="15" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,8,0"/>

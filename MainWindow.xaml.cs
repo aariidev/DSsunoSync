@@ -1309,8 +1309,18 @@ public partial class MainWindow : Window
         SetAnimatedText(TrackAlbum, string.IsNullOrWhiteSpace(track.Album)
             ? "Reproduciendo desde Suno"
             : track.Album);
-        SourceText.Text = track.Source.ToUpperInvariant();
-        DurationText.Text = track.DurationSeconds > 0 ? TimeSpan.FromSeconds(track.DurationSeconds).ToString(@"mm\:ss") : "--:--";
+        SourceText.Text = track.IsPlaying ? "EN VIVO" : "EN PAUSA";
+        if (track.DurationSeconds > 0)
+        {
+            var duration = TimeSpan.FromSeconds(track.DurationSeconds);
+            DurationText.Text = duration.TotalHours >= 1
+                ? $"{(int)duration.TotalHours:00}:{duration.Minutes:00}:{duration.Seconds:00}"
+                : duration.ToString(@"mm\:ss");
+        }
+        else
+        {
+            DurationText.Text = "--:--";
+        }
         SetAnimatedText(PlaybackText, track.IsPlaying ? "Reproduciendo ahora" : "En pausa");
         SetAnimatedText(PlaybackDetail, track.IsPlaying ? "Reproduciendo ahora" : "En pausa");
         PlaybackDot.Fill = track.IsPlaying
