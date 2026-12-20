@@ -33,7 +33,7 @@ public partial class MainWindow : Window
     private readonly bool _startInBackground = Environment.GetCommandLineArgs()
         .Skip(1).Any(argument => string.Equals(argument, StartInBackgroundArgument, StringComparison.OrdinalIgnoreCase));
     private readonly DispatcherTimer _uiTimer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private readonly DispatcherTimer _lyricsTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private readonly DispatcherTimer _lyricsTimer = new() { Interval = TimeSpan.FromMilliseconds(40) };
     private readonly DispatcherTimer _retryTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly DispatcherTimer _updateCheckTimer = new() { Interval = TimeSpan.FromMinutes(5) };
     private readonly DispatcherTimer _sunoFeedCheckTimer = new() { Interval = TimeSpan.FromMinutes(5) };
@@ -66,7 +66,7 @@ public partial class MainWindow : Window
     private readonly List<Run> _lyricWordRuns = new();
     private string? _sunoApiKey;
     private string? _selectedSourceId;
-    private DateTimeOffset? _startedAt;
+    private readonly PlaybackClock _playbackClock = new();
     private DateTimeOffset? _lastExtensionReport;
     private DateTimeOffset _lastDeveloperIdentityProbeAt = DateTimeOffset.MinValue;
     private string? _lastExtensionVersion;
@@ -162,6 +162,7 @@ public partial class MainWindow : Window
         UpdatePrivateDeveloperMenu(_presence.CurrentDiscordUserId);
         LyricsBox.DataContext = _lyricsViewModel;
         LyricsStatus.DataContext = _lyricsViewModel;
+        _lyricsViewModel.PositionProvider = GetElapsedTrackSeconds;
         _lyricsViewModel.PropertyChanged += (_, args) =>
         {
             void ApplyLyricsPropertyChange()
@@ -1246,7 +1247,7 @@ public partial class MainWindow : Window
             }
             _track = null;
             _selectedSourceId = null;
-            _startedAt = null;
+            _playbackClock.Reset();
             SetAnimatedText(TrackTitle, "Pon una canción y la detecto");
             SetAnimatedText(TrackArtist, "Abre Suno en Brave, Chrome o Edge");
             SetAnimatedText(TrackAlbum, "En cuanto empiece a sonar, aparecerá aquí.");
@@ -1279,16 +1280,17 @@ public partial class MainWindow : Window
             || !string.Equals(_track.PageUrl, track.PageUrl, StringComparison.Ordinal)
             || !string.Equals(_track.AudioId, track.AudioId, StringComparison.Ordinal)
             || !string.Equals(_track.TaskId, track.TaskId, StringComparison.Ordinal);
-        if (changed)
-        {
-            _startedAt = null;
-            _ = _lyricsViewModel.LoadTrackAsync(track, _sunoApiKey);
-        }
+        if (changed) _playbackClock.Reset();
         _selectedSourceId = sourceId;
         _track = track;
         UpdateTrayTooltip();
-        if (track.IsPlaying) _startedAt = DateTimeOffset.UtcNow - TimeSpan.FromSeconds(Math.Max(0, track.PositionSeconds));
-        else _startedAt = null;
+        _playbackClock.Update(
+            track.PositionSeconds,
+            track.IsPlaying,
+            track.DurationSeconds,
+            track.CapturedAtUnixMs);
+        if (changed)
+            _ = _lyricsViewModel.LoadTrackAsync(track, _sunoApiKey);
 
         SetAnimatedText(TrackTitle, track.Title);
         SetAnimatedText(TrackArtist, track.Artist);
@@ -1589,13 +1591,13 @@ public partial class MainWindow : Window
         LyricCurrentTransform.Y = 0;
         var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
         LyricCurrent.BeginAnimation(UIElement.OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(380))
+            new DoubleAnimation(0.35, 1, TimeSpan.FromMilliseconds(200))
             {
                 EasingFunction = easing,
                 FillBehavior = FillBehavior.Stop
             });
         LyricCurrentTransform.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(12, 0, TimeSpan.FromMilliseconds(380))
+            new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(200))
             {
                 EasingFunction = easing,
                 FillBehavior = FillBehavior.Stop
@@ -1607,10 +1609,7 @@ public partial class MainWindow : Window
     private double GetElapsedTrackSeconds()
     {
         if (_track is null) return 0;
-        var elapsed = _track.IsPlaying && _startedAt.HasValue
-            ? DateTimeOffset.UtcNow - _startedAt.Value
-            : TimeSpan.FromSeconds(Math.Max(0, _track.PositionSeconds));
-        var seconds = Math.Max(0, elapsed.TotalSeconds);
+        var seconds = Math.Max(0, _playbackClock.GetPositionSeconds());
         return _track.DurationSeconds > 0 ? Math.Min(seconds, _track.DurationSeconds) : seconds;
     }
 
@@ -1685,7 +1684,7 @@ public partial class MainWindow : Window
             if (animate && startColor != targetColor)
             {
                 brush.BeginAnimation(SolidColorBrush.ColorProperty,
-                    new ColorAnimation(startColor, targetColor, TimeSpan.FromMilliseconds(110))
+                    new ColorAnimation(startColor, targetColor, TimeSpan.FromMilliseconds(70))
                     {
                         EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
                     });

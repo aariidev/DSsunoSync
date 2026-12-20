@@ -14,6 +14,8 @@ public sealed class TrackInfo
     public string? TaskId { get; set; }
     public int DurationSeconds { get; set; }
     public double PositionSeconds { get; set; }
+    /// <summary>Instante (Unix ms) en que el navegador capturó PositionSeconds.</summary>
+    public long CapturedAtUnixMs { get; set; }
     public bool IsPlaying { get; set; }
     public string Source { get; set; } = "browser";
     public string ExtensionVersion { get; set; } = "";
@@ -57,6 +59,7 @@ public sealed class TrackInfo
             TaskId = CleanIdentifier(TaskId),
             DurationSeconds = duration,
             PositionSeconds = position,
+            CapturedAtUnixMs = CapturedAtUnixMs > 0 ? CapturedAtUnixMs : 0,
             IsPlaying = HasTrack && IsPlaying,
             Source = Clean(Source, 20, "Suno"),
             ExtensionVersion = Clean(ExtensionVersion, 24, ""),

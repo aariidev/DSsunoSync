@@ -144,6 +144,15 @@ ArideevSunoPresence-Setup-x64-<versión>.exe.sha256
 
 Notas resumidas de las últimas versiones. El detalle completo está en cada [release](https://github.com/aariidev/DSsunoSync/releases).
 
+### v1.2.4 — Letras más sincronizadas
+- Nueva sincronización en tiempo real de las letras con la canción.
+- La extensión envía la posición cada ~350 ms mientras suena (antes cada 1,5 s) y notifica seeks, pausas y cambios de pista al instante.
+- Nuevo reloj de reproducción (`PlaybackClock`) que compensa la latencia de la extensión, usa un reloj monotónico y suaviza pequeñas derivas sin saltos.
+- El temporizador de letras se actualiza cada 40 ms (antes 100 ms) y las transiciones de línea y palabra son más rápidas.
+- Al terminar de cargar una letra se usa la posición actual real en lugar de la posición inicial de la pista.
+- La palabra activa se mantiene resaltada durante los micro-silencios entre palabras.
+- **Importante:** recarga la extensión una vez desde `brave://extensions`, `chrome://extensions` o `edge://extensions` y recarga Suno con Ctrl+R para aplicar el nuevo ritmo de envío.
+
 ### v1.1.9 — Fondos animados por tema
 - Los once temas tienen un fondo ambiental animado propio, con halos y paletas en movimiento lento.
 - Las animaciones respetan la preferencia de movimiento de Windows.

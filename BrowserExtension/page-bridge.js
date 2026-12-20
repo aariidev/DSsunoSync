@@ -315,6 +315,7 @@
       taskId: hasTrack ? taskId : "",
       durationSeconds: Number.isFinite(duration) && duration > 0 ? Math.floor(duration) : 0,
       positionSeconds: Number.isFinite(position) && position > 0 ? position : 0,
+      capturedAtUnixMs: Date.now(),
       isPlaying: hasTrack && (playingMedia.length > 0 || session.state === "playing"),
       source: "suno",
       mediaSessionAvailable: session.available,
@@ -333,7 +334,8 @@
   const report = () => {
     try {
       const payload = extract();
-      const serialized = JSON.stringify(payload);
+      // Ignore the capture timestamp when deciding whether anything changed.
+      const serialized = JSON.stringify({ ...payload, capturedAtUnixMs: 0 });
       const now = Date.now();
       if (serialized !== lastPayload || now - lastPostAt >= 1800) {
         lastPayload = serialized;

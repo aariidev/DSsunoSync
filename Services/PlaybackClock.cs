@@ -1,0 +1,115 @@
+using System.Diagnostics;
+
+namespace ArideevSunoPresence;
+
+/// <summary>
+/// Reloj de reproducción suavizado para la letra.
+/// Interpola con un reloj monotónico entre las muestras del navegador y corrige
+/// la pequeña deriva de forma gradual; solo salta ante un cambio grande (seek,
+/// pausa/reanudación o cambio de pista).
+/// </summary>
+public sealed class PlaybackClock
+{
+    private const double SnapThresholdSeconds = 0.4;
+    private const double CorrectionHorizonSeconds = 0.5;
+    private const double MaxCorrectionRate = 0.15;
+    private const double MaxSampleAgeSeconds = 1.5;
+
+    private bool _hasAnchor;
+    private bool _playing;
+    private double _anchorPosition;
+    private long _anchorTimestamp;
+    private double _rate = 1.0;
+    private double _durationSeconds;
+
+    public void Reset()
+    {
+        _hasAnchor = false;
+        _playing = false;
+        _anchorPosition = 0;
+        _anchorTimestamp = 0;
+        _rate = 1.0;
+        _durationSeconds = 0;
+    }
+
+    /// <summary>
+    /// Actualiza el reloj con una posición capturada por la extensión.
+    /// <paramref name="capturedAtUnixMs"/> permite compensar el retardo entre
+    /// la captura en el navegador y la recepción en la app.
+    /// </summary>
+    public void Update(double positionSeconds, bool isPlaying, double durationSeconds, long capturedAtUnixMs)
+    {
+        if (!double.IsFinite(positionSeconds)) return;
+
+        var now = Stopwatch.GetTimestamp();
+        var duration = double.IsFinite(durationSeconds) && durationSeconds > 0 ? durationSeconds : 0;
+        _durationSeconds = duration;
+
+        var position = Clamp(positionSeconds, duration);
+        if (!isPlaying)
+        {
+            _hasAnchor = true;
+            _playing = false;
+            _anchorPosition = position;
+            _anchorTimestamp = now;
+            _rate = 1.0;
+            return;
+        }
+
+        // Posición estimada en el instante actual usando la hora de captura del navegador.
+        var sample = position;
+        if (capturedAtUnixMs > 0)
+        {
+            var ageMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - capturedAtUnixMs;
+            if (ageMs > 0)
+                sample += Math.Min(ageMs / 1000.0, MaxSampleAgeSeconds);
+        }
+        sample = Clamp(sample, duration);
+
+        if (!_hasAnchor)
+        {
+            AnchorAt(sample, now, 1.0, playing: true);
+            return;
+        }
+
+        var predicted = CurrentAt(now);
+        var error = sample - predicted;
+        if (!_playing || Math.Abs(error) >= SnapThresholdSeconds)
+        {
+            AnchorAt(sample, now, 1.0, playing: true);
+            return;
+        }
+
+        // Ajuste fino: acelera o frena ligeramente el reloj en lugar de saltar.
+        var rate = 1.0 + Math.Clamp(error / CorrectionHorizonSeconds, -MaxCorrectionRate, MaxCorrectionRate);
+        AnchorAt(predicted, now, rate, playing: true);
+    }
+
+    public double GetPositionSeconds()
+    {
+        if (!_hasAnchor) return 0;
+        var position = _playing ? CurrentAt(Stopwatch.GetTimestamp()) : _anchorPosition;
+        return Clamp(position, _durationSeconds);
+    }
+
+    private void AnchorAt(double position, long timestamp, double rate, bool playing)
+    {
+        _hasAnchor = true;
+        _playing = playing;
+        _anchorPosition = position;
+        _anchorTimestamp = timestamp;
+        _rate = rate;
+    }
+
+    private double CurrentAt(long timestamp)
+    {
+        var elapsed = (timestamp - _anchorTimestamp) / (double)Stopwatch.Frequency;
+        return _anchorPosition + elapsed * _rate;
+    }
+
+    private static double Clamp(double position, double duration)
+    {
+        if (position < 0) position = 0;
+        return duration > 0 ? Math.Min(position, duration) : position;
+    }
+}

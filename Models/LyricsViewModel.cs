@@ -35,6 +35,9 @@ public partial class LyricsViewModel : ObservableObject
     private IReadOnlyList<LyricWord> _currentWords = Array.Empty<LyricWord>();
     private int _activeWordIndex = -1;
 
+    /// <summary>Posición actual de reproducción; evita usar una posición vieja al terminar de cargar la letra.</summary>
+    public Func<double>? PositionProvider { get; set; }
+
     public IReadOnlyList<LyricWord> CurrentWords
     {
         get => _currentWords;
@@ -145,7 +148,8 @@ public partial class LyricsViewModel : ObservableObject
                         ? $"Letra cargada · {sourceLabel} (avance estimado)"
                         : $"Letra sincronizada · {sourceLabel}";
                 Status = modeLabel;
-                UpdatePosition(track.PositionSeconds);
+                var livePosition = PositionProvider?.Invoke() ?? track.PositionSeconds;
+                UpdatePosition(livePosition);
             }
             else
             {
@@ -228,12 +232,16 @@ public partial class LyricsViewModel : ObservableObject
     private static int FindActiveWordIndex(IReadOnlyList<LyricWord>? words, double seconds)
     {
         if (words is null || words.Count == 0 || !double.IsFinite(seconds)) return -1;
+        var startedWord = -1;
         for (var index = 0; index < words.Count; index++)
         {
-            if (seconds >= words[index].StartSeconds && seconds < words[index].EndSeconds)
-                return index;
+            var word = words[index];
+            if (seconds < word.StartSeconds) break;
+            if (seconds < word.EndSeconds) return index;
+            // Mantiene resaltada la última palabra iniciada durante micro-silencios entre palabras.
+            startedWord = index;
         }
-        return -1;
+        return startedWord;
     }
 
     private static bool IsLyricsRequestFailure(Exception exception) =>

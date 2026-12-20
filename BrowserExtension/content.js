@@ -1,8 +1,14 @@
 (() => {
   "use strict";
   const SOURCE = "ARIDEEV_SUNO_PRESENCE_V3";
+  const PLAYING_REPORT_INTERVAL_MS = 250;
+  const PAUSED_HEARTBEAT_INTERVAL_MS = 1500;
+  const SEEK_THRESHOLD_SECONDS = 0.35;
   let lastSignature = "";
   let lastSentAt = 0;
+  let lastSentPosition = 0;
+  let lastSentCapturedAt = 0;
+  let lastSentPlaying = false;
   let lastBridgeWarningAt = 0;
 
   const sendToApp = payload => {
@@ -44,6 +50,10 @@
         songPageUrl = candidate.href;
     } catch { /* Keep the current Suno tab URL. */ }
 
+    const capturedAtValue = Number(payload.capturedAtUnixMs);
+    const capturedAtUnixMs = Number.isFinite(capturedAtValue) && capturedAtValue > 0
+      ? capturedAtValue
+      : Date.now();
     const safe = {
       hasTrack: !!payload.hasTrack,
       title: String(payload.title || "Canción desconocida").slice(0, 120),
@@ -56,6 +66,7 @@
       taskId: String(payload.taskId || "").slice(0, 128),
       durationSeconds: Number(payload.durationSeconds) || 0,
       positionSeconds: Number(payload.positionSeconds) || 0,
+      capturedAtUnixMs,
       isPlaying: !!payload.isPlaying,
       source: "suno",
       mediaSessionAvailable: !!payload.mediaSessionAvailable,
@@ -70,11 +81,27 @@
 
     // Keep reporting a lightweight heartbeat while Suno is open so the desktop app
     // can distinguish "extension is alive but player isn't exposed" from "no bridge".
-    const signature = JSON.stringify({ ...safe, positionSeconds: 0 });
+    // While playing, send fresh position samples every ~350 ms for tightly synced lyrics.
+    const signature = JSON.stringify({
+      ...safe,
+      positionSeconds: safe.isPlaying ? 0 : Math.round(safe.positionSeconds * 4),
+      capturedAtUnixMs: 0
+    });
     const now = Date.now();
-    if (signature === lastSignature && now - lastSentAt < 1500) return;
+    const stateChanged = signature !== lastSignature;
+    let seekDetected = false;
+    if (safe.isPlaying && lastSentPlaying && lastSentCapturedAt > 0) {
+      const elapsed = Math.max(0, safe.capturedAtUnixMs - lastSentCapturedAt) / 1000;
+      const expectedPosition = lastSentPosition + elapsed;
+      seekDetected = Math.abs(safe.positionSeconds - expectedPosition) >= SEEK_THRESHOLD_SECONDS;
+    }
+    const reportInterval = safe.isPlaying ? PLAYING_REPORT_INTERVAL_MS : PAUSED_HEARTBEAT_INTERVAL_MS;
+    if (!stateChanged && !seekDetected && now - lastSentAt < reportInterval) return;
     lastSignature = signature;
     lastSentAt = now;
+    lastSentPosition = safe.positionSeconds;
+    lastSentCapturedAt = safe.capturedAtUnixMs;
+    lastSentPlaying = safe.isPlaying;
     sendToApp(safe);
   });
 })();
