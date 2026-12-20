@@ -9,7 +9,9 @@
     <AssemblyName>ArideevSunoPresence</AssemblyName>
     <ApplicationIcon>Assets\Arideev.ico</ApplicationIcon>
     <RootNamespace>ArideevSunoPresence</RootNamespace>
-    <Version>1.2.2</Version>
+    <!-- Única fuente de versión: archivo "syncversion" en la raíz del proyecto. -->
+    <SyncVersion>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\syncversion').Trim())</SyncVersion>
+    <Version>$(SyncVersion)</Version>
     <AssemblyTitle>SunoSync by aarideev</AssemblyTitle>
     <Company>aarideev</Company>
     <Product>SunoSync by aarideev</Product>

@@ -17,7 +17,7 @@ public sealed class SunoApiLyricsService
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd(
-            "SunoSync/1.2.2 (https://github.com/aariidev/DSsunoSync)");
+            $"SunoSync/{SyncVersion.syncV} (https://github.com/aariidev/DSsunoSync)");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
         return client;
     }

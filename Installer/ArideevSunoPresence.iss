@@ -1,10 +1,10 @@
 ; ============================================================
-; SunoSync by aarideev — 1.2.2
+; SunoSync by aarideev - versión en syncversion (fallback: 1.2.3)
 ; ============================================================
 
 #define MyAppName "SunoSync by aarideev"
 #ifndef MyAppVersion
-  #define MyAppVersion "1.2.2"
+  #define MyAppVersion "1.2.3"
 #endif
 #ifndef MyAppSourceDir
   #define MyAppSourceDir "..\publish"

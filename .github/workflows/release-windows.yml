@@ -22,9 +22,9 @@ jobs:
         shell: pwsh
         run: |
           $tagVersion = $env:GITHUB_REF_NAME.TrimStart("v")
-          $project = [xml](Get-Content -LiteralPath ".\ArideevSunoPresence.csproj" -Raw)
-          if ($project.Project.PropertyGroup.Version -ne $tagVersion) {
-            throw "Release tag $tagVersion does not match project version $($project.Project.PropertyGroup.Version)."
+          $syncVersion = (Get-Content -LiteralPath ".\syncversion" -Raw).Trim()
+          if ($syncVersion -ne $tagVersion) {
+            throw "Release tag $tagVersion does not match syncversion $syncVersion."
           }
 
       - name: Install Inno Setup
@@ -52,8 +52,7 @@ jobs:
           $iscc = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (-not $iscc) { throw "Inno Setup compiler was not found on the runner." }
 
-          $project = [xml](Get-Content -LiteralPath ".\ArideevSunoPresence.csproj" -Raw)
-          $releaseVersion = $project.Project.PropertyGroup.Version
+          $releaseVersion = (Get-Content -LiteralPath ".\syncversion" -Raw).Trim()
           $pfxPath = Join-Path $env:RUNNER_TEMP "sunosync-signing.pfx"
           $importedCerts = @()
           try {

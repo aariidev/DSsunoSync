@@ -1,59 +1,52 @@
-<Window x:Class="ArideevSunoPresence.UpdateNotificationWindow"
+﻿<Window x:Class="ArideevSunoPresence.UpdateNotificationWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Actualización disponible" Width="410" Height="150"
+        Title="Actualización disponible" Width="450" Height="176"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
         WindowStartupLocation="Manual" Opacity="0"
-        MouseEnter="Window_MouseEnter" MouseLeave="Window_MouseLeave">
+        MouseEnter="Window_MouseEnter" MouseLeave="Window_MouseLeave"
+        UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType">
     <Grid x:Name="AnimatedRoot" RenderTransformOrigin="0.5,0.5">
         <Grid.RenderTransform>
-            <TranslateTransform x:Name="EntryTransform" X="24"/>
+            <TranslateTransform x:Name="EntryTransform" X="30"/>
         </Grid.RenderTransform>
-        <Border Background="{DynamicResource PanelFill}"
-                BorderBrush="{DynamicResource ThemeAccentBrush}"
-                BorderThickness="1" CornerRadius="16" Padding="17">
+        <Border Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1.2" CornerRadius="20" ClipToBounds="True">
             <Border.Effect>
-                <DropShadowEffect Color="#000000" BlurRadius="24" ShadowDepth="4" Opacity="0.42"/>
+                <DropShadowEffect Color="#000000" BlurRadius="28" ShadowDepth="6" Opacity="0.50"/>
             </Border.Effect>
-            <Grid ClipToBounds="True">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="42"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <Ellipse Grid.Column="1" Grid.ColumnSpan="2" Width="220" Height="160"
-                         HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-82,-70,0"
-                         Fill="{DynamicResource ThemeAccentBrush}" Opacity="0.12" IsHitTestVisible="False"/>
-                <Border Width="38" Height="38" CornerRadius="12"
-                        Background="{DynamicResource ThemeControlFillBrush}"
-                        BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1"
-                        VerticalAlignment="Top">
-                    <Path Data="{StaticResource IconUpdate}" Style="{StaticResource IconPathStyle}"
-                          Width="18" Height="18" Stroke="{DynamicResource ThemeAccentStrongBrush}"
-                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="3"/>
+                </Grid.RowDefinitions>
+                <Ellipse Width="240" Height="180" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-92,-78,0" Fill="{DynamicResource ThemeAccentBrush}" Opacity="0.16" IsHitTestVisible="False"/>
+                <Grid Margin="18,16,16,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="52"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Width="48" Height="48" CornerRadius="14" Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentStrongBrush}" BorderThickness="1" VerticalAlignment="Top" Margin="0,2,0,0">
+                        <Path Data="{StaticResource IconUpdate}" Style="{StaticResource IconPathStyle}" Width="22" Height="22" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="14,0,8,0">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="6" Height="6" Fill="#78E0B4" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="SUNOSYNC  •  ACTUALIZACIÓN" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9.5" VerticalAlignment="Center" FontWeight="Bold"/>
+                        </StackPanel>
+                        <TextBlock Text="Nueva versión disponible" Foreground="#F7F4FA" FontSize="16" FontWeight="SemiBold" Margin="0,6,0,0"/>
+                        <TextBlock x:Name="VersionText" Text="v…" Foreground="#B7BACB" FontSize="10.5" Margin="0,3,0,0"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                            <Button Content="Ver novedades" Click="OpenUpdate_Click" Background="{DynamicResource PrimaryFill}" Foreground="White" FontSize="10" Padding="12,7" Margin="0,0,8,0"/>
+                            <Button Content="Más tarde" Click="Dismiss_Click" Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Foreground="#C7CAD8" FontSize="10" Padding="12,7"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <Button Grid.Column="2" Content="×" Click="Dismiss_Click" Width="28" Height="28" Padding="0" Margin="0,-2,-2,0" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="16" VerticalAlignment="Top" ToolTip="Cerrar aviso"/>
+                </Grid>
+                <Border Grid.Row="1" Background="#1E1C28" HorizontalAlignment="Stretch">
+                    <Border x:Name="CountdownBar" HorizontalAlignment="Left" Width="450" Background="{DynamicResource ProgressFill}"/>
                 </Border>
-                <StackPanel Grid.Column="1" Margin="12,0,8,0">
-                    <TextBlock Text="SUNOSYNC  /  ACTUALIZACIÓN"
-                               Foreground="{DynamicResource ThemeAccentStrongBrush}"
-                               FontSize="8" FontFamily="Consolas"/>
-                    <TextBlock Text="Hay una nueva versión"
-                               Foreground="#F5F2F7" FontSize="14" FontWeight="SemiBold"
-                               Margin="0,5,0,0"/>
-                    <TextBlock x:Name="VersionText" Text="v1.2.2 disponible"
-                               Foreground="#A9AFC2" FontSize="10" Margin="0,3,0,0"/>
-                    <Button Content="Ver novedades y opciones  →" Click="OpenUpdate_Click"
-                            HorizontalAlignment="Left" Margin="-9,8,0,0" Padding="9,5"
-                            Background="Transparent"
-                            Foreground="{DynamicResource ThemeAccentStrongBrush}"
-                            FontSize="9"/>
-                </StackPanel>
-                <Button Grid.Column="2" Content="×" Click="Dismiss_Click"
-                        Width="26" Height="26" Padding="0" Margin="0,-5,-5,0"
-                        Background="{DynamicResource ThemeControlFillBrush}"
-                        Foreground="{DynamicResource ThemeAccentStrongBrush}"
-                        FontSize="17" VerticalAlignment="Top"
-                        ToolTip="Cerrar aviso"/>
             </Grid>
         </Border>
     </Grid>

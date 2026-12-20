@@ -24,7 +24,13 @@ public partial class LyricsViewModel : ObservableObject
     private string _nextLine = string.Empty;
 
     [ObservableProperty]
-    private string _status = "Ari, la letra aparecerá aquí";
+    private string _status = "La letra aparecerá aquí";
+
+    [ObservableProperty]
+    private bool _hasLyrics;
+
+    [ObservableProperty]
+    private bool _hasActiveTrack;
 
     private IReadOnlyList<LyricWord> _currentWords = Array.Empty<LyricWord>();
     private int _activeWordIndex = -1;
@@ -45,7 +51,10 @@ public partial class LyricsViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(track);
 
-        var key = $"{track.Artist.Trim()}|{track.Title.Trim()}|{track.DurationSeconds}|{track.TaskId}|{track.AudioId}".ToLowerInvariant();
+        var resolvedAudioId = SunoApiLyricsService.IsValidIdentifier(track.AudioId)
+            ? track.AudioId!
+            : LyricsService.ExtractAudioIdFromUrl(track.PageUrl) ?? "";
+        var key = $"{track.Artist.Trim()}|{track.Title.Trim()}|{track.DurationSeconds}|{track.TaskId}|{resolvedAudioId}".ToLowerInvariant();
         _trackKey = key;
         CancelCurrentRequest();
 
@@ -54,59 +63,96 @@ public partial class LyricsViewModel : ObservableObject
         var token = request.Token;
         _lines = Array.Empty<LyricLine>();
         _lineIndex = -2;
+        HasActiveTrack = true;
+        HasLyrics = false;
         PreviousLine = string.Empty;
         CurrentLine = string.Empty;
         NextLine = string.Empty;
         CurrentWords = Array.Empty<LyricWord>();
         ActiveWordIndex = -1;
-        Status = "Ari, buscando letra sincronizada…";
+        Status = "Buscando letra…";
 
         try
         {
             IReadOnlyList<LyricLine> lines = Array.Empty<LyricLine>();
+            var sourceLabel = "";
+            var isEstimated = false;
             string? providerNote = null;
+
+            // 1. SunoAPI.org (palabra a palabra) cuando hay API key + taskId + audioId
             if (!string.IsNullOrWhiteSpace(apiKey))
             {
                 if (SunoApiLyricsService.IsValidIdentifier(track.TaskId)
-                    && SunoApiLyricsService.IsValidIdentifier(track.AudioId))
+                    && SunoApiLyricsService.IsValidIdentifier(resolvedAudioId))
                 {
                     try
                     {
                         lines = await _sunoApiLyricsService.GetTimestampedLyricsAsync(
-                            apiKey, track.TaskId!, track.AudioId!, token);
-                        if (lines.Count == 0) providerNote = "SunoAPI.org no devolvió letra; se probó LRCLIB.";
+                            apiKey, track.TaskId!, resolvedAudioId, token);
+                        sourceLabel = "SunoAPI.org";
+                        if (lines.Count == 0) providerNote = "SunoAPI.org sin letra";
                     }
                     catch (SunoApiLyricsException ex)
                     {
-                        providerNote = $"{ex.Message} Se probó LRCLIB.";
+                        providerNote = ex.Message;
                     }
                     catch (Exception ex) when (IsLyricsRequestFailure(ex) && !token.IsCancellationRequested)
                     {
-                        providerNote = $"SunoAPI.org no respondió ({ex.GetType().Name}); se probó LRCLIB.";
+                        providerNote = $"SunoAPI.org no respondió ({ex.GetType().Name})";
                     }
                 }
                 else
                 {
-                    providerNote = "Faltan los IDs de SunoAPI.org; se probó LRCLIB.";
+                    providerNote = "Falta Task ID de SunoAPI.org";
                 }
             }
 
-            var source = "SunoAPI.org";
+            // 2. Letra original de la canción en Suno (si tenemos audioId en la URL o metadata)
+            if (lines.Count == 0 && SunoApiLyricsService.IsValidIdentifier(resolvedAudioId))
+            {
+                var sunoResult = await _lyricsService.GetSunoClipLyricsAsync(
+                    resolvedAudioId, track.DurationSeconds, token);
+                if (sunoResult.Lines.Count > 0)
+                {
+                    lines = sunoResult.Lines;
+                    sourceLabel = sunoResult.SourceLabel;
+                    isEstimated = sunoResult.IsEstimated;
+                }
+            }
+
+            // 3. LRCLIB (sincronizada o texto plano estimado)
             if (lines.Count == 0)
             {
-                lines = await _lyricsService.GetSyncedLyricsAsync(
+                var lrcResult = await _lyricsService.GetBestLyricsAsync(
                     track.Title, track.Artist, track.DurationSeconds, token);
-                source = "LRCLIB";
+                if (lrcResult.Lines.Count > 0)
+                {
+                    lines = lrcResult.Lines;
+                    sourceLabel = lrcResult.SourceLabel;
+                    isEstimated = lrcResult.IsEstimated;
+                }
             }
+
             if (token.IsCancellationRequested || !string.Equals(key, _trackKey, StringComparison.Ordinal)) return;
 
             _lines = lines;
-            Status = lines.Count > 0
-                ? source == "SunoAPI.org"
-                    ? "Ari, sincronizando cada palabra · SunoAPI.org"
-                    : $"Ari, letra sincronizada · LRCLIB{(providerNote is null ? "" : " · " + providerNote)}"
-                : $"Ari, no encontré letra sincronizada para esta canción{(providerNote is null ? "" : " · " + providerNote)}";
-            UpdatePosition(track.PositionSeconds);
+            HasLyrics = lines.Count > 0;
+            if (HasLyrics)
+            {
+                var modeLabel = sourceLabel == "SunoAPI.org"
+                    ? "Sincronizada palabra a palabra · SunoAPI.org"
+                    : isEstimated
+                        ? $"Letra cargada · {sourceLabel} (avance estimado)"
+                        : $"Letra sincronizada · {sourceLabel}";
+                Status = modeLabel;
+                UpdatePosition(track.PositionSeconds);
+            }
+            else
+            {
+                Status = providerNote is null
+                    ? "Sin letra disponible para esta canción."
+                    : $"Sin letra disponible · {providerNote}.";
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -117,13 +163,13 @@ public partial class LyricsViewModel : ObservableObject
             if (string.Equals(key, _trackKey, StringComparison.Ordinal))
             {
                 var waitSeconds = Math.Max(1, (int)Math.Ceiling(ex.RetryAfter.TotalSeconds));
-                Status = $"Ari, LRCLIB pidió una pausa de {waitSeconds} s. Prueba de nuevo después.";
+                Status = $"LRCLIB pidió una pausa de {waitSeconds} s. Prueba de nuevo después.";
             }
         }
         catch (Exception ex) when (IsLyricsRequestFailure(ex))
         {
             if (string.Equals(key, _trackKey, StringComparison.Ordinal))
-                Status = $"Ari, no pude cargar la letra ({ex.GetType().Name}). Cambia de canción para volver a intentar.";
+                Status = $"No se pudo cargar la letra ({ex.GetType().Name}).";
         }
         finally
         {
@@ -143,10 +189,20 @@ public partial class LyricsViewModel : ObservableObject
         if (index != _lineIndex)
         {
             _lineIndex = index;
-            PreviousLine = index > 0 ? _lines[index - 1].Text : string.Empty;
-            CurrentWords = index >= 0 ? _lines[index].Words ?? Array.Empty<LyricWord>() : Array.Empty<LyricWord>();
-            CurrentLine = index >= 0 ? _lines[index].Text : "♪";
-            NextLine = index + 1 < _lines.Count ? _lines[index + 1].Text : string.Empty;
+            if (index < 0)
+            {
+                PreviousLine = string.Empty;
+                CurrentWords = Array.Empty<LyricWord>();
+                CurrentLine = "♪";
+                NextLine = _lines[0].Text;
+            }
+            else
+            {
+                PreviousLine = index > 0 ? _lines[index - 1].Text : string.Empty;
+                CurrentWords = _lines[index].Words ?? Array.Empty<LyricWord>();
+                CurrentLine = _lines[index].Text;
+                NextLine = index + 1 < _lines.Count ? _lines[index + 1].Text : string.Empty;
+            }
         }
 
         var activeWordIndex = index >= 0 ? FindActiveWordIndex(_lines[index].Words, seconds) : -1;
@@ -159,12 +215,14 @@ public partial class LyricsViewModel : ObservableObject
         _trackKey = null;
         _lines = Array.Empty<LyricLine>();
         _lineIndex = -2;
+        HasActiveTrack = false;
+        HasLyrics = false;
         PreviousLine = string.Empty;
         CurrentLine = string.Empty;
         NextLine = string.Empty;
         CurrentWords = Array.Empty<LyricWord>();
         ActiveWordIndex = -1;
-        Status = "Ari, la letra aparecerá aquí";
+        Status = "La letra aparecerá aquí";
     }
 
     private static int FindActiveWordIndex(IReadOnlyList<LyricWord>? words, double seconds)

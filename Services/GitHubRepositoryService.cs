@@ -81,7 +81,7 @@ public sealed class GitHubRepositoryService
     private static HttpClient CreateHttpClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("SunoSync/1.2.2 (https://github.com/aariidev/DSsunoSync)");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd($"SunoSync/{SyncVersion.syncV} (https://github.com/aariidev/DSsunoSync)");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return client;
     }

@@ -252,9 +252,7 @@ public sealed class GitHubUpdateService
     private static HttpClient CreateHttpClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-        var version = typeof(GitHubUpdateService).Assembly.GetName().Version;
-        var versionText = version is null ? "0.0.0" : $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}";
-        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ArideevSunoPresence", versionText));
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ArideevSunoPresence", SyncVersion.syncV));
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         return client;
     }

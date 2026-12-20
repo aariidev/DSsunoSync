@@ -39,6 +39,46 @@
     <GeometryGroup x:Key="IconLink">
         <PathGeometry Figures="M 9,8 L 7,8 C 4,8 3,10 3,12 C 3,14 4,16 7,16 L 9,16 M 15,8 L 17,8 C 20,8 21,10 21,12 C 21,14 20,16 17,16 L 15,16 M 8,12 L 16,12"/>
     </GeometryGroup>
+    <GeometryGroup x:Key="IconBell">
+        <PathGeometry Figures="M 18,9 C 18,5.69 15.31,3 12,3 C 8.69,3 6,5.69 6,9 C 6,15 4,16.5 4,16.5 L 20,16.5 C 20,16.5 18,15 18,9 Z M 10,19.5 C 10.5,20.5 11.2,21 12,21 C 12.8,21 13.5,20.5 14,19.5"/>
+    </GeometryGroup>
+    <GeometryGroup x:Key="IconPlay">
+        <PathGeometry Figures="M 7,4.5 L 19,12 L 7,19.5 Z"/>
+    </GeometryGroup>
+    <GeometryGroup x:Key="IconCheckCircle">
+        <EllipseGeometry Center="12,12" RadiusX="9" RadiusY="9"/>
+        <PathGeometry Figures="M 8.5,12.2 L 11,14.7 L 15.8,9.5"/>
+    </GeometryGroup>
+    <GeometryGroup x:Key="IconSparkles">
+        <PathGeometry Figures="M 12,3 L 13.9,8.6 L 19.5,10.5 L 13.9,12.4 L 12,18 L 10.1,12.4 L 4.5,10.5 L 10.1,8.6 Z M 19,16 L 19.7,18 L 21.7,18.7 L 19.7,19.4 L 19,21.4 L 18.3,19.4 L 16.3,18.7 L 18.3,18 Z"/>
+    </GeometryGroup>
+    <GeometryGroup x:Key="IconAarideev">
+        <EllipseGeometry Center="12,13.6" RadiusX="6.6" RadiusY="6.3"/>
+        <PathGeometry Figures="M 7.5,8.7 C 5.7,6.5 5.9,4 7.6,2.4 C 7.9,4.3 8.8,5.9 10.2,7.1"/>
+        <PathGeometry Figures="M 16.5,8.7 C 18.3,6.5 18.1,4 16.4,2.4 C 16.1,4.3 15.2,5.9 13.8,7.1"/>
+        <PathGeometry Figures="M 8.3,12.1 L 10.7,13.0 M 15.7,12.1 L 13.3,13.0"/>
+        <PathGeometry Figures="M 8.8,15.8 C 10,17.6 14,17.6 15.2,15.8"/>
+        <PathGeometry Figures="M 10.4,16.7 L 10.6,18.1 M 13.6,16.7 L 13.4,18.1"/>
+    </GeometryGroup>
+    <GeometryGroup x:Key="IconCode">
+        <PathGeometry Figures="M 9,8 L 4.5,12 L 9,16 M 15,8 L 19.5,12 L 15,16 M 13.6,5 L 10.4,19"/>
+    </GeometryGroup>
+    <GeometryGroup x:Key="IconFolder">
+        <PathGeometry Figures="M 3,7 L 9,7 L 11,9 L 21,9 L 21,18 L 3,18 Z"/>
+    </GeometryGroup>
+    <GeometryGroup x:Key="IconTerminal">
+        <PathGeometry Figures="M 3.5,5.5 L 20.5,5.5 L 20.5,18.5 L 3.5,18.5 Z M 7,10 L 10,12 L 7,14 M 12.5,14 L 16.5,14"/>
+    </GeometryGroup>
+    <GeometryGroup x:Key="IconShield">
+        <PathGeometry Figures="M 12,3 L 20,6 L 19,13 C 18,17 15.3,19.6 12,21 C 8.7,19.6 6,17 5,13 L 4,6 Z M 9,12 L 11.2,14.2 L 15.3,9.5"/>
+    </GeometryGroup>
+    <GeometryGroup x:Key="IconInfo">
+        <EllipseGeometry Center="12,12" RadiusX="9" RadiusY="9"/>
+        <PathGeometry Figures="M 12,11 L 12,16.5 M 12,7.8 L 12,8.1"/>
+    </GeometryGroup>
+    <GeometryGroup x:Key="IconExit">
+        <PathGeometry Figures="M 10,4 L 5,4 L 5,20 L 10,20 M 9,12 L 19,12 M 15.5,8.5 L 19,12 L 15.5,15.5"/>
+    </GeometryGroup>
 
     <Style x:Key="IconPathStyle" TargetType="Path">
         <Setter Property="Fill" Value="Transparent"/>

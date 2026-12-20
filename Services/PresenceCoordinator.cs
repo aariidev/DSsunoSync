@@ -207,16 +207,16 @@ public sealed class PresenceCoordinator : IAsyncDisposable
             if (!enabled)
             {
                 throw new InvalidOperationException(
-                    "Primero activa Rich Presence, ¿vale? Luego le damos caña.");
+                    "Primero activa Rich Presence para probar la conexión.");
             }
 
-            StatusChanged?.Invoke("¿Ari? Estoy conectando con Discord… un segundito 🎧");
+            StatusChanged?.Invoke("Conectando con Discord…");
 
             var testTrack = new TrackInfo
             {
                 HasTrack = true,
                 Title = "Prueba de SunoSync",
-                Artist = "Ari • Test Mode",
+                Artist = "Modo de prueba",
                 PageUrl = "https://suno.com",
                 IsPlaying = true,
                 PositionSeconds = 42,
@@ -229,19 +229,19 @@ public sealed class PresenceCoordinator : IAsyncDisposable
                 testTrack,
                 DateTimeOffset.UtcNow,
                 cancellationToken).ConfigureAwait(false);
-            StatusChanged?.Invoke("¡Listo! Mira Discord… deberías ver la prueba de Ari ✨");
+            StatusChanged?.Invoke("Prueba enviada. Comprueba tu estado en Discord.");
 
             await Task.Delay(TimeSpan.FromSeconds(6), cancellationToken).ConfigureAwait(false);
 
             if (_latest is { HasTrack: true })
             {
                 await PublishLockedAsync(force: true, cancellationToken).ConfigureAwait(false);
-                StatusChanged?.Invoke("Prueba terminada. He restaurado tu canción de Suno 💜");
+                StatusChanged?.Invoke("Prueba terminada. Canción de Suno restaurada.");
             }
             else
             {
                 await _rpc.ClearActivityAsync(_appId, cancellationToken).ConfigureAwait(false);
-                StatusChanged?.Invoke("Prueba completada. Todo funciona genial ✨");
+                StatusChanged?.Invoke("Prueba completada. Discord funciona correctamente.");
             }
         }
         catch (OperationCanceledException)

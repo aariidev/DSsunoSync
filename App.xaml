@@ -13,6 +13,14 @@
   <SolidColorBrush x:Key="ThemeAccentBrush" Color="#B56C91"/>
   <SolidColorBrush x:Key="ThemeAccentStrongBrush" Color="#D985A6"/>
   <SolidColorBrush x:Key="ThemeControlFillBrush" Color="#211B26"/>
+  <SolidColorBrush x:Key="PanelBorderBrush" Color="#18FFFFFF"/>
+  <SolidColorBrush x:Key="HeaderBorderBrush" Color="#24FFFFFF"/>
+  <SolidColorBrush x:Key="CardFillBrush" Color="#17151E"/>
+  <SolidColorBrush x:Key="CardBorderBrush" Color="#302B38"/>
+  <LinearGradientBrush x:Key="RgbStripBrush" StartPoint="0,0" EndPoint="1,0">
+   <GradientStop Color="#00FFFFFF" Offset="0"/>
+   <GradientStop Color="#00FFFFFF" Offset="1"/>
+  </LinearGradientBrush>
   <LinearGradientBrush x:Key="AppBackdrop" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#211728" Offset="0"/><GradientStop Color="#0B0B10" Offset="0.5"/><GradientStop Color="#11101B" Offset="1"/></LinearGradientBrush>
   <LinearGradientBrush x:Key="PanelFill" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#17161F" Offset="0"/><GradientStop Color="#111118" Offset="1"/></LinearGradientBrush>
   <LinearGradientBrush x:Key="PrimaryFill" StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#A84F74" Offset="0"/><GradientStop Color="#855AA5" Offset="1"/></LinearGradientBrush>

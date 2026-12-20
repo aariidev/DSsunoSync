@@ -7,16 +7,18 @@ param(
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 $Project = Join-Path $Root "ArideevSunoPresence.csproj"
+$VersionFile = Join-Path $Root "syncversion"
 $Publish = Join-Path $Root "publish"
 $Dist = Join-Path $Root "dist"
-$projectXml = [xml](Get-Content -LiteralPath $Project -Raw)
-$appVersion = $projectXml.Project.PropertyGroup.Version
-if ([string]::IsNullOrWhiteSpace($appVersion)) {
-    throw "No se pudo leer la versión del proyecto SunoSync."
+if (-not (Test-Path -LiteralPath $VersionFile)) {
+    throw "No se encontró el archivo syncversion en la raíz del proyecto."
 }
-$extensionManifest = Get-Content -LiteralPath (Join-Path $Root "BrowserExtension\manifest.json") -Raw | ConvertFrom-Json
-if ($extensionManifest.version -ne $appVersion) {
-    throw "La versión de la extensión ($($extensionManifest.version)) no coincide con la versión de la aplicación ($appVersion)."
+$appVersion = (Get-Content -LiteralPath $VersionFile -Raw).Trim()
+if ([string]::IsNullOrWhiteSpace($appVersion)) {
+    throw "El archivo syncversion está vacío."
+}
+if ($appVersion -notmatch '^\d+\.\d+\.\d+$') {
+    throw "La versión de syncversion ($appVersion) no tiene el formato X.Y.Z."
 }
 
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
@@ -37,7 +39,7 @@ New-Item -ItemType Directory -Path $Publish -Force | Out-Null
     -o $Publish
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
 
-Write-Host "EXE autónomo de SunoSync creado: $Publish\ArideevSunoPresence.exe" -ForegroundColor Green
+Write-Host "EXE autónomo de SunoSync creado: $Publish\ArideevSunoPresence.exe (v$appVersion)" -ForegroundColor Green
 Write-Host "La extensión está integrada en el EXE y se extrae en AppData al iniciar." -ForegroundColor Green
 
 if (-not $SkipInstaller) {

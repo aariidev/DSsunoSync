@@ -5,7 +5,7 @@
         xmlns:lottie="clr-namespace:LottieSharp.WPF;assembly=LottieSharp"
         Title="Ajustes" Width="470" Height="660"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        ResizeMode="NoResize" ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Opacity="0">
+        ResizeMode="NoResize" ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Opacity="0" UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType">
     <Window.Resources>
         <xf:AnimationSettings x:Key="ThemeCardArrival" Kind="FadeFrom,TranslateYFrom" Opacity="0" OffsetY="12" Duration="240"/>
     </Window.Resources>
@@ -21,7 +21,7 @@
                 <Grid x:Name="DialogHeader">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="AARIDEEV  /  APARIENCIA" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontFamily="Consolas"/>
+                        <TextBlock Text="AARIDEEV  /  APARIENCIA" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold"/>
                         <TextBlock Text="Ajustes" Foreground="#F5F2F7" FontSize="22" FontWeight="SemiBold" Margin="0,5,0,0"/>
                     </StackPanel>
                     <Button Grid.Column="1" Content="×" Click="Close_Click" Width="34" Height="34" Padding="0" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="19"/>
@@ -197,8 +197,8 @@
                                         </LinearGradientBrush>
                                     </Border.Background>
                                 </Border>
-                                <TextBlock Text="Corsair RGB · Ari" Foreground="#E5E0E8" FontSize="9" FontWeight="SemiBold" Margin="0,7,0,0"/>
-                                <TextBlock Text="EXCLUSIVO" Foreground="#A9A2B0" FontSize="7" FontFamily="Consolas" Margin="0,2,0,0"/>
+                                <TextBlock Text="Corsair RGB" Foreground="#E5E0E8" FontSize="9" FontWeight="SemiBold" Margin="0,7,0,0"/>
+                                <TextBlock Text="EXCLUSIVO · ARCOÍRIS" Foreground="#A9A2B0" FontSize="9"  Margin="0,2,0,0" FontWeight="Bold"/>
                             </StackPanel>
                         </Button>
                     </Border>

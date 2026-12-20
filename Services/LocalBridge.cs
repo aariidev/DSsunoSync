@@ -129,10 +129,7 @@ public sealed class LocalBridge : IDisposable
 
                 if (method == "GET" && path == "/health")
                 {
-                    var assemblyVersion = typeof(LocalBridge).Assembly.GetName().Version;
-                    var appVersion = assemblyVersion is null
-                        ? "0.0.0"
-                        : $"{assemblyVersion.Major}.{assemblyVersion.Minor}.{Math.Max(0, assemblyVersion.Build)}";
+                    var appVersion = SyncVersion.syncV;
                     var healthJson = JsonSerializer.Serialize(new
                     {
                         ok = true,
