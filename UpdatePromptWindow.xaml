@@ -4,12 +4,6 @@
         Title="Actualización disponible" Width="580" Height="620" MinWidth="500" MinHeight="480"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="CanResizeWithGrip" ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Opacity="0">
-    <Window.Resources>
-        <LinearGradientBrush x:Key="UpdaterPrimaryFill" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#7657E8" Offset="0"/>
-            <GradientStop Color="#9A70F5" Offset="1"/>
-        </LinearGradientBrush>
-    </Window.Resources>
     <Grid x:Name="AnimatedRoot" RenderTransformOrigin="0.5,0.5">
         <Grid.RenderTransform>
             <TransformGroup>
@@ -17,24 +11,10 @@
                 <TranslateTransform x:Name="EntryTransform" Y="12"/>
             </TransformGroup>
         </Grid.RenderTransform>
-        <Border Background="#10111A" BorderBrush="#554A83" BorderThickness="1" CornerRadius="20" Padding="24">
+        <Border Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="20" Padding="24">
             <Grid ClipToBounds="True">
-                <Ellipse Width="300" Height="250" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-125,-100,0" IsHitTestVisible="False">
-                    <Ellipse.Fill>
-                        <RadialGradientBrush>
-                            <GradientStop Color="#456B58E8" Offset="0"/>
-                            <GradientStop Color="#006B58E8" Offset="1"/>
-                        </RadialGradientBrush>
-                    </Ellipse.Fill>
-                </Ellipse>
-                <Ellipse Width="250" Height="220" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-130,0,0,-130" IsHitTestVisible="False">
-                    <Ellipse.Fill>
-                        <RadialGradientBrush>
-                            <GradientStop Color="#2D4CC8E8" Offset="0"/>
-                            <GradientStop Color="#004CC8E8" Offset="1"/>
-                        </RadialGradientBrush>
-                    </Ellipse.Fill>
-                </Ellipse>
+                <Ellipse Width="300" Height="250" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-125,-100,0" Fill="{DynamicResource ThemeAccentBrush}" Opacity="0.12" IsHitTestVisible="False"/>
+                <Ellipse Width="250" Height="220" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-130,0,0,-130" Fill="{DynamicResource ThemeAccentStrongBrush}" Opacity="0.08" IsHitTestVisible="False"/>
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -44,22 +24,22 @@
                     <Grid x:Name="DialogHeader">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="SUNOSYNC  /  CENTRO DE ACTUALIZACIONES" Foreground="#B7A7FF" FontSize="9" FontFamily="Consolas"/>
+                            <TextBlock Text="SUNOSYNC  /  CENTRO DE ACTUALIZACIONES" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontFamily="Consolas"/>
                             <TextBlock Text="Hay una nueva versión" Foreground="#F5F2F7" FontSize="22" FontWeight="SemiBold" Margin="0,6,0,0"/>
-                            <Border Background="#1A1B2A" BorderBrush="#474064" BorderThickness="1" CornerRadius="9" Padding="10,7" Margin="0,10,0,0" HorizontalAlignment="Left">
+                            <Border Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="9" Padding="10,7" Margin="0,10,0,0" HorizontalAlignment="Left">
                                 <StackPanel Orientation="Horizontal">
-                                    <Path Data="{StaticResource IconUpdate}" Style="{StaticResource IconPathStyle}" Width="15" Height="15" Stroke="#B7A7FF" Margin="0,0,8,0"/>
+                                    <Path Data="{StaticResource IconUpdate}" Style="{StaticResource IconPathStyle}" Width="15" Height="15" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,8,0"/>
                                     <TextBlock Text="NUEVA VERSIÓN" Foreground="#A9AFC2" FontSize="8" FontFamily="Consolas" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="VersionText" Text="v1.2.0" Foreground="#C6B9FF" FontSize="11" FontWeight="Bold" Margin="9,0,0,0" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="VersionText" Text="v1.2.1" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="11" FontWeight="Bold" Margin="9,0,0,0" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
-                        <Button Grid.Column="1" Content="×" Click="Later_Click" Width="36" Height="36" Padding="0" Background="#1A1B2A" Foreground="#B7A7FF" FontSize="20" VerticalAlignment="Top" ToolTip="Cerrar"/>
+                        <Button Grid.Column="1" Content="×" Click="Later_Click" Width="36" Height="36" Padding="0" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="20" VerticalAlignment="Top" ToolTip="Cerrar"/>
                     </Grid>
                     <StackPanel Grid.Row="1" Margin="0,17,0,14">
-                        <Border Background="#151721" BorderBrush="#303246" BorderThickness="1" CornerRadius="12" Padding="14">
+                        <Border Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="12" Padding="14">
                             <StackPanel>
-                                <TextBlock Text="NOVEDADES DE ESTA VERSIÓN" Foreground="#B7A7FF" FontSize="8" FontFamily="Consolas"/>
+                                <TextBlock Text="NOVEDADES DE ESTA VERSIÓN" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="8" FontFamily="Consolas"/>
                                 <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" Margin="0,9,0,0">
                                     <TextBlock x:Name="ReleaseNotesText" Text="Mejoras y correcciones para SunoSync." Foreground="#D8D9E5" FontSize="10" TextWrapping="Wrap" LineHeight="16"/>
                                 </ScrollViewer>
@@ -71,8 +51,8 @@
                         </StackPanel>
                     </StackPanel>
                     <StackPanel x:Name="DialogFooter" Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Content="Más tarde" Click="Later_Click" Background="#1A1B25" Foreground="#B2B4C3" BorderBrush="#353747" Margin="0,0,9,0" Padding="14,9"/>
-                        <Button Content="Descargar e instalar" Click="Update_Click" Background="{StaticResource UpdaterPrimaryFill}" Foreground="White" Padding="16,9"/>
+                        <Button Content="Más tarde" Click="Later_Click" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#B2B4C3" BorderBrush="{DynamicResource ThemeAccentBrush}" Margin="0,0,9,0" Padding="14,9"/>
+                        <Button Content="Descargar e instalar" Click="Update_Click" Background="{DynamicResource PrimaryFill}" Foreground="White" Padding="16,9"/>
                     </StackPanel>
                 </Grid>
             </Grid>

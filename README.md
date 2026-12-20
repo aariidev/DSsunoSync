@@ -152,10 +152,14 @@ Notas resumidas de las últimas versiones. El detalle completo está en cada [re
 - El centro y los avisos de actualización estrenan una estética unificada en tonos índigo y violeta.
 - Se mejoran la legibilidad, los fondos, los botones y la barra de progreso del actualizador.
 
-### v1.2.0 — Una experiencia de escucha más viva
-- La ventana principal entra con una transición escalonada: aparecen primero el encabezado y después la portada, los detalles y el progreso.
-- La portada se enmarca con un halo animado y sensible al tema mientras suena música.
-- La entrada y el pulso respetan la preferencia de movimiento reducido de Windows.
+### v1.2.1 — Corsair RGB exclusivo
+- Nuevo tema RGB inspirado en CORSAIR, con arcoíris animado en fondos, acentos, botones y menús.
+- Solo aparece para la cuenta autorizada con `SUNOSYNC_DEVELOPER_DISCORD_USER_ID`, la misma configuración local que Ari Dev Tools.
+- El efecto respeta la preferencia de movimiento reducido de Windows.
+- Incluye las transiciones escalonadas de la ventana principal y el halo animado de la portada.
+
+### v1.2.0 — Centro de actualizaciones renovado
+- El instalador y el centro de actualizaciones reciben una renovación visual.
 
 ### v1.1.8 — Actualizaciones cada 5 minutos
 - La app comprueba GitHub al iniciar y cada cinco minutos.

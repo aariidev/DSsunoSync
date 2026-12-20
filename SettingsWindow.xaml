@@ -183,6 +183,25 @@
                             </StackPanel>
                         </Button>
                     </Border>
+                    <Border x:Name="ThemeCorsairRgbCard" Visibility="Collapsed" xf:Animations.Primary="{xf:Animate BasedOn={StaticResource ThemeCardArrival}, Delay=305}" Margin="0,0,8,8" BorderBrush="#302D38" BorderThickness="1" Background="#17151D" CornerRadius="12">
+                        <Button Tag="corsair-rgb" Click="ThemePreview_Click" Background="Transparent" BorderThickness="0" Padding="8,10">
+                            <StackPanel HorizontalAlignment="Center">
+                                <Border Width="88" Height="38" CornerRadius="7">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                            <GradientStop Color="#FF244C" Offset="0"/>
+                                            <GradientStop Color="#FFDD34" Offset="0.28"/>
+                                            <GradientStop Color="#40E670" Offset="0.52"/>
+                                            <GradientStop Color="#436EFF" Offset="0.76"/>
+                                            <GradientStop Color="#FF42C1" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
+                                <TextBlock Text="Corsair RGB · Ari" Foreground="#E5E0E8" FontSize="9" FontWeight="SemiBold" Margin="0,7,0,0"/>
+                                <TextBlock Text="EXCLUSIVO" Foreground="#A9A2B0" FontSize="7" FontFamily="Consolas" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </Button>
+                    </Border>
                 </UniformGrid>
 
                 <Border x:Name="ThemeNote" Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="12" Padding="16,14" Margin="0,16,0,0">

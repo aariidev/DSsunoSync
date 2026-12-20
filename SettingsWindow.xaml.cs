@@ -7,12 +7,15 @@ namespace ArideevSunoPresence;
 
 public partial class SettingsWindow : Window
 {
+    private readonly bool _canUseCorsairRgb;
     public string SelectedTheme { get; private set; }
 
-    public SettingsWindow(string selectedTheme)
+    public SettingsWindow(string selectedTheme, bool canUseCorsairRgb = false)
     {
         InitializeComponent();
-        SelectedTheme = IsValidTheme(selectedTheme) ? selectedTheme : "rose";
+        _canUseCorsairRgb = canUseCorsairRgb;
+        ThemeCorsairRgbCard.Visibility = canUseCorsairRgb ? Visibility.Visible : Visibility.Collapsed;
+        SelectedTheme = IsValidTheme(selectedTheme, canUseCorsairRgb) ? selectedTheme : "rose";
         UpdateSelection();
         DialogTransitions.Attach(this, EntryTransform, DialogScale);
         Loaded += (_, _) => DialogTransitions.AnimateIn(
@@ -21,15 +24,16 @@ public partial class SettingsWindow : Window
             ThemeNote, DialogFooter);
     }
 
-    private static bool IsValidTheme(string theme) =>
-        theme is "rose" or "lavender" or "ocean" or "sunset" or "forest"
-            or "midnight" or "aurora" or "cyber" or "ember" or "neon" or "synthwave";
+    private static bool IsValidTheme(string theme, bool canUseCorsairRgb) =>
+        (theme is "rose" or "lavender" or "ocean" or "sunset" or "forest"
+            or "midnight" or "aurora" or "cyber" or "ember" or "neon" or "synthwave")
+        || canUseCorsairRgb && theme == "corsair-rgb";
 
     private void ThemePreview_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not System.Windows.Controls.Button button
             || button.Tag is not string theme
-            || !IsValidTheme(theme)) return;
+            || !IsValidTheme(theme, _canUseCorsairRgb)) return;
         SelectedTheme = theme;
         UpdateSelection();
         ThemeSelectionAnimation.StopAnimation();
@@ -49,6 +53,7 @@ public partial class SettingsWindow : Window
         UpdateCard(ThemeEmberCard, SelectedTheme == "ember", "#E39A63");
         UpdateCard(ThemeNeonCard, SelectedTheme == "neon", "#6488FF");
         UpdateCard(ThemeSynthwaveCard, SelectedTheme == "synthwave", "#A978E8");
+        UpdateCard(ThemeCorsairRgbCard, SelectedTheme == "corsair-rgb", "#FF244C");
     }
 
     private static void UpdateCard(System.Windows.Controls.Border card, bool selected, string accentHex)

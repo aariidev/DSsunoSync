@@ -582,7 +582,7 @@
 
                     <Grid Grid.Row="1" Margin="0,22,0,20" VerticalAlignment="Center">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="260"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Grid Width="250" Height="250" HorizontalAlignment="Left">
+                        <Grid x:Name="AlbumArtworkStage" Width="250" Height="250" HorizontalAlignment="Left">
                             <Ellipse Width="205" Height="205" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-13,0" Fill="#17151E" Stroke="#38313D" StrokeThickness="2"/>
                             <Ellipse Width="184" Height="184" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-13,0"
                                      Stroke="#35303A" StrokeThickness="1" StrokeDashArray="0.8,2.4" RenderTransformOrigin="0.5,0.5">
@@ -590,7 +590,13 @@
                             </Ellipse>
                             <Ellipse Width="165" Height="165" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,0" Stroke="#302B35" StrokeThickness="1"/>
                             <Ellipse Width="105" Height="105" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,36,0" Stroke="#302B35" StrokeThickness="1"/>
-                            <Border x:Name="CoverFrame" CornerRadius="17" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" ClipToBounds="True">
+                            <Ellipse x:Name="CoverPulseHalo" Width="194" Height="194" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                     Stroke="{DynamicResource ThemeAccentStrongBrush}" StrokeThickness="1" Opacity="0"
+                                     IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+                                <Ellipse.RenderTransform><ScaleTransform x:Name="CoverPulseScale" ScaleX="1" ScaleY="1"/></Ellipse.RenderTransform>
+                            </Ellipse>
+                            <Border x:Name="CoverFrame" Width="184" Height="184" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                    CornerRadius="17" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" ClipToBounds="True">
                                 <Grid>
                                     <Border>
                                         <Border.Background>
@@ -616,7 +622,7 @@
                             </Border>
                         </Grid>
 
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="28,0,0,0">
+                        <StackPanel x:Name="TrackDetails" Grid.Column="1" VerticalAlignment="Center" Margin="28,0,0,0">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <StackPanel x:Name="Equalizer" Orientation="Horizontal" Height="13" VerticalAlignment="Center" Margin="0,0,9,0">
                                     <Border Width="2" Height="5" Background="{DynamicResource ThemeAccentStrongBrush}" CornerRadius="2" Margin="0,4,2,4"/>
@@ -657,7 +663,7 @@
                         </StackPanel>
                     </Grid>
 
-                    <StackPanel Grid.Row="2" Margin="0,0,0,20">
+                    <StackPanel x:Name="PlaybackTimeline" Grid.Row="2" Margin="0,0,0,20">
                         <ProgressBar x:Name="TrackProgress" Height="6" Maximum="100" Value="0" Background="#393641" Foreground="{DynamicResource ProgressFill}" BorderThickness="0"/>
                         <Grid Margin="0,10,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -962,26 +968,19 @@
                     </StackPanel>
 
                     <StackPanel x:Name="UpdatesMenuPage" Visibility="Collapsed">
-                        <Border Background="#121522" BorderBrush="#48436A" BorderThickness="1" CornerRadius="14" Padding="15" Margin="0,0,0,9">
+                        <Border Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="14" Padding="15" Margin="0,0,0,9">
                             <StackPanel>
-                                <TextBlock Text="SUNOSYNC  /  CENTRO DE ACTUALIZACIONES" Foreground="#B7A7FF" FontSize="8" FontFamily="Consolas"/>
+                                <TextBlock Text="SUNOSYNC  /  CENTRO DE ACTUALIZACIONES" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="8" FontFamily="Consolas"/>
                                 <TextBlock Text="VERSIÓN INSTALADA" Foreground="#8E94AA" FontSize="8" FontFamily="Consolas" Margin="0,10,0,0"/>
                                 <TextBlock Text="{Binding ElementName=VersionText, Path=Text}" Foreground="#D8D2DE" FontSize="10" Margin="0,3,0,0"/>
                                 <TextBlock x:Name="UpdateStatus" Text="Ari, las actualizaciones se comprueban automáticamente." Foreground="#F5F2F7" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,12,0,0"/>
-                                <ProgressBar x:Name="UpdateProgress" Height="5" Margin="0,10,0,0" Minimum="0" Maximum="100" Value="0" Background="#26283A" Visibility="Collapsed">
-                                    <ProgressBar.Foreground>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                            <GradientStop Color="#7657E8" Offset="0"/>
-                                            <GradientStop Color="#61BDEB" Offset="1"/>
-                                        </LinearGradientBrush>
-                                    </ProgressBar.Foreground>
-                                </ProgressBar>
+                                <ProgressBar x:Name="UpdateProgress" Height="5" Margin="0,10,0,0" Minimum="0" Maximum="100" Value="0" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ProgressFill}" Visibility="Collapsed"/>
                                 <TextBlock x:Name="UpdateDetailsText" Text="Las descargas se verifican con SHA-256 antes de instalarse." Foreground="#AEB2C3" FontSize="9" TextWrapping="Wrap" Margin="0,8,0,0"/>
                                 <TextBlock x:Name="UpdateLastCheckedText" Text="Comprobación automática cada 5 minutos." Foreground="#7F859A" FontSize="8" Margin="0,6,0,0"/>
                             </StackPanel>
                         </Border>
-                        <Button x:Name="CheckUpdatesButton" Content="Buscar actualizaciones" Click="CheckUpdates_Click" Background="#7657E8" Foreground="White" FontSize="10" Padding="11,10"/>
-                        <Button x:Name="InstallUpdateButton" Content="Instalar actualización y reiniciar" Click="InstallUpdate_Click" Background="#1A1B2A" BorderBrush="#514A79" Foreground="#C6B9FF" FontSize="10" Padding="11,9" Margin="0,8,0,0" Visibility="Collapsed"/>
+                        <Button x:Name="CheckUpdatesButton" Content="Buscar actualizaciones" Click="CheckUpdates_Click" Background="{DynamicResource PrimaryFill}" Foreground="White" FontSize="10" Padding="11,10"/>
+                        <Button x:Name="InstallUpdateButton" Content="Instalar actualización y reiniciar" Click="InstallUpdate_Click" Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="10" Padding="11,9" Margin="0,8,0,0" Visibility="Collapsed"/>
                         <Expander Style="{StaticResource DrawerMenuExpanderStyle}" IsExpanded="True">
                             <Expander.Header>
                                 <StackPanel Orientation="Horizontal">

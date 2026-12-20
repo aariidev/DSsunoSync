@@ -27,6 +27,7 @@ public partial class MainWindow : Window
 
     private const string StartupValueName = "Arideev Suno Presence";
     private const string StartInBackgroundArgument = "--background";
+    private const string CorsairRgbThemeName = "corsair-rgb";
     private static readonly string ExclusiveDeveloperDiscordUserId =
         Environment.GetEnvironmentVariable("SUNOSYNC_DEVELOPER_DISCORD_USER_ID", EnvironmentVariableTarget.User)?.Trim() ?? "";
     private readonly bool _startInBackground = Environment.GetCommandLineArgs()
@@ -73,6 +74,7 @@ public partial class MainWindow : Window
     private DrawerSection _activeDrawerSection = DrawerSection.Settings;
     private bool _equalizerAnimating;
     private bool _vinylAnimating;
+    private bool _coverPulseAnimating;
     private bool _developerBridgeRestarting;
     private bool _loadingSettings = true;
     private bool _aarideevRepositoriesLoaded;
@@ -96,6 +98,17 @@ public partial class MainWindow : Window
         string FirstPulse, string MiddlePulse, string LastPulse,
         double CycleSeconds, double DriftX, double DriftY,
         double SecondaryDriftX, double SecondaryDriftY);
+    private static readonly MediaColor[] CorsairRainbowColors =
+    {
+        MediaColor.FromRgb(255, 36, 76),
+        MediaColor.FromRgb(255, 134, 36),
+        MediaColor.FromRgb(255, 221, 52),
+        MediaColor.FromRgb(64, 230, 112),
+        MediaColor.FromRgb(46, 222, 230),
+        MediaColor.FromRgb(67, 126, 255),
+        MediaColor.FromRgb(166, 76, 255),
+        MediaColor.FromRgb(255, 66, 193)
+    };
 
     private static readonly IReadOnlyDictionary<string, ThemePalette> ThemePalettes = new Dictionary<string, ThemePalette>(StringComparer.OrdinalIgnoreCase)
     {
@@ -109,7 +122,8 @@ public partial class MainWindow : Window
         ["cyber"] = new("#16162C", "#090914", "#1C1028", "#1B1930", "#11111E", "#6B63D8", "#C24A99", "#4CE3FF", "#FF5CC8", "#7E88F6", "#FF74B8", "#24243A"),
         ["ember"] = new("#2A1712", "#100907", "#21100C", "#281A16", "#17100E", "#B75A3C", "#D87B43", "#FF8A4C", "#FFD166", "#E39A63", "#FFC78B", "#382116"),
         ["neon"] = new("#151226", "#090A12", "#21102A", "#1B1830", "#11111D", "#4169D8", "#B83F91", "#35E7FF", "#FF48C4", "#6488FF", "#FF78D2", "#23253D"),
-        ["synthwave"] = new("#291638", "#100B1E", "#35162A", "#261A35", "#15111F", "#8252C8", "#D35378", "#C77DFF", "#FF8C6B", "#A978E8", "#FF9B9B", "#30203F")
+        ["synthwave"] = new("#291638", "#100B1E", "#35162A", "#261A35", "#15111F", "#8252C8", "#D35378", "#C77DFF", "#FF8C6B", "#A978E8", "#FF9B9B", "#30203F"),
+        [CorsairRgbThemeName] = new("#17111B", "#090A10", "#15101C", "#1B1721", "#111019", "#FF244C", "#A64CFF", "#FF244C", "#2EDEE6", "#FF244C", "#2EDEE6", "#211924")
     };
 
     private static readonly IReadOnlyDictionary<string, ThemeBackdropMotion> ThemeBackdropMotions = new Dictionary<string, ThemeBackdropMotion>(StringComparer.OrdinalIgnoreCase)
@@ -124,7 +138,8 @@ public partial class MainWindow : Window
         ["cyber"] = new("#37246E", "#12112D", "#501B50", 9, 30, -22, -25, 20),
         ["ember"] = new("#682C1D", "#20100B", "#5B260F", 10, -24, 17, 34, -16),
         ["neon"] = new("#243B73", "#14132A", "#5A1C54", 8, 34, 20, -32, -22),
-        ["synthwave"] = new("#54266E", "#201336", "#672D4B", 14, -32, 24, 26, -28)
+        ["synthwave"] = new("#54266E", "#201336", "#672D4B", 14, -32, 24, 26, -28),
+        [CorsairRgbThemeName] = new("#321323", "#10111C", "#241236", 12, 24, -18, -28, 21)
     };
 
     private static HttpClient CreateCoverHttpClient()
@@ -432,11 +447,66 @@ public partial class MainWindow : Window
             EasingFunction = easing
         });
 
+    private static void StartCorsairRgbAnimation(Animatable target, DependencyProperty property, int colorOffset, double seconds, double brightness = 1)
+    {
+        if (!SystemParameters.ClientAreaAnimation) return;
+
+        var animation = new ColorAnimationUsingKeyFrames
+        {
+            Duration = TimeSpan.FromSeconds(seconds),
+            RepeatBehavior = RepeatBehavior.Forever
+        };
+        for (var index = 0; index <= CorsairRainbowColors.Length; index++)
+        {
+            var color = CorsairRainbowColors[(index + colorOffset) % CorsairRainbowColors.Length];
+            color = MediaColor.FromArgb(
+                color.A,
+                (byte)Math.Clamp(Math.Round(color.R * brightness), 0, 255),
+                (byte)Math.Clamp(Math.Round(color.G * brightness), 0, 255),
+                (byte)Math.Clamp(Math.Round(color.B * brightness), 0, 255));
+            animation.KeyFrames.Add(new LinearColorKeyFrame(color, KeyTime.FromPercent((double)index / CorsairRainbowColors.Length)));
+        }
+        target.BeginAnimation(property, animation);
+    }
+
+    private static void StartCorsairRgbTheme(
+        LinearGradientBrush appBackdrop,
+        LinearGradientBrush panelFill,
+        LinearGradientBrush primaryFill,
+        LinearGradientBrush progressFill,
+        SolidColorBrush accent,
+        SolidColorBrush accentStrong,
+        SolidColorBrush controlFill,
+        RadialGradientBrush ambientGlow,
+        RadialGradientBrush secondaryGlow,
+        DropShadowEffect coverShadow)
+    {
+        for (var index = 0; index < appBackdrop.GradientStops.Count; index++)
+            StartCorsairRgbAnimation(appBackdrop.GradientStops[index], GradientStop.ColorProperty, index * 2, 22, 0.075);
+        for (var index = 0; index < panelFill.GradientStops.Count; index++)
+            StartCorsairRgbAnimation(panelFill.GradientStops[index], GradientStop.ColorProperty, index * 2 + 1, 18, 0.12);
+        for (var index = 0; index < primaryFill.GradientStops.Count; index++)
+            StartCorsairRgbAnimation(primaryFill.GradientStops[index], GradientStop.ColorProperty, index * 3, 10);
+        for (var index = 0; index < progressFill.GradientStops.Count; index++)
+            StartCorsairRgbAnimation(progressFill.GradientStops[index], GradientStop.ColorProperty, index * 3 + 2, 8);
+
+        StartCorsairRgbAnimation(accent, SolidColorBrush.ColorProperty, 0, 12);
+        StartCorsairRgbAnimation(accentStrong, SolidColorBrush.ColorProperty, 3, 9);
+        StartCorsairRgbAnimation(controlFill, SolidColorBrush.ColorProperty, 5, 16, 0.16);
+        StartCorsairRgbAnimation(ambientGlow.GradientStops[0], GradientStop.ColorProperty, 1, 11);
+        StartCorsairRgbAnimation(secondaryGlow.GradientStops[0], GradientStop.ColorProperty, 5, 13);
+        StartCorsairRgbAnimation(coverShadow, DropShadowEffect.ColorProperty, 2, 10);
+    }
+
     private void ApplyTheme(string themeName)
     {
-        var selectedTheme = ThemePalettes.ContainsKey(themeName) ? themeName : "rose";
+        var selectedTheme = ThemePalettes.ContainsKey(themeName)
+            && (!string.Equals(themeName, CorsairRgbThemeName, StringComparison.OrdinalIgnoreCase) || IsExclusiveDeveloper)
+            ? themeName
+            : "rose";
         var theme = ThemePalettes[selectedTheme];
         var backdropMotion = ThemeBackdropMotions[selectedTheme];
+        var isCorsairRgb = string.Equals(selectedTheme, CorsairRgbThemeName, StringComparison.OrdinalIgnoreCase);
 
         var appBackdrop = CreateThemeGradient(theme.BackgroundStart, theme.BackgroundMid, theme.BackgroundEnd);
         StartThemeBackdropAnimation(backdropMotion, appBackdrop);
@@ -448,7 +518,7 @@ public partial class MainWindow : Window
         var primaryEnd = ParseThemeColor(theme.PrimaryEnd);
         var progressStart = ParseThemeColor(theme.ProgressStart);
         var progressEnd = ParseThemeColor(theme.ProgressEnd);
-        if (artworkColor is { } sampledColor)
+        if (!isCorsairRgb && artworkColor is { } sampledColor)
         {
             accentColor = BlendColors(accentColor, sampledColor, 0.38);
             accentStrongColor = BlendColors(accentStrongColor, sampledColor, 0.30);
@@ -463,10 +533,10 @@ public partial class MainWindow : Window
         var accent = new SolidColorBrush(accentColor);
         var accentStrong = new SolidColorBrush(accentStrongColor);
         var controlFill = new SolidColorBrush(ParseThemeColor(theme.ControlFill));
-        AmbientGlow.Fill = CreateAmbientGlow(artworkColor ?? accentColor);
+        AmbientGlow.Fill = CreateAmbientGlow(isCorsairRgb ? accentColor : artworkColor ?? accentColor);
         AmbientGlowSecondary.Fill = CreateAmbientGlow(accentStrongColor, 42);
         StartAmbientGlowAnimation(backdropMotion);
-        CoverFrame.Effect = new DropShadowEffect
+        var coverShadow = new DropShadowEffect
         {
             Color = accentColor,
             BlurRadius = 24,
@@ -474,6 +544,16 @@ public partial class MainWindow : Window
             Opacity = 0.26,
             RenderingBias = RenderingBias.Performance
         };
+        CoverFrame.Effect = coverShadow;
+        if (isCorsairRgb)
+        {
+            StartCorsairRgbTheme(
+                appBackdrop, panelFill, primaryFill, progressFill,
+                accent, accentStrong, controlFill,
+                (RadialGradientBrush)AmbientGlow.Fill,
+                (RadialGradientBrush)AmbientGlowSecondary.Fill,
+                coverShadow);
+        }
         foreach (var resources in new[] { Resources, System.Windows.Application.Current.Resources })
         {
             resources["AppBackdrop"] = appBackdrop;
@@ -520,7 +600,9 @@ public partial class MainWindow : Window
 
     private void ApplyThemeChoice(string themeName)
     {
-        if (_loadingSettings || !ThemePalettes.ContainsKey(themeName)) return;
+        if (_loadingSettings
+            || !ThemePalettes.ContainsKey(themeName)
+            || (string.Equals(themeName, CorsairRgbThemeName, StringComparison.OrdinalIgnoreCase) && !IsExclusiveDeveloper)) return;
         if (string.Equals(_settings.Theme, themeName, StringComparison.OrdinalIgnoreCase)) return;
 
         _settings.Theme = themeName;
@@ -697,6 +779,19 @@ public partial class MainWindow : Window
     private void AnimateMainWindowIn()
     {
         if (AnimatedRoot is null || WindowEnterTransform is null) return;
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            AnimatedRoot.BeginAnimation(OpacityProperty, null);
+            WindowEnterTransform.BeginAnimation(TranslateTransform.YProperty, null);
+            WindowEnterScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            WindowEnterScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            AnimatedRoot.Opacity = 1;
+            WindowEnterTransform.Y = 0;
+            WindowEnterScale.ScaleX = WindowEnterScale.ScaleY = 1;
+            AnimateMainWindowSectionsIn();
+            return;
+        }
+
         AnimatedRoot.Opacity = 0;
         WindowEnterTransform.Y = 16;
         WindowEnterScale.ScaleX = WindowEnterScale.ScaleY = 0.975;
@@ -711,8 +806,16 @@ public partial class MainWindow : Window
             new DoubleAnimation(0.975, 1, scaleDuration) { EasingFunction = easing });
         WindowEnterScale.BeginAnimation(ScaleTransform.ScaleYProperty,
             new DoubleAnimation(0.975, 1, scaleDuration) { EasingFunction = easing });
-        DialogTransitions.AnimateSectionIn(MainHeader, TimeSpan.FromMilliseconds(35), offset: 8);
-        DialogTransitions.AnimateSectionIn(PlayerPanel, TimeSpan.FromMilliseconds(105), offset: 14);
+        AnimateMainWindowSectionsIn();
+    }
+
+    private void AnimateMainWindowSectionsIn()
+    {
+        DialogTransitions.AnimateSectionIn(MainHeader, TimeSpan.FromMilliseconds(25), offset: 8);
+        DialogTransitions.AnimateSectionIn(PlayerPanel, TimeSpan.FromMilliseconds(75), offset: 14);
+        DialogTransitions.AnimateSectionIn(AlbumArtworkStage, TimeSpan.FromMilliseconds(145), offset: 11);
+        DialogTransitions.AnimateSectionIn(TrackDetails, TimeSpan.FromMilliseconds(190), offset: 9);
+        DialogTransitions.AnimateSectionIn(PlaybackTimeline, TimeSpan.FromMilliseconds(245), offset: 7);
     }
 
     protected override void OnClosing(CancelEventArgs e)
@@ -973,6 +1076,7 @@ public partial class MainWindow : Window
             AnimateEqualizer(false);
             AnimateVinyl(false);
             AnimateProgressTo(0);
+            AnimateCoverPulse(false);
             UpdateTrayTooltip();
             ElapsedText.Text = "00:00";
             DurationText.Text = "--:--";
@@ -1019,6 +1123,7 @@ public partial class MainWindow : Window
             : new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
         Equalizer.Opacity = track.IsPlaying ? 1 : 0.35;
         AnimateEqualizer(track.IsPlaying);
+        AnimateCoverPulse(track.IsPlaying);
         AnimateVinyl(track.IsPlaying);
         var extensionVersionNotice = GetExtensionVersionNotice(
             track.ExtensionVersion,
@@ -1578,6 +1683,44 @@ public partial class MainWindow : Window
             });
     }
 
+    private void AnimateCoverPulse(bool isPlaying)
+    {
+        if (_coverPulseAnimating == isPlaying) return;
+        _coverPulseAnimating = isPlaying;
+        CoverPulseHalo.BeginAnimation(OpacityProperty, null);
+        CoverPulseScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        CoverPulseScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        CoverPulseScale.ScaleX = CoverPulseScale.ScaleY = 1;
+
+        if (!isPlaying)
+        {
+            CoverPulseHalo.Opacity = 0;
+            return;
+        }
+
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            CoverPulseHalo.Opacity = 0.38;
+            return;
+        }
+
+        var pulse = new DoubleAnimation(0.18, 0.68, TimeSpan.FromSeconds(1.8))
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+        };
+        var scale = new DoubleAnimation(1, 1.075, TimeSpan.FromSeconds(1.8))
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+        };
+        CoverPulseHalo.BeginAnimation(OpacityProperty, pulse);
+        CoverPulseScale.BeginAnimation(ScaleTransform.ScaleXProperty, scale);
+        CoverPulseScale.BeginAnimation(ScaleTransform.ScaleYProperty, scale.Clone());
+    }
+
     private async Task RetryDiscordAsync()
     {
         await _presence.RetryAsync(_settings.Enabled);
@@ -1979,6 +2122,8 @@ public partial class MainWindow : Window
         var authorized = IsValidDiscordUserId(ExclusiveDeveloperDiscordUserId)
             && string.Equals(discordUserId, ExclusiveDeveloperDiscordUserId, StringComparison.Ordinal);
         PrivateDeveloperMenuButton.Visibility = authorized ? Visibility.Visible : Visibility.Collapsed;
+        if (string.Equals(_settings.Theme, CorsairRgbThemeName, StringComparison.OrdinalIgnoreCase))
+            ApplyTheme(_settings.Theme);
         if (!authorized && _activeDrawerSection == DrawerSection.Developer)
         {
             if (_settingsDrawerAnimating) SetDrawerSection(DrawerSection.Settings);
@@ -2347,7 +2492,7 @@ public partial class MainWindow : Window
 
     private void OpenSettingsMenu_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SettingsWindow(_settings.Theme) { Owner = this };
+        var dialog = new SettingsWindow(_settings.Theme, IsExclusiveDeveloper) { Owner = this };
         if (dialog.ShowDialog() != true) return;
         ApplyThemeChoice(dialog.SelectedTheme);
     }
