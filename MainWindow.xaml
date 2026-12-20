@@ -959,6 +959,7 @@
                                 <TextBlock x:Name="UpdateStatus" Text="Ari, las actualizaciones se comprueban automáticamente." Foreground="#F5F2F7" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,12,0,0"/>
                                 <ProgressBar x:Name="UpdateProgress" Height="5" Margin="0,10,0,0" Minimum="0" Maximum="100" Value="0" Foreground="{DynamicResource ProgressFill}" Visibility="Collapsed"/>
                                 <TextBlock x:Name="UpdateDetailsText" Text="Las descargas se verifican con SHA-256 antes de instalarse." Foreground="#9C96A4" FontSize="9" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                <TextBlock x:Name="UpdateLastCheckedText" Text="Comprobación automática cada 5 minutos." Foreground="#777380" FontSize="8" Margin="0,6,0,0"/>
                             </StackPanel>
                         </Border>
                         <Button x:Name="CheckUpdatesButton" Content="Buscar actualizaciones" Click="CheckUpdates_Click" Background="{DynamicResource PrimaryFill}" Foreground="White" FontSize="10" Padding="11,10"/>

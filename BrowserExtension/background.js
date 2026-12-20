@@ -5,7 +5,7 @@ const LOCAL_HEALTH_URL = "http://127.0.0.1:47831/health";
 const BRIDGE_AUTH_TOKEN = "__SUNOSYNC_BRIDGE_TOKEN__";
 const RETRY_ALARM = "ARIDEEV_RETRY_LATEST_TRACK";
 const APP_UPDATE_ALARM = "ARIDEEV_CHECK_APP_UPDATE";
-const APP_UPDATE_CHECK_INTERVAL_MINUTES = 1;
+const APP_UPDATE_CHECK_INTERVAL_MINUTES = 5;
 const SESSION_KEYS = {
   bridge: "bridgeStatus",
   reports: "sunoReportsByTab",
@@ -32,7 +32,9 @@ function compareVersions(left, right) {
 }
 
 async function ensureAppUpdateAlarm() {
-  if (await chrome.alarms.get(APP_UPDATE_ALARM)) return;
+  const existingAlarm = await chrome.alarms.get(APP_UPDATE_ALARM);
+  if (existingAlarm?.periodInMinutes === APP_UPDATE_CHECK_INTERVAL_MINUTES) return;
+  if (existingAlarm) await chrome.alarms.clear(APP_UPDATE_ALARM);
   await chrome.alarms.create(APP_UPDATE_ALARM, {
     delayInMinutes: APP_UPDATE_CHECK_INTERVAL_MINUTES,
     periodInMinutes: APP_UPDATE_CHECK_INTERVAL_MINUTES

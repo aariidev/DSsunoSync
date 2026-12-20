@@ -122,7 +122,7 @@ Discord Desktop
 
 ## Actualizaciones
 
-Al arrancar (y cada 30 min mientras está abierta) comprueba GitHub Releases.  
+Al arrancar (y cada 5 minutos mientras está abierta) comprueba GitHub Releases. El panel de Actualizaciones muestra la hora de la última comprobación.
 Si hay versión nueva:
 
 1. Sale un aviso animado con el tema que tengas.
@@ -144,9 +144,14 @@ ArideevSunoPresence-Setup-x64-<versión>.exe.sha256
 
 Notas resumidas de las últimas versiones. El detalle completo está en cada [release](https://github.com/aariidev/DSsunoSync/releases).
 
+### v1.1.8 — Actualizaciones cada 5 minutos
+- La app comprueba GitHub al iniciar y cada cinco minutos.
+- El panel de Actualizaciones indica cuándo se realizó la última comprobación.
+- La extensión también comprueba cada cinco minutos si la app tiene archivos nuevos para sincronizar.
+
 ### v1.1.7 — Actualización automática de la extensión
 - La app sincroniza los archivos de la extensión integrada al iniciar.
-- La extensión comprueba la versión de la app cada minuto y se recarga sola al detectar archivos nuevos.
+- La extensión comprueba la versión de la app cada cinco minutos y se recarga sola al detectar archivos nuevos.
 - Al actualizar desde una versión anterior a 1.1.7, hay que recargar la extensión manualmente una vez para activar esta función.
 
 ### v1.1.6 — Correcciones visuales
@@ -191,7 +196,7 @@ Notas resumidas de las últimas versiones. El detalle completo está en cada [re
 El popup te dice si la app está viva, si hay permiso local, si Suno está enviando datos y qué canción va ahora (con progreso).
 
 Si SunoSync no está abierto, reintenta el último reporte con backoff. No guarda historial de canciones.  
-Desde la v1.1.7, los archivos y la extensión se actualizan automáticamente junto a la app. Si vienes de una versión anterior, recarga la extensión una vez desde la página de extensiones para activar la actualización automática.
+Desde la v1.1.7, los archivos y la extensión se actualizan automáticamente junto a la app. Si vienes de una versión anterior, recarga la extensión una vez desde la página de extensiones para activar la actualización automática; esta comprobación se realiza cada cinco minutos.
 
 ### Menú Ari Developer (opcional)
 

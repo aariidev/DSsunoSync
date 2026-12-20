@@ -34,7 +34,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _uiTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _lyricsTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly DispatcherTimer _retryTimer = new() { Interval = TimeSpan.FromSeconds(5) };
-    private readonly DispatcherTimer _updateCheckTimer = new() { Interval = TimeSpan.FromMinutes(30) };
+    private readonly DispatcherTimer _updateCheckTimer = new() { Interval = TimeSpan.FromMinutes(5) };
     private LocalBridge? _bridge;
     private readonly PresenceCoordinator _presence = new();
     private readonly GitHubUpdateService _updateService = new();
@@ -1586,6 +1586,7 @@ public partial class MainWindow : Window
         }
         if (!_updateCheckGate.Wait(0)) return;
 
+        var checkAttempted = false;
         try
         {
             if (_pendingUpdateInstaller is not null && File.Exists(_pendingUpdateInstaller))
@@ -1620,6 +1621,7 @@ public partial class MainWindow : Window
                 }
             });
             var acceptedUpdate = false;
+            checkAttempted = true;
             var result = await _updateService.CheckAndDownloadAsync(
                 currentVersion,
                 cancellationToken,
@@ -1670,7 +1672,12 @@ public partial class MainWindow : Window
             SetAnimatedText(LogText, AriMessages.Error($"falló la comprobación de actualizaciones: {ex.Message}"));
             NotifyError("Ari, falló la actualización", ex.Message);
         }
-        finally { _updateCheckGate.Release(); }
+        finally
+        {
+            if (checkAttempted)
+                UpdateLastCheckedText.Text = $"Última comprobación: {DateTime.Now.ToString("t")}";
+            _updateCheckGate.Release();
+        }
     }
 
     private async Task<bool> ConfirmUpdateAvailableAsync(UpdateAvailable update, bool automatic)

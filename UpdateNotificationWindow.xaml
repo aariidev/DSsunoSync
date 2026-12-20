@@ -37,7 +37,7 @@
                     <TextBlock Text="Hay una nueva versión"
                                Foreground="#F5F2F7" FontSize="14" FontWeight="SemiBold"
                                Margin="0,5,0,0"/>
-                    <TextBlock x:Name="VersionText" Text="v1.1.7 disponible"
+                    <TextBlock x:Name="VersionText" Text="v1.1.8 disponible"
                                Foreground="#A9A2B0" FontSize="10" Margin="0,3,0,0"/>
                     <Button Content="Ver novedades y opciones  →" Click="OpenUpdate_Click"
                             HorizontalAlignment="Left" Margin="-9,8,0,0" Padding="9,5"
