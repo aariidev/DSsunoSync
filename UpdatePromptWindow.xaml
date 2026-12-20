@@ -27,7 +27,7 @@
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{StaticResource IconUpdate}" Style="{StaticResource IconPathStyle}" Width="15" Height="15" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,8,0"/>
                                 <TextBlock Text="NUEVA VERSIÓN" Foreground="#A9A2B0" FontSize="8" FontFamily="Consolas" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="VersionText" Text="v1.1.8" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="11" FontWeight="Bold" Margin="9,0,0,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="VersionText" Text="v1.1.9" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="11" FontWeight="Bold" Margin="9,0,0,0" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>

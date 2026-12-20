@@ -499,6 +499,16 @@
             <Image.Effect><BlurEffect Radius="44" KernelType="Gaussian"/></Image.Effect>
         </Image>
         <Border Grid.RowSpan="3" Background="#A80B0B10" IsHitTestVisible="False"/>
+        <Ellipse x:Name="AmbientGlowSecondary" Grid.RowSpan="3" Width="620" Height="500" Margin="-170,0,0,-95"
+                 HorizontalAlignment="Left" VerticalAlignment="Bottom" Opacity="0.5" IsHitTestVisible="False">
+            <Ellipse.Fill>
+                <RadialGradientBrush>
+                    <GradientStop Color="#28D985A6" Offset="0"/>
+                    <GradientStop Color="#00D985A6" Offset="1"/>
+                </RadialGradientBrush>
+            </Ellipse.Fill>
+            <Ellipse.RenderTransform><TranslateTransform x:Name="AmbientGlowSecondaryTransform"/></Ellipse.RenderTransform>
+        </Ellipse>
         <Ellipse x:Name="AmbientGlow" Grid.RowSpan="3" Width="680" Height="560" Margin="0,-165,-190,0"
                  HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False">
             <Ellipse.Fill>
@@ -507,6 +517,7 @@
                     <GradientStop Color="#00B56C91" Offset="1"/>
                 </RadialGradientBrush>
             </Ellipse.Fill>
+            <Ellipse.RenderTransform><TranslateTransform x:Name="AmbientGlowTransform"/></Ellipse.RenderTransform>
         </Ellipse>
         <Border x:Name="MainHeader" Grid.Row="0" BorderBrush="#24FFFFFF" BorderThickness="0,0,0,1">
             <Grid Margin="38,14,38,14">

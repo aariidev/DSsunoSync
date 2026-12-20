@@ -92,6 +92,10 @@ public partial class MainWindow : Window
         string PrimaryStart, string PrimaryEnd,
         string ProgressStart, string ProgressEnd,
         string Accent, string AccentStrong, string ControlFill);
+    private sealed record ThemeBackdropMotion(
+        string FirstPulse, string MiddlePulse, string LastPulse,
+        double CycleSeconds, double DriftX, double DriftY,
+        double SecondaryDriftX, double SecondaryDriftY);
 
     private static readonly IReadOnlyDictionary<string, ThemePalette> ThemePalettes = new Dictionary<string, ThemePalette>(StringComparer.OrdinalIgnoreCase)
     {
@@ -106,6 +110,21 @@ public partial class MainWindow : Window
         ["ember"] = new("#2A1712", "#100907", "#21100C", "#281A16", "#17100E", "#B75A3C", "#D87B43", "#FF8A4C", "#FFD166", "#E39A63", "#FFC78B", "#382116"),
         ["neon"] = new("#151226", "#090A12", "#21102A", "#1B1830", "#11111D", "#4169D8", "#B83F91", "#35E7FF", "#FF48C4", "#6488FF", "#FF78D2", "#23253D"),
         ["synthwave"] = new("#291638", "#100B1E", "#35162A", "#261A35", "#15111F", "#8252C8", "#D35378", "#C77DFF", "#FF8C6B", "#A978E8", "#FF9B9B", "#30203F")
+    };
+
+    private static readonly IReadOnlyDictionary<string, ThemeBackdropMotion> ThemeBackdropMotions = new Dictionary<string, ThemeBackdropMotion>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["rose"] = new("#412437", "#211322", "#35203F", 13, 22, 14, -24, -18),
+        ["lavender"] = new("#36245C", "#17132B", "#3A2455", 11, -20, 26, 28, -16),
+        ["ocean"] = new("#15525B", "#0A1B2A", "#1B3860", 17, 38, -12, -33, 23),
+        ["sunset"] = new("#552731", "#1B1119", "#503020", 12, 25, 22, -30, -18),
+        ["forest"] = new("#1D4B35", "#0C1A13", "#263C27", 19, -26, 18, 32, -20),
+        ["midnight"] = new("#22386A", "#0B1020", "#2C2852", 21, 19, -28, -30, 20),
+        ["aurora"] = new("#17615C", "#101B2A", "#472950", 15, -35, -18, 28, 29),
+        ["cyber"] = new("#37246E", "#12112D", "#501B50", 9, 30, -22, -25, 20),
+        ["ember"] = new("#682C1D", "#20100B", "#5B260F", 10, -24, 17, 34, -16),
+        ["neon"] = new("#243B73", "#14132A", "#5A1C54", 8, 34, 20, -32, -22),
+        ["synthwave"] = new("#54266E", "#201336", "#672D4B", 14, -32, 24, 26, -28)
     };
 
     private static HttpClient CreateCoverHttpClient()
@@ -329,7 +348,7 @@ public partial class MainWindow : Window
         GradientStops = new GradientStopCollection { new(start, 0), new(end, 1) }
     };
 
-    private static RadialGradientBrush CreateAmbientGlow(MediaColor color) => new()
+    private static RadialGradientBrush CreateAmbientGlow(MediaColor color, byte opacity = 72) => new()
     {
         Center = new System.Windows.Point(0.5, 0.5),
         GradientOrigin = new System.Windows.Point(0.5, 0.5),
@@ -337,65 +356,29 @@ public partial class MainWindow : Window
         RadiusY = 0.68,
         GradientStops = new GradientStopCollection
         {
-            new(MediaColor.FromArgb(72, color.R, color.G, color.B), 0),
+            new(MediaColor.FromArgb(opacity, color.R, color.G, color.B), 0),
             new(MediaColor.FromArgb(0, color.R, color.G, color.B), 1)
         }
     };
 
-    private static void StartThemeBackdropAnimation(string themeName, LinearGradientBrush backdrop)
+    private static void StartThemeBackdropAnimation(ThemeBackdropMotion motion, LinearGradientBrush backdrop)
     {
-        if (backdrop.GradientStops.Count < 3) return;
+        if (backdrop.GradientStops.Count < 3 || !SystemParameters.ClientAreaAnimation) return;
 
-        MediaColor first;
-        MediaColor middle;
-        MediaColor last;
-        switch (themeName)
-        {
-            case "aurora":
-                first = ParseThemeColor("#102128");
-                middle = ParseThemeColor("#081114");
-                last = ParseThemeColor("#171124");
-                break;
-            case "cyber":
-                first = ParseThemeColor("#16162C");
-                middle = ParseThemeColor("#090914");
-                last = ParseThemeColor("#311044");
-                break;
-            case "neon":
-                first = ParseThemeColor("#151226");
-                middle = ParseThemeColor("#090A12");
-                last = ParseThemeColor("#3A1235");
-                break;
-            case "synthwave":
-                first = ParseThemeColor("#291638");
-                middle = ParseThemeColor("#100B1E");
-                last = ParseThemeColor("#4A1A38");
-                break;
-            case "sunset":
-                first = ParseThemeColor("#2D1722");
-                middle = ParseThemeColor("#140B12");
-                last = ParseThemeColor("#4A2418");
-                break;
-            case "ember":
-                first = ParseThemeColor("#2A1712");
-                middle = ParseThemeColor("#100907");
-                last = ParseThemeColor("#3A150D");
-                break;
-            default:
-                return;
-        }
-
-        AnimateGradientStop(backdrop.GradientStops[0], first, last, 8);
-        AnimateGradientStop(backdrop.GradientStops[1], middle, last, 11);
-        AnimateGradientStop(backdrop.GradientStops[2], last, first, 9);
+        var first = ParseThemeColor(motion.FirstPulse);
+        var middle = ParseThemeColor(motion.MiddlePulse);
+        var last = ParseThemeColor(motion.LastPulse);
+        AnimateGradientStop(backdrop.GradientStops[0], first, motion.CycleSeconds);
+        AnimateGradientStop(backdrop.GradientStops[1], middle, motion.CycleSeconds * 1.21);
+        AnimateGradientStop(backdrop.GradientStops[2], last, motion.CycleSeconds * 0.83);
     }
 
     private static void AnimateGradientStop(
         GradientStop stop,
-        MediaColor from,
         MediaColor to,
         double seconds)
     {
+        var from = stop.Color;
         stop.BeginAnimation(
             GradientStop.ColorProperty,
             new ColorAnimation(from, to, TimeSpan.FromSeconds(seconds))
@@ -406,13 +389,57 @@ public partial class MainWindow : Window
             });
     }
 
+    private void StartAmbientGlowAnimation(ThemeBackdropMotion motion)
+    {
+        AmbientGlowTransform.BeginAnimation(TranslateTransform.XProperty, null);
+        AmbientGlowTransform.BeginAnimation(TranslateTransform.YProperty, null);
+        AmbientGlowSecondaryTransform.BeginAnimation(TranslateTransform.XProperty, null);
+        AmbientGlowSecondaryTransform.BeginAnimation(TranslateTransform.YProperty, null);
+        AmbientGlow.BeginAnimation(OpacityProperty, null);
+        AmbientGlowSecondary.BeginAnimation(OpacityProperty, null);
+        AmbientGlowTransform.X = 0;
+        AmbientGlowTransform.Y = 0;
+        AmbientGlowSecondaryTransform.X = 0;
+        AmbientGlowSecondaryTransform.Y = 0;
+        AmbientGlow.Opacity = 0.8;
+        AmbientGlowSecondary.Opacity = 0.48;
+        if (!SystemParameters.ClientAreaAnimation) return;
+
+        var easing = new SineEase { EasingMode = EasingMode.EaseInOut };
+        AnimateGlowAxis(AmbientGlowTransform, TranslateTransform.XProperty, motion.DriftX, motion.CycleSeconds * 1.7, easing);
+        AnimateGlowAxis(AmbientGlowTransform, TranslateTransform.YProperty, motion.DriftY, motion.CycleSeconds * 2.1, easing);
+        AnimateGlowAxis(AmbientGlowSecondaryTransform, TranslateTransform.XProperty, motion.SecondaryDriftX, motion.CycleSeconds * 1.9, easing);
+        AnimateGlowAxis(AmbientGlowSecondaryTransform, TranslateTransform.YProperty, motion.SecondaryDriftY, motion.CycleSeconds * 1.5, easing);
+        AmbientGlow.BeginAnimation(OpacityProperty, new DoubleAnimation(0.58, 0.84, TimeSpan.FromSeconds(motion.CycleSeconds * 1.3))
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = easing
+        });
+        AmbientGlowSecondary.BeginAnimation(OpacityProperty, new DoubleAnimation(0.34, 0.56, TimeSpan.FromSeconds(motion.CycleSeconds * 1.6))
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = easing
+        });
+    }
+
+    private static void AnimateGlowAxis(TranslateTransform transform, DependencyProperty property, double distance, double seconds, IEasingFunction easing) =>
+        transform.BeginAnimation(property, new DoubleAnimation(0, distance, TimeSpan.FromSeconds(seconds))
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = easing
+        });
+
     private void ApplyTheme(string themeName)
     {
-        if (!ThemePalettes.TryGetValue(themeName, out var theme))
-            theme = ThemePalettes["rose"];
+        var selectedTheme = ThemePalettes.ContainsKey(themeName) ? themeName : "rose";
+        var theme = ThemePalettes[selectedTheme];
+        var backdropMotion = ThemeBackdropMotions[selectedTheme];
 
         var appBackdrop = CreateThemeGradient(theme.BackgroundStart, theme.BackgroundMid, theme.BackgroundEnd);
-        StartThemeBackdropAnimation(themeName, appBackdrop);
+        StartThemeBackdropAnimation(backdropMotion, appBackdrop);
         var panelFill = CreateThemeGradient(theme.PanelStart, theme.PanelEnd);
         var artworkColor = _artworkAccent;
         var accentColor = ParseThemeColor(theme.Accent);
@@ -437,6 +464,8 @@ public partial class MainWindow : Window
         var accentStrong = new SolidColorBrush(accentStrongColor);
         var controlFill = new SolidColorBrush(ParseThemeColor(theme.ControlFill));
         AmbientGlow.Fill = CreateAmbientGlow(artworkColor ?? accentColor);
+        AmbientGlowSecondary.Fill = CreateAmbientGlow(accentStrongColor, 42);
+        StartAmbientGlowAnimation(backdropMotion);
         CoverFrame.Effect = new DropShadowEffect
         {
             Color = accentColor,
