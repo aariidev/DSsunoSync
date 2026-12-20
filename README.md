@@ -158,6 +158,10 @@ Notas resumidas de las últimas versiones. El detalle completo está en cada [re
 - El efecto respeta la preferencia de movimiento reducido de Windows.
 - Incluye las transiciones escalonadas de la ventana principal y el halo animado de la portada.
 
+### v1.2.2 — Aura cuadrada para la portada
+- Se elimina el disco y los anillos circulares detrás de la carátula.
+- El pulso de color pasa a envolver el marco cuadrado de la portada como un aura suave.
+
 ### v1.2.0 — Centro de actualizaciones renovado
 - El instalador y el centro de actualizaciones reciben una renovación visual.
 

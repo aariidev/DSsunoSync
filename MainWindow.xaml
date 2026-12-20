@@ -582,19 +582,7 @@
 
                     <Grid Grid.Row="1" Margin="0,22,0,20" VerticalAlignment="Center">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="260"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Grid x:Name="AlbumArtworkStage" Width="250" Height="250" HorizontalAlignment="Left">
-                            <Ellipse Width="205" Height="205" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-13,0" Fill="#17151E" Stroke="#38313D" StrokeThickness="2"/>
-                            <Ellipse Width="184" Height="184" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-13,0"
-                                     Stroke="#35303A" StrokeThickness="1" StrokeDashArray="0.8,2.4" RenderTransformOrigin="0.5,0.5">
-                                <Ellipse.RenderTransform><RotateTransform x:Name="VinylRotation" Angle="0"/></Ellipse.RenderTransform>
-                            </Ellipse>
-                            <Ellipse Width="165" Height="165" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,0" Stroke="#302B35" StrokeThickness="1"/>
-                            <Ellipse Width="105" Height="105" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,36,0" Stroke="#302B35" StrokeThickness="1"/>
-                            <Ellipse x:Name="CoverPulseHalo" Width="194" Height="194" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                     Stroke="{DynamicResource ThemeAccentStrongBrush}" StrokeThickness="1" Opacity="0"
-                                     IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
-                                <Ellipse.RenderTransform><ScaleTransform x:Name="CoverPulseScale" ScaleX="1" ScaleY="1"/></Ellipse.RenderTransform>
-                            </Ellipse>
+                        <Grid x:Name="AlbumArtworkStage" Width="210" Height="210" HorizontalAlignment="Left">
                             <Border x:Name="CoverFrame" Width="184" Height="184" HorizontalAlignment="Left" VerticalAlignment="Center"
                                     CornerRadius="17" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" ClipToBounds="True">
                                 <Grid>

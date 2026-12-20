@@ -73,7 +73,6 @@ public partial class MainWindow : Window
     private bool _settingsDrawerAnimating;
     private DrawerSection _activeDrawerSection = DrawerSection.Settings;
     private bool _equalizerAnimating;
-    private bool _vinylAnimating;
     private bool _coverPulseAnimating;
     private bool _developerBridgeRestarting;
     private bool _loadingSettings = true;
@@ -554,6 +553,8 @@ public partial class MainWindow : Window
                 (RadialGradientBrush)AmbientGlowSecondary.Fill,
                 coverShadow);
         }
+        if (_coverPulseAnimating)
+            ApplyCoverAuraAnimation(isPlaying: true);
         foreach (var resources in new[] { Resources, System.Windows.Application.Current.Resources })
         {
             resources["AppBackdrop"] = appBackdrop;
@@ -1074,7 +1075,6 @@ public partial class MainWindow : Window
             PlaybackDot.Fill = new SolidColorBrush(MediaColor.FromRgb(105, 103, 115));
             Equalizer.Opacity = 0.35;
             AnimateEqualizer(false);
-            AnimateVinyl(false);
             AnimateProgressTo(0);
             AnimateCoverPulse(false);
             UpdateTrayTooltip();
@@ -1124,7 +1124,6 @@ public partial class MainWindow : Window
         Equalizer.Opacity = track.IsPlaying ? 1 : 0.35;
         AnimateEqualizer(track.IsPlaying);
         AnimateCoverPulse(track.IsPlaying);
-        AnimateVinyl(track.IsPlaying);
         var extensionVersionNotice = GetExtensionVersionNotice(
             track.ExtensionVersion,
             track.Source.Equals("suno", StringComparison.OrdinalIgnoreCase));
@@ -1667,58 +1666,47 @@ public partial class MainWindow : Window
         }
     }
 
-    private void AnimateVinyl(bool isPlaying)
-    {
-        if (_vinylAnimating == isPlaying) return;
-        _vinylAnimating = isPlaying;
-        var angle = VinylRotation.Angle;
-        VinylRotation.BeginAnimation(RotateTransform.AngleProperty, null);
-        VinylRotation.Angle = angle;
-        if (!isPlaying) return;
-
-        VinylRotation.BeginAnimation(RotateTransform.AngleProperty,
-            new DoubleAnimation(angle, angle + 360, TimeSpan.FromSeconds(24))
-            {
-                RepeatBehavior = RepeatBehavior.Forever
-            });
-    }
-
     private void AnimateCoverPulse(bool isPlaying)
     {
         if (_coverPulseAnimating == isPlaying) return;
         _coverPulseAnimating = isPlaying;
-        CoverPulseHalo.BeginAnimation(OpacityProperty, null);
-        CoverPulseScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-        CoverPulseScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-        CoverPulseScale.ScaleX = CoverPulseScale.ScaleY = 1;
+        ApplyCoverAuraAnimation(isPlaying);
+    }
+
+    private void ApplyCoverAuraAnimation(bool isPlaying)
+    {
+        if (CoverFrame.Effect is not DropShadowEffect aura) return;
+        aura.BeginAnimation(DropShadowEffect.OpacityProperty, null);
+        aura.BeginAnimation(DropShadowEffect.BlurRadiusProperty, null);
 
         if (!isPlaying)
         {
-            CoverPulseHalo.Opacity = 0;
+            aura.Opacity = 0.26;
+            aura.BlurRadius = 24;
             return;
         }
 
         if (!SystemParameters.ClientAreaAnimation)
         {
-            CoverPulseHalo.Opacity = 0.38;
+            aura.Opacity = 0.52;
+            aura.BlurRadius = 34;
             return;
         }
 
-        var pulse = new DoubleAnimation(0.18, 0.68, TimeSpan.FromSeconds(1.8))
+        var pulse = new DoubleAnimation(0.32, 0.78, TimeSpan.FromSeconds(1.8))
         {
             AutoReverse = true,
             RepeatBehavior = RepeatBehavior.Forever,
             EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
         };
-        var scale = new DoubleAnimation(1, 1.075, TimeSpan.FromSeconds(1.8))
+        var blur = new DoubleAnimation(20, 38, TimeSpan.FromSeconds(1.8))
         {
             AutoReverse = true,
             RepeatBehavior = RepeatBehavior.Forever,
             EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
         };
-        CoverPulseHalo.BeginAnimation(OpacityProperty, pulse);
-        CoverPulseScale.BeginAnimation(ScaleTransform.ScaleXProperty, scale);
-        CoverPulseScale.BeginAnimation(ScaleTransform.ScaleYProperty, scale.Clone());
+        aura.BeginAnimation(DropShadowEffect.OpacityProperty, pulse);
+        aura.BeginAnimation(DropShadowEffect.BlurRadiusProperty, blur);
     }
 
     private async Task RetryDiscordAsync()
