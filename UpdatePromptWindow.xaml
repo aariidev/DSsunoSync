@@ -23,7 +23,13 @@
                     <StackPanel>
                         <TextBlock Text="SUNOSYNC  /  ACTUALIZADOR" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontFamily="Consolas"/>
                         <TextBlock Text="Hay una nueva versión" Foreground="#F5F2F7" FontSize="22" FontWeight="SemiBold" Margin="0,6,0,0"/>
-                        <TextBlock x:Name="VersionText" Text="v1.1.3" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="13" FontWeight="SemiBold" Margin="0,5,0,0"/>
+                        <Border Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="9" Padding="10,7" Margin="0,10,0,0" HorizontalAlignment="Left">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconUpdate}" Style="{StaticResource IconPathStyle}" Width="15" Height="15" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,8,0"/>
+                                <TextBlock Text="NUEVA VERSIÓN" Foreground="#A9A2B0" FontSize="8" FontFamily="Consolas" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="VersionText" Text="v1.1.4" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="11" FontWeight="Bold" Margin="9,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                     <Button Grid.Column="1" Content="×" Click="Later_Click" Width="36" Height="36" Padding="0" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="20" VerticalAlignment="Top"/>
                 </Grid>

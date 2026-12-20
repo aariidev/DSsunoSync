@@ -1648,8 +1648,6 @@ public partial class MainWindow : Window
                     {
                         UpdateStatus.Text = $"Ari, estoy instalando la versión {result.Version}";
                         UpdateDetailsText.Text = AppendReleaseNotes("Descarga completada y SHA-256 verificado. La app se reiniciará en un momento.", result.ReleaseNotes);
-                        if (_settings.NotifyOnUpdates)
-                            ShowTrayNotification("Actualizando SunoSync", $"Ari, estoy instalando la versión {result.Version}.");
                         await ExitApplicationAsync(installUpdate: true);
                     }
                     else
@@ -1687,14 +1685,9 @@ public partial class MainWindow : Window
         if (automatic && string.Equals(_settings.LastDeclinedUpdateVersion, version, StringComparison.OrdinalIgnoreCase))
             return false;
 
-        if (_settings.NotifyOnUpdates
-            && !string.Equals(_settings.LastNotifiedUpdateVersion, version, StringComparison.OrdinalIgnoreCase))
-            ShowTrayNotification("Hay una versión nueva", $"Ari, encontré la versión {version}. Te preguntaré si quieres actualizar.");
-
         var prompt = new UpdatePromptWindow(version, update.ReleaseNotes) { Owner = this };
         var accepted = prompt.ShowDialog() == true;
 
-        _settings.LastNotifiedUpdateVersion = version;
         _settings.LastDeclinedUpdateVersion = accepted ? "" : version;
         try { SaveSettings(); }
         catch (Exception ex) { SetAnimatedText(LogText, AriMessages.Error($"no pude guardar el aviso de actualización: {ex.Message}")); }
@@ -2334,7 +2327,6 @@ public sealed class AppSettings
     public string PausedDetailsTemplate { get; set; } = "{cancion}";
     public string PausedPresenceText { get; set; } = "En pausa · {artista}";
     public bool DeveloperModeEnabled { get; set; }
-    public string LastNotifiedUpdateVersion { get; set; } = "";
     public string LastDeclinedUpdateVersion { get; set; } = "";
     public string Theme { get; set; } = "rose";
     public string SunoApiKeyProtected { get; set; } = "";

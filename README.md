@@ -38,6 +38,7 @@ SunoSync conecta la reproducción de [Suno](https://suno.com) con Discord Rich P
 - **Temas visuales:** once paletas, con fondos animados para Aurora, Cyberpunk, Neón Tokio y Synthwave.
 - **Instancia única:** evita abrir varias copias de SunoSync a la vez.
 - **Centro de actualizaciones:** su propio menú y ventana temática muestran notas, progreso de descarga y estado; valida SHA-256 antes de instalar. La comprobación automática avisa al detectar una nueva versión.
+- **Avisos de actualización integrados:** la notificación usa el tema y los acentos visuales seleccionados, sin duplicar el aviso con un globo nativo de Windows.
 - **Extensión con diagnóstico en vivo:** revisa la app, el permiso local, la señal de Suno y la última canción; muestra su progreso en el popup y reintenta el último reporte si la app no responde.
 - **Identidad visual renovada:** el conector del navegador incluye iconos de SunoSync en la barra y en la ficha de extensiones; recárgalo tras actualizar para verlos.
 - **Diálogos animados:** ajustes, utilidades y changelog comparten una salida suave al guardar, cancelar, pulsar × o Escape.
