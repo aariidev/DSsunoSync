@@ -531,6 +531,9 @@
                     <Button x:Name="MoreFunctionsButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#211B26" BorderBrush="#3A303C" Click="OpenDeveloperMenu_Click" ToolTip="Más funciones">
                         <Path Data="{StaticResource IconGrid}" Style="{StaticResource IconPathStyle}" Width="18" Height="18" Stroke="{DynamicResource ThemeAccentStrongBrush}"/>
                     </Button>
+                    <Button x:Name="AarideevAboutButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#211B26" BorderBrush="#3A303C" Click="OpenAarideevAboutMenu_Click" ToolTip="Aarideev About">
+                        <TextBlock Text="Aa" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="14" FontWeight="Bold" FontFamily="Segoe UI"/>
+                    </Button>
                     <Button x:Name="SettingsDrawerButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#211B26" BorderBrush="#3A303C" Click="ToggleSettingsDrawer_Click" ToolTip="Configuración">
                         <Path Data="{StaticResource IconSettings}" Style="{StaticResource IconPathStyle}" Width="19" Height="19" Stroke="{DynamicResource ThemeAccentStrongBrush}" RenderTransformOrigin="0.5,0.5">
                             <Path.RenderTransform><RotateTransform x:Name="SettingsDrawerIconRotation" Angle="0"/></Path.RenderTransform>
@@ -821,6 +824,7 @@
                                 <Grid>
                                     <Path x:Name="MenuDrawerIcon" Data="{StaticResource IconMusicNote}" Style="{StaticResource IconPathStyle}" Width="19" Height="19" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     <TextBlock x:Name="MenuDrawerCodeIcon" Text="&lt;/&gt;" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontFamily="Consolas" FontWeight="Bold" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                    <TextBlock x:Name="MenuDrawerAboutIcon" Text="Aa" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontFamily="Segoe UI" FontWeight="Bold" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
                                 </Grid>
                             </Border>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,8,0">
@@ -1028,6 +1032,39 @@
                                 <Button Content="Abrir repositorio del proyecto" Click="PrivateDeveloperOpenRepository_Click" Background="#211D25" Foreground="#C7C0CD" FontSize="9" Padding="9,8" Margin="0,7,0,0"/>
                             </StackPanel>
                         </Expander>
+                    </StackPanel>
+
+                    <StackPanel x:Name="AarideevAboutMenuPage" Visibility="Collapsed">
+                        <Border Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="14" Padding="14" Margin="0,0,0,9">
+                            <StackPanel>
+                                <TextBlock Text="PROYECTOS  /  GITHUB" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="8" FontFamily="Consolas"/>
+                                <TextBlock Text="Explora los proyectos públicos de aarideev." Foreground="#C9C4D0" FontSize="10" TextWrapping="Wrap" Margin="0,6,0,10"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="7"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Button x:Name="AarideevReposRefreshButton" Content="Actualizar lista" Click="RefreshAarideevRepos_Click" Background="#211D25" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" Padding="8,8"/>
+                                    <Button Grid.Column="2" Content="Perfil completo  ↗" Click="OpenAarideevProfile_Click" Background="#211D25" Foreground="#C7C0CD" FontSize="9" Padding="8,8"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock x:Name="AarideevReposStatus" Text="Ari, cargando los repositorios…" Foreground="#9C96A4" FontSize="9" TextWrapping="Wrap" Margin="2,2,2,8"/>
+                        <ItemsControl x:Name="AarideevRepositoriesList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource PanelFill}" BorderBrush="#34313B" BorderThickness="1" CornerRadius="12" Padding="12" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" Foreground="#F5F2F7" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Description}" Foreground="#AAA4B1" FontSize="9" TextWrapping="Wrap" MaxHeight="48" Margin="0,5,0,0"/>
+                                            <TextBlock Text="{Binding Metadata}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="8" FontFamily="Consolas" Margin="0,7,0,9"/>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="7"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                <Button Content="Repositorio  ↗" Tag="{Binding RepositoryUrl}" Click="OpenAarideevRepositoryLink_Click" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#D8D2DE" FontSize="9" Padding="8,7"/>
+                                                <Button Grid.Column="2" Content="Ver README  ↗" Tag="{Binding ReadmeUrl}" Click="OpenAarideevRepositoryLink_Click" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" Padding="8,7"/>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>

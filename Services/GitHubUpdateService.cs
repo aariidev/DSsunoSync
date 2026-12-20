@@ -73,7 +73,7 @@ public sealed class GitHubUpdateService
         Version currentVersion,
         CancellationToken cancellationToken = default,
         IProgress<UpdateDownloadProgress>? progress = null,
-        Func<UpdateAvailable, bool>? confirmUpdate = null)
+        Func<UpdateAvailable, Task<bool>>? confirmUpdate = null)
     {
         using var releaseResponse = await Http.GetAsync(LatestReleaseUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (releaseResponse.StatusCode == HttpStatusCode.NotFound)
@@ -93,7 +93,7 @@ public sealed class GitHubUpdateService
         var releaseNotes = root.TryGetProperty("body", out var bodyElement) && bodyElement.ValueKind == JsonValueKind.String
             ? bodyElement.GetString()
             : null;
-        if (confirmUpdate is null || !confirmUpdate(new UpdateAvailable(latestVersion, releaseNotes)))
+        if (confirmUpdate is null || !await confirmUpdate(new UpdateAvailable(latestVersion, releaseNotes)))
             return new UpdateCheckResult(UpdateCheckStatus.Declined, latestVersion, null, releaseNotes);
 
         var installerName = $"ArideevSunoPresence-Setup-x64-{latestVersion}.exe";
@@ -121,7 +121,7 @@ public sealed class GitHubUpdateService
 
     private static async Task<UpdateCheckResult> CheckAndDownloadFromReleasePageAsync(
         Version currentVersion, CancellationToken cancellationToken, IProgress<UpdateDownloadProgress>? progress,
-        Func<UpdateAvailable, bool>? confirmUpdate)
+        Func<UpdateAvailable, Task<bool>>? confirmUpdate)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, LatestReleasePageUri);
         request.Headers.Accept.Clear();
@@ -141,7 +141,7 @@ public sealed class GitHubUpdateService
         var latestVersion = ParseReleaseVersion(tag);
         if (IsUpToDate(currentVersion, latestVersion))
             return new UpdateCheckResult(UpdateCheckStatus.UpToDate, latestVersion, null);
-        if (confirmUpdate is null || !confirmUpdate(new UpdateAvailable(latestVersion, null)))
+        if (confirmUpdate is null || !await confirmUpdate(new UpdateAvailable(latestVersion, null)))
             return new UpdateCheckResult(UpdateCheckStatus.Declined, latestVersion, null);
 
         var installerName = $"ArideevSunoPresence-Setup-x64-{latestVersion}.exe";

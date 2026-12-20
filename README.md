@@ -38,7 +38,8 @@ SunoSync conecta la reproducción de [Suno](https://suno.com) con Discord Rich P
 - **Temas visuales:** once paletas, con fondos animados para Aurora, Cyberpunk, Neón Tokio y Synthwave.
 - **Instancia única:** evita abrir varias copias de SunoSync a la vez.
 - **Centro de actualizaciones:** su propio menú y ventana temática muestran notas, progreso de descarga y estado; valida SHA-256 antes de instalar. La comprobación automática avisa al detectar una nueva versión.
-- **Avisos de actualización integrados:** la notificación usa el tema y los acentos visuales seleccionados, sin duplicar el aviso con un globo nativo de Windows.
+- **Avisos de actualización integrados:** un globo propio, animado y con el tema seleccionado aparece al detectar una nueva versión; desde él puedes abrir las notas y las opciones de instalación.
+- **Aarideev About:** sección temática que carga los repositorios públicos del perfil y ofrece accesos al código y al README de cada proyecto.
 - **Extensión con diagnóstico en vivo:** revisa la app, el permiso local, la señal de Suno y la última canción; muestra su progreso en el popup y reintenta el último reporte si la app no responde.
 - **Identidad visual renovada:** el conector del navegador incluye iconos de SunoSync en la barra y en la ficha de extensiones; recárgalo tras actualizar para verlos.
 - **Diálogos animados:** ajustes, utilidades y changelog comparten una salida suave al guardar, cancelar, pulsar × o Escape.
@@ -101,6 +102,8 @@ Las plantillas tienen límites de longitud y una limpieza automática para evita
 
 También puedes elegir entre **Rosa noche**, **Lavanda**, **Océano**, **Atardecer**, **Bosque**, **Medianoche**, **Aurora**, **Cyberpunk**, **Brasas**, **Neón Tokio** y **Synthwave**. Algunos fondos cambian de color suavemente, y la portada activa añade matices a la paleta.
 
+La sección **Aarideev About** consulta los repositorios públicos del perfil de GitHub al abrirla. Cada tarjeta muestra su descripción y actividad, con accesos para abrir el repositorio o su README en GitHub. La lista se actualiza manualmente desde el propio panel.
+
 Para activar la sincronización palabra a palabra, introduce tu clave de SunoAPI.org en **Configuración → Letras sincronizadas**. La clave se cifra con DPAPI para el usuario actual de Windows. SunoAPI.org es un proveedor externo, no una API oficial de Suno, y puede requerir créditos. Si la página no expone el identificador de tarea, SunoSync recurre a LRCLIB automáticamente.
 
 ## Cómo funciona
@@ -125,7 +128,7 @@ Discord Desktop
 
 ## Actualizaciones
 
-SunoSync consulta GitHub Releases al iniciar y, mientras permanece abierto, cada 30 minutos. El menú **Actualizaciones** reúne la versión instalada, el estado, el progreso, la búsqueda manual y la instalación pendiente. Si detecta una versión nueva, muestra una ventana temática con sus notas y pregunta si quieres actualizar. Al aceptar, descarga el instalador x64, valida su SHA-256, lo instala y vuelve a abrir la aplicación. Si la rechazas, no vuelve a preguntarte por esa misma versión en segundo plano; puedes revisarla manualmente desde ese menú.
+SunoSync consulta GitHub Releases al iniciar y, mientras permanece abierto, cada 30 minutos. El menú **Actualizaciones** reúne la versión instalada, el estado, el progreso, la búsqueda manual y la instalación pendiente. Si detecta una versión nueva, aparece un globo animado con el tema activo; al abrirlo, puedes consultar las notas y decidir si quieres actualizar. Al aceptar, descarga el instalador x64, valida su SHA-256, lo instala y vuelve a abrir la aplicación. El globo no se repite durante esa sesión; en el próximo inicio se vuelve a comprobar si hay una versión pendiente.
 
 La descarga se verifica con SHA-256 antes de ejecutarse. Después de actualizar:
 

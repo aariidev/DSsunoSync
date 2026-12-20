@@ -23,7 +23,7 @@ namespace ArideevSunoPresence;
 
 public partial class MainWindow : Window
 {
-    private enum DrawerSection { Settings, Player, System, Updates, Functions, Developer }
+    private enum DrawerSection { Settings, Player, System, Updates, Functions, About, Developer }
 
     private const string StartupValueName = "Arideev Suno Presence";
     private const string StartInBackgroundArgument = "--background";
@@ -38,9 +38,11 @@ public partial class MainWindow : Window
     private LocalBridge? _bridge;
     private readonly PresenceCoordinator _presence = new();
     private readonly GitHubUpdateService _updateService = new();
+    private readonly GitHubRepositoryService _githubRepositoryService = new();
     private readonly SemaphoreSlim _updateCheckGate = new(1, 1);
     private readonly CancellationTokenSource _updateCheckCancellation = new();
     private string? _pendingUpdateInstaller;
+    private string? _lastUpdateNotificationVersion;
     private static readonly HttpClient CoverHttp = CreateCoverHttpClient();
     private string? _lastCoverUrl;
     private TaskbarIcon? _tray;
@@ -73,6 +75,8 @@ public partial class MainWindow : Window
     private bool _vinylAnimating;
     private bool _developerBridgeRestarting;
     private bool _loadingSettings = true;
+    private bool _aarideevRepositoriesLoaded;
+    private bool _loadingAarideevRepositories;
     private int _themeTransitionGeneration;
     private int _coverTransitionGeneration;
     private int _ambientTransitionGeneration;
@@ -182,9 +186,9 @@ public partial class MainWindow : Window
         {
             if (_startInBackground) Hide();
             else AnimateMainWindowIn();
-            await StartBridgeAsync();
             _ = CheckForUpdatesAsync(_updateCheckCancellation.Token, automatic: true);
             _updateCheckTimer.Start();
+            await StartBridgeAsync();
         };
     }
 
@@ -1620,8 +1624,8 @@ public partial class MainWindow : Window
                 currentVersion,
                 cancellationToken,
                 progress,
-                confirmUpdate: available => Dispatcher.Invoke(() =>
-                    acceptedUpdate = ConfirmUpdateAvailable(available, automatic)));
+                confirmUpdate: async available =>
+                    acceptedUpdate = await ConfirmUpdateAvailableAsync(available, automatic));
             switch (result.Status)
             {
                 case UpdateCheckStatus.NoRelease:
@@ -1634,9 +1638,7 @@ public partial class MainWindow : Window
                     break;
                 case UpdateCheckStatus.Declined:
                     UpdateStatus.Text = $"Ari, la versión {result.Version} está disponible.";
-                    UpdateDetailsText.Text = automatic && string.Equals(_settings.LastDeclinedUpdateVersion, result.Version?.ToString(), StringComparison.OrdinalIgnoreCase)
-                        ? "Ya me dijiste que no por ahora. Puedes volver a buscarla desde el menú «Actualizaciones»."
-                        : "La actualización queda pendiente; puedes buscarla de nuevo cuando quieras.";
+                    UpdateDetailsText.Text = "La actualización queda pendiente; puedes revisarla desde el menú «Actualizaciones».";
                     break;
                 case UpdateCheckStatus.Downloaded:
                     _pendingUpdateInstaller = result.InstallerPath
@@ -1671,7 +1673,7 @@ public partial class MainWindow : Window
         finally { _updateCheckGate.Release(); }
     }
 
-    private bool ConfirmUpdateAvailable(UpdateAvailable update, bool automatic)
+    private async Task<bool> ConfirmUpdateAvailableAsync(UpdateAvailable update, bool automatic)
     {
         var version = update.Version.ToString();
         UpdateStatus.Text = $"Ari, encontré una versión nueva: {version}";
@@ -1682,8 +1684,16 @@ public partial class MainWindow : Window
             UpdateDetailsText.Text = "Las notificaciones de actualizaciones están desactivadas en Configuración.";
             return false;
         }
-        if (automatic && string.Equals(_settings.LastDeclinedUpdateVersion, version, StringComparison.OrdinalIgnoreCase))
+        if (automatic && string.Equals(_lastUpdateNotificationVersion, version, StringComparison.OrdinalIgnoreCase))
             return false;
+
+        if (automatic)
+        {
+            _lastUpdateNotificationVersion = version;
+            var notification = new UpdateNotificationWindow(version);
+            if (!await notification.ShowAsync()) return false;
+            if (!IsVisible || _startInBackground) ShowFromTray();
+        }
 
         var prompt = new UpdatePromptWindow(version, update.ReleaseNotes) { Owner = this };
         var accepted = prompt.ShowDialog() == true;
@@ -1813,6 +1823,85 @@ public partial class MainWindow : Window
     private void OpenDeveloperMenu_Click(object sender, RoutedEventArgs e)
     {
         ToggleMenuDrawer(DrawerSection.Functions);
+    }
+
+    private void OpenAarideevAboutMenu_Click(object sender, RoutedEventArgs e) =>
+        ToggleMenuDrawer(DrawerSection.About);
+
+    private async void RefreshAarideevRepos_Click(object sender, RoutedEventArgs e)
+    {
+        _aarideevRepositoriesLoaded = false;
+        await LoadAarideevRepositoriesAsync();
+    }
+
+    private async Task LoadAarideevRepositoriesAsync()
+    {
+        if (_aarideevRepositoriesLoaded || _loadingAarideevRepositories) return;
+
+        _loadingAarideevRepositories = true;
+        AarideevReposRefreshButton.IsEnabled = false;
+        AarideevReposStatus.Text = "Ari, estoy buscando los proyectos públicos…";
+        try
+        {
+            var repositories = await _githubRepositoryService.GetRepositoriesAsync(_updateCheckCancellation.Token);
+            AarideevRepositoriesList.ItemsSource = repositories;
+            AarideevReposStatus.Text = repositories.Count == 0
+                ? "No se encontraron repositorios públicos para mostrar."
+                : $"Proyectos públicos de aarideev · {repositories.Count} repositorios";
+            _aarideevRepositoriesLoaded = true;
+        }
+        catch (OperationCanceledException) when (_updateCheckCancellation.IsCancellationRequested)
+        {
+            AarideevReposStatus.Text = "La carga de repositorios se canceló.";
+        }
+        catch (Exception ex)
+        {
+            AarideevReposStatus.Text = AriMessages.Error($"no pude cargar los repositorios: {ex.Message}");
+        }
+        finally
+        {
+            _loadingAarideevRepositories = false;
+            AarideevReposRefreshButton.IsEnabled = true;
+        }
+    }
+
+    private void OpenAarideevProfile_Click(object sender, RoutedEventArgs e) =>
+        OpenGitHubLink("https://github.com/aariidev?tab=repositories");
+
+    private void OpenAarideevRepositoryLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string url }) return;
+        OpenGitHubLink(url);
+    }
+
+    private void OpenGitHubLink(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps
+            || !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase))
+        {
+            System.Windows.MessageBox.Show(
+                this,
+                "El enlace de GitHub no es válido.",
+                "SunoSync by aarideev",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(
+                this,
+                AriMessages.Error($"no pude abrir GitHub: {ex.Message}"),
+                "SunoSync by aarideev",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
     }
 
     private void MenuTestDiscord_Click(object sender, RoutedEventArgs e) =>
@@ -2102,6 +2191,7 @@ public partial class MainWindow : Window
         SystemMenuPage.Visibility = section == DrawerSection.System ? Visibility.Visible : Visibility.Collapsed;
         UpdatesMenuPage.Visibility = section == DrawerSection.Updates ? Visibility.Visible : Visibility.Collapsed;
         FunctionsMenuPage.Visibility = section == DrawerSection.Functions ? Visibility.Visible : Visibility.Collapsed;
+        AarideevAboutMenuPage.Visibility = section == DrawerSection.About ? Visibility.Visible : Visibility.Collapsed;
         DeveloperMenuPage.Visibility = section == DrawerSection.Developer ? Visibility.Visible : Visibility.Collapsed;
 
         var (title, eyebrow, subtitle, iconKey) = section switch
@@ -2110,6 +2200,7 @@ public partial class MainWindow : Window
             DrawerSection.System => ("Estado del sistema", "ARI, TODO EN ORDEN", "Conexiones y diagnóstico.", "IconWaveform"),
             DrawerSection.Updates => ("Actualizaciones", "SUNOSYNC  /  VERSIONES", "Descarga verificada y novedades.", "IconUpdate"),
             DrawerSection.Functions => ("Más funciones", "SUNOSYNC  /  ATAJOS", "Accesos rápidos y herramientas útiles.", "IconGrid"),
+            DrawerSection.About => ("Aarideev About", "AARIDEEV  /  PROYECTOS", "Repositorios y documentación.", ""),
             DrawerSection.Developer => ("Ari Dev Tools", "ARI DEVELOPER  /  PRIVADO", "Herramientas exclusivas de desarrollador.", ""),
             _ => ("Configuración", "PERSONALIZA TU PRESENCIA", "Discord, notificaciones y plantillas.", "IconSettings")
         };
@@ -2119,7 +2210,9 @@ public partial class MainWindow : Window
         MenuDrawerSubtitle.Text = subtitle;
         MenuDrawerIcon.Visibility = section == DrawerSection.Developer ? Visibility.Collapsed : Visibility.Visible;
         MenuDrawerCodeIcon.Visibility = section == DrawerSection.Developer ? Visibility.Visible : Visibility.Collapsed;
+        MenuDrawerAboutIcon.Visibility = section == DrawerSection.About ? Visibility.Visible : Visibility.Collapsed;
         if (!string.IsNullOrEmpty(iconKey)) MenuDrawerIcon.Data = (Geometry)FindResource(iconKey);
+        if (section == DrawerSection.About) _ = LoadAarideevRepositoriesAsync();
         UpdateHeaderMenuButtonStates();
     }
 
@@ -2142,12 +2235,14 @@ public partial class MainWindow : Window
         SetHeaderMenuButtonState(SystemMenuButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.System);
         SetHeaderMenuButtonState(UpdatesMenuButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Updates);
         SetHeaderMenuButtonState(MoreFunctionsButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Functions);
+        SetHeaderMenuButtonState(AarideevAboutButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.About);
         SetHeaderMenuButtonState(SettingsDrawerButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Settings);
         SetHeaderMenuButtonState(PrivateDeveloperMenuButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Developer);
         PlayerMenuButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Player ? "Cerrar reproductor" : "Reproductor";
         SystemMenuButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.System ? "Cerrar estado del sistema" : "Estado del sistema";
         UpdatesMenuButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Updates ? "Cerrar actualizaciones" : "Actualizaciones";
         MoreFunctionsButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Functions ? "Cerrar más funciones" : "Más funciones";
+        AarideevAboutButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.About ? "Cerrar Aarideev About" : "Aarideev About";
         SettingsDrawerButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Settings ? "Cerrar configuración" : "Configuración";
         PrivateDeveloperMenuButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Developer ? "Cerrar Ari Dev Tools" : "Ari Dev Tools";
     }
