@@ -33,6 +33,7 @@ SunoSync conecta la reproducción de [Suno](https://suno.com) con Discord Rich P
 
 ## Novedades destacadas
 
+- **Corrección visual en Aarideev About:** el encabezado ahora muestra únicamente el icono del menú activo, sin superponer el icono del menú anterior.
 - **Ambiente basado en la portada:** fondo, brillo, marco y acentos se adaptan a la obra actual.
 - **Vinilo animado:** indicadores visuales mientras la reproducción está activa.
 - **Temas visuales:** once paletas, con fondos animados para Aurora, Cyberpunk, Neón Tokio y Synthwave.

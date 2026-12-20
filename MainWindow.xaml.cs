@@ -2208,7 +2208,9 @@ public partial class MainWindow : Window
         MenuDrawerTitle.Text = title;
         MenuDrawerEyebrow.Text = eyebrow;
         MenuDrawerSubtitle.Text = subtitle;
-        MenuDrawerIcon.Visibility = section == DrawerSection.Developer ? Visibility.Collapsed : Visibility.Visible;
+        MenuDrawerIcon.Visibility = section is DrawerSection.Developer or DrawerSection.About
+            ? Visibility.Collapsed
+            : Visibility.Visible;
         MenuDrawerCodeIcon.Visibility = section == DrawerSection.Developer ? Visibility.Visible : Visibility.Collapsed;
         MenuDrawerAboutIcon.Visibility = section == DrawerSection.About ? Visibility.Visible : Visibility.Collapsed;
         if (!string.IsNullOrEmpty(iconKey)) MenuDrawerIcon.Data = (Geometry)FindResource(iconKey);
