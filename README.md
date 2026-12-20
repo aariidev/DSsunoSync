@@ -35,7 +35,7 @@ Opcionalmente puedes activar letras palabra a palabra con [SunoAPI.org](https://
 |:---|:---|
 | **Reproducción** | Detecta la pista activa, sincroniza letras y sigue el progreso desde el navegador. |
 | **Discord** | Publica título, artista, portada y barra de progreso en tu Rich Presence. |
-| **Actualizaciones** | Mira GitHub Releases, descarga el instalador y valida el SHA-256 antes de instalar. |
+| **Actualizaciones** | Mira GitHub Releases, descarga el instalador en segundo plano y valida el SHA-256 antes de instalar. |
 | **Temas** | Once paletas. Algunas con fondos animados. La portada tiñe el resto de la UI. |
 | **Bandeja** | Icono WPF con menú contextual y tooltip de la canción actual. Una sola instancia. |
 | **Privacidad** | El HTTP solo escucha en loopback. Token por instalación. Sin servidores propios. |
@@ -125,11 +125,11 @@ Discord Desktop
 Al arrancar (y cada 5 minutos mientras está abierta) comprueba GitHub Releases. El panel de Actualizaciones muestra la hora de la última comprobación.
 Si hay versión nueva:
 
-1. Sale un aviso animado con el tema que tengas.
-2. Puedes leer las notas y decidir.
-3. Descarga el instalador, valida SHA-256, instala y reabre la app.
+1. Se descarga en segundo plano y se verifica el SHA-256 automáticamente, sin esperar confirmación.
+2. Al terminar, SunoSync avisa con «Listo para instalar» (aviso animado con el tema activo).
+3. Puedes revisar las novedades e instalar cuando quieras; si lo pospones, la actualización queda lista y disponible en Actualizaciones.
 
-El instalador detecta instalaciones previas, evita downgrades y cierra la copia en ejecución si hace falta.
+El instalador verificado se conserva en la caché local y se reutiliza si la app se reinicia antes de instalar. El instalador detecta instalaciones previas, evita downgrades y cierra la copia en ejecución si hace falta.
 
 Checksums publicados junto al instalador:
 
@@ -143,6 +143,12 @@ ArideevSunoPresence-Setup-x64-<versión>.exe.sha256
 ## Changelog & Bugfixes
 
 Notas resumidas de las últimas versiones. El detalle completo está en cada [release](https://github.com/aariidev/DSsunoSync/releases).
+
+### v1.2.5 — Actualizaciones silenciosas y centro de menús
+- **Actualizaciones en segundo plano:** al detectar una versión nueva se descarga y se verifica con SHA-256 sin esperar confirmación; el instalador queda en la caché local y se avisa con «Listo para instalar».
+- El aviso y el centro de Actualizaciones muestran la actualización ya descargada y lista para instalar y reiniciar; si se pospone, el botón «Instalar actualización y reiniciar» sigue disponible.
+- **Nueva pantalla de menús:** el reproductor queda como pantalla principal y todos los menús (Configuración, Reproductor, Estado del sistema, Actualizaciones, Notificaciones, Más funciones, Aarideev About y Ari Dev Tools) se reúnen en un centro desplegable.
+- El centro de menús se abre desde un engranaje flotante en el lado derecho (centrado verticalmente) con una animación de revelado circular; el mismo engranaje o `Escape` lo cierran.
 
 ### v1.2.4 — Letras más sincronizadas
 - Nueva sincronización en tiempo real de las letras con la canción.

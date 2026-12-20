@@ -23,7 +23,7 @@ namespace ArideevSunoPresence;
 
 public partial class MainWindow : Window
 {
-    private enum DrawerSection { Settings, Player, System, Updates, Notifications, Functions, About, Developer }
+    private enum DrawerSection { Home, Settings, Player, System, Updates, Notifications, Functions, About, Developer }
 
     private const string StartupValueName = "Arideev Suno Presence";
     private const string StartInBackgroundArgument = "--background";
@@ -46,6 +46,8 @@ public partial class MainWindow : Window
     private readonly SemaphoreSlim _sunoFeedCheckGate = new(1, 1);
     private readonly CancellationTokenSource _updateCheckCancellation = new();
     private string? _pendingUpdateInstaller;
+    private string? _pendingUpdateVersion;
+    private string? _pendingUpdateNotes;
     private string? _lastUpdateNotificationVersion;
     private bool _sunoFeedLoadedFromDisk;
     private static readonly HttpClient CoverHttp = CreateCoverHttpClient();
@@ -73,9 +75,9 @@ public partial class MainWindow : Window
     private string? _lastExtensionSource;
     private bool _reallyExit;
     private bool _closingToTray;
-    private bool _settingsDrawerOpen;
-    private bool _settingsDrawerAnimating;
-    private DrawerSection _activeDrawerSection = DrawerSection.Settings;
+    private bool _menuScreenOpen;
+    private bool _menuScreenAnimating;
+    private DrawerSection _activeDrawerSection = DrawerSection.Home;
     private bool _equalizerAnimating;
     private bool _coverPulseAnimating;
     private bool _developerBridgeRestarting;
@@ -189,16 +191,20 @@ public partial class MainWindow : Window
         };
         PreviewKeyDown += (_, args) =>
         {
-            if (args.Key != System.Windows.Input.Key.Escape || !_settingsDrawerOpen || _settingsDrawerAnimating) return;
+            if (args.Key != System.Windows.Input.Key.Escape || !_menuScreenOpen || _menuScreenAnimating) return;
             args.Handled = true;
-            CloseSettingsDrawer();
+            CloseMenuScreen();
         };
         SizeChanged += (_, _) =>
         {
-            if (_settingsDrawerOpen && !_settingsDrawerAnimating)
-                SettingsDrawerClip.Rect = new Rect(0, 0, SettingsDrawer.ActualWidth, SettingsDrawer.ActualHeight);
+            if (!_menuScreenOpen || _menuScreenAnimating) return;
+            var center = GetMenuGearCenter();
+            MenuScreenRevealClip.Center = center;
+            MenuScreenRevealClip.RadiusX = Math.Max(MenuScreen.ActualWidth * 1.5, 200);
+            MenuScreenRevealClip.RadiusY = Math.Max(MenuScreen.ActualHeight * 1.5, 200);
         };
         VersionText.Text = GetCurrentAppVersionText();
+        MenuNavVersionText.Text = $"v{GetCurrentAppVersionText()} · by aarideev";
         LoadSettings();
         EnsureBridgeToken();
         _loadingSettings = false;
@@ -823,7 +829,13 @@ public partial class MainWindow : Window
         void OpenTraySection(DrawerSection section)
         {
             if (!IsVisible || _startInBackground) ShowFromTray();
-            OpenMenuDrawer(section, toggle: false);
+            OpenMenuScreen(section, toggle: false);
+        }
+
+        void ReturnToPlayerFromTray()
+        {
+            if (!IsVisible || _startInBackground) ShowFromTray();
+            if (_menuScreenOpen && !_menuScreenAnimating) CloseMenuScreen();
         }
 
         trayMenu.Items.Add(new Border
@@ -870,7 +882,7 @@ public partial class MainWindow : Window
             UpdateTrayLabel();
         };
         trayMenu.Items.Add(_trayPresenceItem);
-        AddItem("Abrir reproductor", "IconMusicNote", () => OpenTraySection(DrawerSection.Player));
+        AddItem("Abrir reproductor", "IconMusicNote", ReturnToPlayerFromTray);
         AddItem("Abrir Suno", "IconBrowser", OpenSuno);
         AddItem("Probar conexión con Discord", "IconDiscord", () => _ = TestDiscordFromTrayAsync());
         AddItem("Actualizaciones", "IconUpdate", () => OpenTraySection(DrawerSection.Updates));
@@ -1944,6 +1956,28 @@ public partial class MainWindow : Window
         return combined.Length > 520 ? combined[..517] + "…" : combined;
     }
 
+    private void SetPendingUpdateVisual(bool ready)
+    {
+        var visibility = ready ? Visibility.Visible : Visibility.Collapsed;
+        MenuGearReadyDot.Visibility = visibility;
+        HomeUpdatesReadyPill.Visibility = visibility;
+        MenuNavUpdatesDot.Visibility = visibility;
+    }
+
+    private void MarkUpdateReadyUi(string version, string? notes)
+    {
+        UpdateProgress.IsIndeterminate = false;
+        UpdateProgress.Value = 100;
+        UpdateProgress.Visibility = Visibility.Visible;
+        UpdateAvailableVersionText.Text = $"v{version}";
+        UpdateLatestNotesText.Text = FormatUpdateNotesPreview(notes);
+        UpdateStatus.Text = $"Actualización v{version} lista para instalar";
+        UpdateDetailsText.Text = AppendReleaseNotes("Descarga completada y SHA-256 verificado.", notes);
+        SetUpdateBadge("LISTA", MediaColor.FromRgb(115, 224, 176));
+        InstallUpdateButton.Visibility = Visibility.Visible;
+        SetPendingUpdateVisual(true);
+    }
+
     private async Task CheckForUpdatesAsync(CancellationToken cancellationToken, bool automatic = false)
     {
         if (!IsInstalledBuild())
@@ -1955,92 +1989,82 @@ public partial class MainWindow : Window
         if (!_updateCheckGate.Wait(0)) return;
 
         var checkAttempted = false;
+        string? readyVersion = null;
+        string? readyNotes = null;
         try
         {
-            if (_pendingUpdateInstaller is not null && File.Exists(_pendingUpdateInstaller))
+            if (_pendingUpdateInstaller is not null && _pendingUpdateVersion is not null && File.Exists(_pendingUpdateInstaller))
             {
-                UpdateStatus.Text = "Hay una actualización lista para instalar.";
-                SetUpdateBadge("LISTA", MediaColor.FromRgb(115, 224, 176));
-                return;
+                MarkUpdateReadyUi(_pendingUpdateVersion, _pendingUpdateNotes);
+                readyVersion = _pendingUpdateVersion;
+                readyNotes = _pendingUpdateNotes;
             }
-            _pendingUpdateInstaller = null;
-            InstallUpdateButton.Visibility = Visibility.Collapsed;
-            UpdateStatus.Text = automatic ? "Comprobando actualizaciones…" : "Buscando una nueva versión…";
-            UpdateDetailsText.Text = "Consultando GitHub Releases…";
-            SetUpdateBadge("BUSCANDO", MediaColor.FromRgb(168, 152, 240));
-            UpdateProgress.Value = 0;
-            UpdateProgress.Visibility = Visibility.Collapsed;
-            var currentVersion = GetCurrentAppVersion();
-            var progress = new Progress<UpdateDownloadProgress>(download =>
+            else
             {
-                UpdateProgress.Visibility = Visibility.Visible;
-                SetUpdateBadge("DESCARGANDO", MediaColor.FromRgb(102, 204, 255));
-                if (download.TotalBytes is > 0)
+                _pendingUpdateInstaller = null;
+                _pendingUpdateVersion = null;
+                _pendingUpdateNotes = null;
+                InstallUpdateButton.Visibility = Visibility.Collapsed;
+                SetPendingUpdateVisual(false);
+                UpdateStatus.Text = automatic ? "Comprobando actualizaciones en segundo plano…" : "Buscando una nueva versión…";
+                UpdateDetailsText.Text = "Consultando GitHub Releases…";
+                SetUpdateBadge("BUSCANDO", MediaColor.FromRgb(168, 152, 240));
+                UpdateProgress.Value = 0;
+                UpdateProgress.IsIndeterminate = false;
+                UpdateProgress.Visibility = Visibility.Collapsed;
+                var currentVersion = GetCurrentAppVersion();
+                var progress = new Progress<UpdateDownloadProgress>(download =>
                 {
-                    UpdateProgress.IsIndeterminate = false;
-                    UpdateProgress.Value = Math.Clamp(download.DownloadedBytes * 100d / download.TotalBytes.Value, 0, 100);
-                    UpdateStatus.Text = $"Descargando actualización ({UpdateProgress.Value:0}%)";
-                    UpdateDetailsText.Text = $"Descargados {FormatBytes(download.DownloadedBytes)} de {FormatBytes(download.TotalBytes.Value)}";
-                }
-                else
-                {
-                    UpdateProgress.IsIndeterminate = true;
-                    UpdateStatus.Text = "Descargando actualización…";
-                    UpdateDetailsText.Text = $"Descargados {FormatBytes(download.DownloadedBytes)}";
-                }
-            });
-            var acceptedUpdate = false;
-            checkAttempted = true;
-            var result = await _updateService.CheckAndDownloadAsync(
-                currentVersion,
-                cancellationToken,
-                progress,
-                confirmUpdate: async available =>
-                    acceptedUpdate = await ConfirmUpdateAvailableAsync(available, automatic));
-            switch (result.Status)
-            {
-                case UpdateCheckStatus.NoRelease:
-                    UpdateStatus.Text = "Todavía no hay versiones publicadas.";
-                    UpdateDetailsText.Text = "Cuando se publique una versión nueva aparecerá aquí.";
-                    UpdateAvailableVersionText.Text = "—";
-                    SetUpdateBadge("ESTABLE", MediaColor.FromRgb(165, 162, 178));
-                    break;
-                case UpdateCheckStatus.UpToDate:
-                    UpdateStatus.Text = $"SunoSync está al día (v{result.Version}).";
-                    UpdateDetailsText.Text = "No hay actualizaciones pendientes en el canal estable.";
-                    UpdateAvailableVersionText.Text = $"v{result.Version}";
-                    SetUpdateBadge("AL DÍA", MediaColor.FromRgb(115, 224, 176));
-                    break;
-                case UpdateCheckStatus.Declined:
-                    UpdateStatus.Text = $"Versión v{result.Version} disponible.";
-                    UpdateDetailsText.Text = "La actualización quedó pendiente. Puedes instalarla cuando quieras desde este menú.";
-                    UpdateAvailableVersionText.Text = $"v{result.Version}";
-                    UpdateLatestNotesText.Text = FormatUpdateNotesPreview(result.ReleaseNotes);
-                    SetUpdateBadge("DISPONIBLE", MediaColor.FromRgb(255, 198, 92));
-                    break;
-                case UpdateCheckStatus.Downloaded:
-                    _pendingUpdateInstaller = result.InstallerPath
-                        ?? throw new InvalidDataException("La descarga no devolvió la ruta del instalador.");
-                    UpdateProgress.IsIndeterminate = false;
-                    UpdateProgress.Value = 100;
                     UpdateProgress.Visibility = Visibility.Visible;
-                    UpdateAvailableVersionText.Text = $"v{result.Version}";
-                    UpdateLatestNotesText.Text = FormatUpdateNotesPreview(result.ReleaseNotes);
-                    if (acceptedUpdate)
+                    SetUpdateBadge("DESCARGANDO", MediaColor.FromRgb(102, 204, 255));
+                    if (download.TotalBytes is > 0)
                     {
-                        UpdateStatus.Text = $"Instalando la versión v{result.Version}…";
-                        UpdateDetailsText.Text = AppendReleaseNotes("Descarga completada y SHA-256 verificado. La app se reiniciará en un momento.", result.ReleaseNotes);
-                        SetUpdateBadge("INSTALANDO", MediaColor.FromRgb(115, 224, 176));
-                        await ExitApplicationAsync(installUpdate: true);
+                        UpdateProgress.IsIndeterminate = false;
+                        UpdateProgress.Value = Math.Clamp(download.DownloadedBytes * 100d / download.TotalBytes.Value, 0, 100);
+                        UpdateStatus.Text = automatic
+                            ? $"Descargando actualización en segundo plano ({UpdateProgress.Value:0}%)"
+                            : $"Descargando actualización ({UpdateProgress.Value:0}%)";
+                        UpdateDetailsText.Text = $"Descargados {FormatBytes(download.DownloadedBytes)} de {FormatBytes(download.TotalBytes.Value)}";
                     }
                     else
                     {
-                        UpdateStatus.Text = $"Actualización v{result.Version} lista para instalar";
-                        UpdateDetailsText.Text = AppendReleaseNotes("Descarga completada y SHA-256 verificado.", result.ReleaseNotes);
-                        SetUpdateBadge("LISTA", MediaColor.FromRgb(115, 224, 176));
-                        InstallUpdateButton.Visibility = Visibility.Visible;
+                        UpdateProgress.IsIndeterminate = true;
+                        UpdateStatus.Text = automatic ? "Descargando actualización en segundo plano…" : "Descargando actualización…";
+                        UpdateDetailsText.Text = $"Descargados {FormatBytes(download.DownloadedBytes)}";
                     }
-                    break;
+                });
+                checkAttempted = true;
+                var result = await _updateService.CheckAndDownloadAsync(currentVersion, cancellationToken, progress);
+                switch (result.Status)
+                {
+                    case UpdateCheckStatus.NoRelease:
+                        UpdateStatus.Text = "Todavía no hay versiones publicadas.";
+                        UpdateDetailsText.Text = "Cuando se publique una versión nueva aparecerá aquí.";
+                        UpdateAvailableVersionText.Text = "—";
+                        UpdateProgress.Visibility = Visibility.Collapsed;
+                        SetPendingUpdateVisual(false);
+                        SetUpdateBadge("ESTABLE", MediaColor.FromRgb(165, 162, 178));
+                        break;
+                    case UpdateCheckStatus.UpToDate:
+                        UpdateStatus.Text = $"SunoSync está al día (v{result.Version}).";
+                        UpdateDetailsText.Text = "No hay actualizaciones pendientes en el canal estable.";
+                        UpdateAvailableVersionText.Text = $"v{result.Version}";
+                        UpdateProgress.Visibility = Visibility.Collapsed;
+                        SetPendingUpdateVisual(false);
+                        SetUpdateBadge("AL DÍA", MediaColor.FromRgb(115, 224, 176));
+                        break;
+                    case UpdateCheckStatus.Downloaded:
+                        _pendingUpdateInstaller = result.InstallerPath
+                            ?? throw new InvalidDataException("La descarga no devolvió la ruta del instalador.");
+                        _pendingUpdateVersion = (result.Version
+                            ?? throw new InvalidDataException("La descarga no devolvió la versión.")).ToString();
+                        _pendingUpdateNotes = result.ReleaseNotes;
+                        MarkUpdateReadyUi(_pendingUpdateVersion, _pendingUpdateNotes);
+                        SetAnimatedText(LogText, $"Actualización v{_pendingUpdateVersion} lista para instalar (SHA-256 verificado).");
+                        readyVersion = _pendingUpdateVersion;
+                        readyNotes = _pendingUpdateNotes;
+                        break;
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
@@ -2048,6 +2072,7 @@ public partial class MainWindow : Window
         {
             UpdateStatus.Text = "No se pudieron comprobar las actualizaciones.";
             UpdateProgress.Visibility = Visibility.Collapsed;
+            SetPendingUpdateVisual(false);
             var message = ex.Message.Length > 240 ? ex.Message[..240] : ex.Message;
             UpdateDetailsText.Text = message;
             SetUpdateBadge("ERROR", MediaColor.FromRgb(255, 112, 133));
@@ -2060,43 +2085,58 @@ public partial class MainWindow : Window
                 UpdateLastCheckedText.Text = $"Última comprobación: {DateTime.Now:t}";
             _updateCheckGate.Release();
         }
+
+        if (readyVersion is null) return;
+        if (automatic) await NotifyReadyUpdateAsync(readyVersion, readyNotes);
+        else await PromptToInstallReadyUpdateAsync(readyVersion, readyNotes);
     }
 
-    private async Task<bool> ConfirmUpdateAvailableAsync(UpdateAvailable update, bool automatic)
+    private async Task NotifyReadyUpdateAsync(string version, string? releaseNotes)
     {
-        var version = update.Version.ToString();
-        var currentVersion = GetCurrentAppVersionText();
-        UpdateStatus.Text = $"Nueva versión disponible: v{version}";
-        UpdateDetailsText.Text = "Esperando confirmación para descargar e instalar.";
-        UpdateAvailableVersionText.Text = $"v{version}";
-        UpdateLatestNotesText.Text = FormatUpdateNotesPreview(update.ReleaseNotes);
-        SetUpdateBadge("DISPONIBLE", MediaColor.FromRgb(255, 198, 92));
+        if (_pendingUpdateInstaller is null || !File.Exists(_pendingUpdateInstaller)) return;
+        if (!_settings.NotifyOnUpdates) return;
+        if (string.Equals(_lastUpdateNotificationVersion, version, StringComparison.OrdinalIgnoreCase)) return;
+        if (string.Equals(_settings.LastDeclinedUpdateVersion, version, StringComparison.OrdinalIgnoreCase)) return;
 
-        if (automatic && !_settings.NotifyOnUpdates)
-        {
-            UpdateDetailsText.Text = "Las notificaciones de actualizaciones están desactivadas en Configuración.";
-            return false;
-        }
-        if (automatic && string.Equals(_lastUpdateNotificationVersion, version, StringComparison.OrdinalIgnoreCase))
-            return false;
+        _lastUpdateNotificationVersion = version;
+        var notification = new UpdateNotificationWindow(version, GetCurrentAppVersionText());
+        if (!await notification.ShowAsync()) return;
+        if (!IsVisible || _startInBackground) ShowFromTray();
+        await PromptToInstallReadyUpdateAsync(version, releaseNotes);
+    }
 
-        if (automatic)
-        {
-            _lastUpdateNotificationVersion = version;
-            var notification = new UpdateNotificationWindow(version, currentVersion);
-            if (!await notification.ShowAsync()) return false;
-            if (!IsVisible || _startInBackground) ShowFromTray();
-        }
+    private async Task PromptToInstallReadyUpdateAsync(string version, string? releaseNotes)
+    {
+        if (_pendingUpdateInstaller is null || !File.Exists(_pendingUpdateInstaller)) return;
+        if (!IsVisible || _startInBackground) ShowFromTray();
 
-        var prompt = new UpdatePromptWindow(version, update.ReleaseNotes, currentVersion) { Owner = this };
+        var prompt = new UpdatePromptWindow(version, releaseNotes, GetCurrentAppVersionText()) { Owner = this };
         var accepted = prompt.ShowDialog() == true;
-
+        var previousDeclined = _settings.LastDeclinedUpdateVersion;
         _settings.LastDeclinedUpdateVersion = accepted ? "" : version;
         try { SaveSettings(); }
-        catch (Exception ex) { SetAnimatedText(LogText, $"No se pudo guardar el aviso de actualización: {ex.Message}"); }
+        catch (Exception ex)
+        {
+            _settings.LastDeclinedUpdateVersion = previousDeclined;
+            SetAnimatedText(LogText, $"No se pudo guardar el aviso de actualización: {ex.Message}");
+        }
         if (!accepted)
-            SetAnimatedText(LogText, $"Actualización v{version} pospuesta.");
-        return accepted;
+        {
+            UpdateStatus.Text = $"Actualización v{version} lista para instalar";
+            UpdateDetailsText.Text = AppendReleaseNotes(
+                "Descarga completada y SHA-256 verificado. Puedes instalarla cuando quieras desde este menú.", releaseNotes);
+            SetUpdateBadge("LISTA", MediaColor.FromRgb(115, 224, 176));
+            InstallUpdateButton.Visibility = Visibility.Visible;
+            SetPendingUpdateVisual(true);
+            SetAnimatedText(LogText, $"Actualización v{version} pospuesta; ya está lista para instalar.");
+            return;
+        }
+
+        UpdateStatus.Text = $"Instalando la versión v{version}…";
+        UpdateDetailsText.Text = AppendReleaseNotes(
+            "Descarga completada y SHA-256 verificado. La app se reiniciará en un momento.", releaseNotes);
+        SetUpdateBadge("INSTALANDO", MediaColor.FromRgb(115, 224, 176));
+        await ExitApplicationAsync(installUpdate: true);
     }
 
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
@@ -2108,8 +2148,23 @@ public partial class MainWindow : Window
 
     private async void InstallUpdate_Click(object sender, RoutedEventArgs e)
     {
-        if (_pendingUpdateInstaller is not null)
-            await ExitApplicationAsync(installUpdate: true);
+        if (_pendingUpdateInstaller is null || !File.Exists(_pendingUpdateInstaller))
+        {
+            _pendingUpdateInstaller = null;
+            _pendingUpdateVersion = null;
+            _pendingUpdateNotes = null;
+            InstallUpdateButton.Visibility = Visibility.Collapsed;
+            SetPendingUpdateVisual(false);
+            UpdateStatus.Text = "No se encontró el instalador descargado.";
+            UpdateDetailsText.Text = "Vuelve a buscar actualizaciones para descargarlo y verificarlo de nuevo.";
+            SetUpdateBadge("ERROR", MediaColor.FromRgb(255, 112, 133));
+            return;
+        }
+        var version = _pendingUpdateVersion ?? "";
+        UpdateStatus.Text = $"Instalando la versión v{version}…";
+        UpdateDetailsText.Text = "La actualización se instalará en silencio y la app se reiniciará.";
+        SetUpdateBadge("INSTALANDO", MediaColor.FromRgb(115, 224, 176));
+        await ExitApplicationAsync(installUpdate: true);
     }
 
     private static string FormatBytes(long bytes)
@@ -2212,14 +2267,6 @@ public partial class MainWindow : Window
     private void OpenSuno_Click(object sender, RoutedEventArgs e) => OpenSuno();
 
     private void OpenSuno() => Process.Start(new ProcessStartInfo("https://suno.com") { UseShellExecute = true });
-
-    private void OpenDeveloperMenu_Click(object sender, RoutedEventArgs e)
-    {
-        ToggleMenuDrawer(DrawerSection.Functions);
-    }
-
-    private void OpenAarideevAboutMenu_Click(object sender, RoutedEventArgs e) =>
-        ToggleMenuDrawer(DrawerSection.About);
 
     private async void RefreshAarideevRepos_Click(object sender, RoutedEventArgs e)
     {
@@ -2335,33 +2382,29 @@ public partial class MainWindow : Window
     {
         var authorized = IsValidDiscordUserId(ExclusiveDeveloperDiscordUserId)
             && string.Equals(discordUserId, ExclusiveDeveloperDiscordUserId, StringComparison.Ordinal);
-        PrivateDeveloperMenuButton.Visibility = authorized ? Visibility.Visible : Visibility.Collapsed;
+        var visibility = authorized ? Visibility.Visible : Visibility.Collapsed;
+        MenuNavDeveloper.Visibility = visibility;
+        HomeDeveloperTile.Visibility = visibility;
         if (string.Equals(_settings.Theme, CorsairRgbThemeName, StringComparison.OrdinalIgnoreCase))
             ApplyTheme(_settings.Theme);
         if (!authorized && _activeDrawerSection == DrawerSection.Developer)
         {
-            if (_settingsDrawerAnimating) SetDrawerSection(DrawerSection.Settings);
-            else if (_settingsDrawerOpen) CloseSettingsDrawer();
+            if (_menuScreenAnimating) SetMenuSection(DrawerSection.Home);
+            else if (_menuScreenOpen)
+            {
+                SetMenuSection(DrawerSection.Home);
+                AnimateMenuPageTransition();
+            }
+            else
+            {
+                _activeDrawerSection = DrawerSection.Home;
+            }
         }
-        UpdateHeaderMenuButtonStates();
+        UpdateMenuNavButtonStates();
     }
 
     private static bool IsValidDiscordUserId(string? value) =>
         value is { Length: >= 17 and <= 20 } && value.All(char.IsDigit);
-
-    private void OpenPrivateDeveloperMenu_Click(object sender, RoutedEventArgs e)
-    {
-        if (!IsExclusiveDeveloper) return;
-        ToggleMenuDrawer(DrawerSection.Developer);
-    }
-
-    private void OpenPlayerMenu_Click(object sender, RoutedEventArgs e) => ToggleMenuDrawer(DrawerSection.Player);
-
-    private void OpenSystemMenu_Click(object sender, RoutedEventArgs e) => ToggleMenuDrawer(DrawerSection.System);
-
-    private void OpenUpdatesMenu_Click(object sender, RoutedEventArgs e) => ToggleMenuDrawer(DrawerSection.Updates);
-
-    private void OpenNotificationsMenu_Click(object sender, RoutedEventArgs e) => ToggleMenuDrawer(DrawerSection.Notifications);
 
     private void OpenChangelogsDirect_Click(object sender, RoutedEventArgs e)
     {
@@ -2431,8 +2474,7 @@ public partial class MainWindow : Window
     private void UpdateNotificationsBadge(int unreadCount)
     {
         var hasUnread = unreadCount > 0;
-        NotificationsBadge.Visibility = hasUnread ? Visibility.Visible : Visibility.Collapsed;
-        NotificationsBadgeText.Text = unreadCount > 9 ? "9+" : unreadCount.ToString();
+        MenuNavNotificationsDot.Visibility = hasUnread ? Visibility.Visible : Visibility.Collapsed;
         SunoFeedUnreadPill.Visibility = hasUnread ? Visibility.Visible : Visibility.Collapsed;
         SunoFeedUnreadText.Text = unreadCount == 1 ? "1 nueva" : $"{unreadCount} nuevas";
         MarkAllNotificationsReadButton.Visibility = hasUnread ? Visibility.Visible : Visibility.Collapsed;
@@ -2505,7 +2547,7 @@ public partial class MainWindow : Window
         if (action == SunoPopupAction.OpenNotifications)
         {
             if (!IsVisible || _startInBackground) ShowFromTray();
-            OpenMenuDrawer(DrawerSection.Notifications, toggle: false);
+            OpenMenuScreen(DrawerSection.Notifications, toggle: false);
         }
     }
 
@@ -2527,8 +2569,6 @@ public partial class MainWindow : Window
         SetAnimatedText(LogText, "Ari, aquí tienes la vista previa del popup de nueva canción.");
         _ = ShowSunoUploadPopupAsync(sample, isPreview: true);
     }
-
-    private void CloseMenuDrawer_Click(object sender, RoutedEventArgs e) => CloseSettingsDrawer();
 
     private void MenuOpenCurrentTrack_Click(object sender, RoutedEventArgs e) => OpenCurrentTrackFromMenu();
 
@@ -2704,69 +2744,125 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ToggleSettingsDrawer_Click(object sender, RoutedEventArgs e)
+    private void ToggleMenuScreen_Click(object sender, RoutedEventArgs e)
     {
-        ToggleMenuDrawer(DrawerSection.Settings);
+        if (_menuScreenAnimating) return;
+        if (_menuScreenOpen)
+        {
+            CloseMenuScreen();
+            return;
+        }
+        OpenMenuScreen(DrawerSection.Home);
     }
 
-    private void ToggleMenuDrawer(DrawerSection section) => OpenMenuDrawer(section, toggle: true);
+    private void CloseMenuScreen_Click(object sender, RoutedEventArgs e) => CloseMenuScreen();
 
-    private void OpenSettingsDrawer() => OpenMenuDrawer(DrawerSection.Settings, toggle: false);
+    private void MenuNavItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Primitives.ToggleButton { Tag: string tag }
+            || !Enum.TryParse<DrawerSection>(tag, out var section))
+            return;
+        OpenMenuScreen(section, toggle: false);
+        UpdateMenuNavButtonStates();
+    }
 
-    private void OpenMenuDrawer(DrawerSection section, bool toggle)
+    private void MenuHubTile_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tag }
+            || !Enum.TryParse<DrawerSection>(tag, out var section))
+            return;
+        OpenMenuScreen(section, toggle: false);
+    }
+
+    private Point GetMenuGearCenter()
+    {
+        var gearCenter = new Point(MenuGearButton.ActualWidth / 2, MenuGearButton.ActualHeight / 2);
+        if (MenuGearButton.ActualWidth <= 0 || MenuGearButton.ActualHeight <= 0)
+            gearCenter = new Point(27, 27);
+        try
+        {
+            if (PresentationSource.FromVisual(MenuGearButton) is not null
+                && PresentationSource.FromVisual(MenuScreen) is not null)
+                return MenuGearButton.TranslatePoint(gearCenter, MenuScreen);
+        }
+        catch
+        {
+        }
+        return new Point(Math.Max(0, MenuScreen.ActualWidth - 56), Math.Max(0, MenuScreen.ActualHeight / 2));
+    }
+
+    private static double GetMenuRevealRadius(Point center, double width, double height)
+    {
+        var dx = Math.Max(center.X, Math.Max(0, width - center.X));
+        var dy = Math.Max(center.Y, Math.Max(0, height - center.Y));
+        return Math.Sqrt(dx * dx + dy * dy) + 28;
+    }
+
+    private void OpenMenuScreen(DrawerSection section, bool toggle = false)
     {
         if (section == DrawerSection.Developer && !IsExclusiveDeveloper) return;
-        if (_settingsDrawerAnimating) return;
+        if (_menuScreenAnimating) return;
 
-        if (_settingsDrawerOpen)
+        if (_menuScreenOpen)
         {
             if (_activeDrawerSection == section)
             {
-                if (toggle) CloseSettingsDrawer();
+                if (toggle) CloseMenuScreen();
                 return;
             }
-
-            SetDrawerSection(section);
-            AnimateDrawerPageTransition();
-            UpdateHeaderMenuButtonStates();
+            SetMenuSection(section);
+            AnimateMenuPageTransition();
             return;
         }
 
         _activeDrawerSection = section;
-        SetDrawerSection(section);
-        _settingsDrawerOpen = true;
-        _settingsDrawerAnimating = true;
-        SettingsDrawer.Visibility = Visibility.Visible;
-        SettingsDrawerButton.IsEnabled = false;
-        SettingsDrawerButton.ToolTip = "Abriendo menú…";
-        SettingsDrawer.UpdateLayout();
+        SetMenuSection(section);
+        _menuScreenOpen = true;
+        _menuScreenAnimating = true;
+        MenuScreen.Visibility = Visibility.Visible;
+        MenuScreen.IsHitTestVisible = false;
+        MenuGearButton.IsEnabled = false;
+        MenuGearButton.ToolTip = "Abriendo centro de menús…";
 
-        var width = SettingsDrawer.ActualWidth;
-        var height = SettingsDrawer.ActualHeight;
-        var closedRect = new Rect(0, 0, width, 0);
-        var openRect = new Rect(0, 0, width, height);
-        SettingsDrawerClip.BeginAnimation(RectangleGeometry.RectProperty, null);
-        SettingsDrawerClip.Rect = closedRect;
-        SettingsDrawerTransform.BeginAnimation(TranslateTransform.XProperty, null);
-        SettingsDrawerTransform.X = 18;
-        SettingsDrawer.BeginAnimation(OpacityProperty, null);
-        SettingsDrawer.Opacity = 0;
-        SettingsDrawerIconRotation.BeginAnimation(RotateTransform.AngleProperty, null);
-        SettingsDrawerIconRotation.Angle = 0;
+        MenuScreen.UpdateLayout();
+        var width = MenuScreen.ActualWidth;
+        var height = MenuScreen.ActualHeight;
+        var gearCenter = GetMenuGearCenter();
+        var fullRadius = GetMenuRevealRadius(gearCenter, width, height);
+
+        var clip = MenuScreenRevealClip;
+        clip.BeginAnimation(EllipseGeometry.CenterProperty, null);
+        clip.BeginAnimation(EllipseGeometry.RadiusXProperty, null);
+        clip.BeginAnimation(EllipseGeometry.RadiusYProperty, null);
+        clip.Center = gearCenter;
+        clip.RadiusX = 0;
+        clip.RadiusY = 0;
+
+        MenuScreenContent.BeginAnimation(OpacityProperty, null);
+        MenuScreenContent.Opacity = 0;
+        MenuScreenContentTransform.BeginAnimation(TranslateTransform.XProperty, null);
+        MenuScreenContentTransform.X = 36;
+        MenuGearIconRotation.BeginAnimation(RotateTransform.AngleProperty, null);
+        MenuGearIconRotation.Angle = 0;
 
         void CompleteOpen()
         {
-            SettingsDrawerClip.BeginAnimation(RectangleGeometry.RectProperty, null);
-            SettingsDrawerClip.Rect = openRect;
-            SettingsDrawerTransform.BeginAnimation(TranslateTransform.XProperty, null);
-            SettingsDrawerTransform.X = 0;
-            SettingsDrawer.BeginAnimation(OpacityProperty, null);
-            SettingsDrawer.Opacity = 1;
-            SettingsDrawerIconRotation.BeginAnimation(RotateTransform.AngleProperty, null);
-            SettingsDrawerIconRotation.Angle = _activeDrawerSection == DrawerSection.Settings ? 45 : 0;
-            SettingsDrawerButton.IsEnabled = true;
-            _settingsDrawerAnimating = false;
-            UpdateHeaderMenuButtonStates();
+            clip.BeginAnimation(EllipseGeometry.CenterProperty, null);
+            clip.BeginAnimation(EllipseGeometry.RadiusXProperty, null);
+            clip.BeginAnimation(EllipseGeometry.RadiusYProperty, null);
+            clip.Center = gearCenter;
+            clip.RadiusX = Math.Max(width * 1.6, fullRadius);
+            clip.RadiusY = Math.Max(height * 1.6, fullRadius);
+            MenuScreenContent.BeginAnimation(OpacityProperty, null);
+            MenuScreenContent.Opacity = 1;
+            MenuScreenContentTransform.BeginAnimation(TranslateTransform.XProperty, null);
+            MenuScreenContentTransform.X = 0;
+            MenuGearIconRotation.BeginAnimation(RotateTransform.AngleProperty, null);
+            MenuGearIconRotation.Angle = 90;
+            MenuScreen.IsHitTestVisible = true;
+            MenuGearButton.IsEnabled = true;
+            _menuScreenAnimating = false;
+            UpdateMenuNavButtonStates();
         }
 
         if (!SystemParameters.ClientAreaAnimation)
@@ -2775,26 +2871,117 @@ public partial class MainWindow : Window
             return;
         }
 
-        var duration = TimeSpan.FromMilliseconds(340);
-        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var reveal = new RectAnimation(closedRect, openRect, duration) { EasingFunction = easing };
-        reveal.Completed += (_, _) => CompleteOpen();
-        SettingsDrawerClip.BeginAnimation(RectangleGeometry.RectProperty, reveal, HandoffBehavior.SnapshotAndReplace);
-        SettingsDrawerTransform.BeginAnimation(TranslateTransform.XProperty,
-            new DoubleAnimation(18, 0, duration) { EasingFunction = easing });
-        SettingsDrawer.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = easing });
-        var targetAngle = _activeDrawerSection == DrawerSection.Settings ? 45 : 0;
-        SettingsDrawerIconRotation.BeginAnimation(RotateTransform.AngleProperty,
-            new DoubleAnimation(0, targetAngle, TimeSpan.FromMilliseconds(300)) { EasingFunction = easing });
+        var revealDuration = TimeSpan.FromMilliseconds(520);
+        var revealEase = new QuarticEase { EasingMode = EasingMode.EaseOut };
+        var revealX = new DoubleAnimation(0, fullRadius, revealDuration) { EasingFunction = revealEase };
+        revealX.Completed += (_, _) => CompleteOpen();
+        clip.BeginAnimation(EllipseGeometry.RadiusXProperty, revealX, HandoffBehavior.SnapshotAndReplace);
+        clip.BeginAnimation(EllipseGeometry.RadiusYProperty,
+            new DoubleAnimation(0, fullRadius, revealDuration) { EasingFunction = revealEase },
+            HandoffBehavior.SnapshotAndReplace);
+
+        var contentEase = new CubicEase { EasingMode = EasingMode.EaseOut };
+        MenuScreenContent.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(300))
+            {
+                BeginTime = TimeSpan.FromMilliseconds(130),
+                EasingFunction = contentEase
+            });
+        MenuScreenContentTransform.BeginAnimation(TranslateTransform.XProperty,
+            new DoubleAnimation(36, 0, TimeSpan.FromMilliseconds(400))
+            {
+                BeginTime = TimeSpan.FromMilliseconds(110),
+                EasingFunction = contentEase
+            });
+        MenuGearIconRotation.BeginAnimation(RotateTransform.AngleProperty,
+            new DoubleAnimation(0, 90, TimeSpan.FromMilliseconds(640))
+            {
+                EasingFunction = new QuinticEase { EasingMode = EasingMode.EaseOut }
+            });
+        MenuGearHalo.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0.24, 0.6, TimeSpan.FromMilliseconds(300))
+            {
+                AutoReverse = true,
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+            });
     }
 
-    private void SetDrawerSection(DrawerSection section)
+    private void CloseMenuScreen()
+    {
+        if (!_menuScreenOpen || _menuScreenAnimating) return;
+        _menuScreenAnimating = true;
+        MenuScreen.IsHitTestVisible = false;
+        MenuGearButton.IsEnabled = false;
+        MenuGearButton.ToolTip = "Cerrando centro de menús…";
+
+        var width = MenuScreen.ActualWidth;
+        var height = MenuScreen.ActualHeight;
+        var gearCenter = GetMenuGearCenter();
+        var fullRadius = GetMenuRevealRadius(gearCenter, width, height);
+
+        void CompleteClose()
+        {
+            MenuScreenRevealClip.BeginAnimation(EllipseGeometry.CenterProperty, null);
+            MenuScreenRevealClip.BeginAnimation(EllipseGeometry.RadiusXProperty, null);
+            MenuScreenRevealClip.BeginAnimation(EllipseGeometry.RadiusYProperty, null);
+            MenuScreenRevealClip.Center = gearCenter;
+            MenuScreenRevealClip.RadiusX = 0;
+            MenuScreenRevealClip.RadiusY = 0;
+            MenuScreenContent.BeginAnimation(OpacityProperty, null);
+            MenuScreenContent.Opacity = 0;
+            MenuScreenContentTransform.BeginAnimation(TranslateTransform.XProperty, null);
+            MenuScreenContentTransform.X = 36;
+            MenuGearIconRotation.BeginAnimation(RotateTransform.AngleProperty, null);
+            MenuGearIconRotation.Angle = 0;
+            MenuGearHalo.BeginAnimation(OpacityProperty, null);
+            MenuGearHalo.Opacity = 0.24;
+            MenuScreen.Visibility = Visibility.Collapsed;
+            MenuScreen.IsHitTestVisible = true;
+            MenuGearButton.IsEnabled = true;
+            _menuScreenOpen = false;
+            _menuScreenAnimating = false;
+            UpdateMenuNavButtonStates();
+        }
+
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            CompleteClose();
+            return;
+        }
+
+        var startRadiusX = MenuScreenRevealClip.RadiusX;
+        var startRadiusY = MenuScreenRevealClip.RadiusY;
+        if (double.IsNaN(startRadiusX) || startRadiusX < 1) startRadiusX = fullRadius;
+        if (double.IsNaN(startRadiusY) || startRadiusY < 1) startRadiusY = fullRadius;
+        var duration = TimeSpan.FromMilliseconds(340);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+        var concealX = new DoubleAnimation(startRadiusX, 0, duration) { EasingFunction = ease };
+        concealX.Completed += (_, _) => CompleteClose();
+        MenuScreenRevealClip.BeginAnimation(EllipseGeometry.RadiusXProperty, concealX, HandoffBehavior.SnapshotAndReplace);
+        MenuScreenRevealClip.BeginAnimation(EllipseGeometry.RadiusYProperty,
+            new DoubleAnimation(startRadiusY, 0, duration) { EasingFunction = ease },
+            HandoffBehavior.SnapshotAndReplace);
+        MenuScreenContent.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(MenuScreenContent.Opacity, 0, TimeSpan.FromMilliseconds(190)) { EasingFunction = ease });
+        MenuScreenContentTransform.BeginAnimation(TranslateTransform.XProperty,
+            new DoubleAnimation(MenuScreenContentTransform.X, 28, TimeSpan.FromMilliseconds(250)) { EasingFunction = ease });
+        MenuGearIconRotation.BeginAnimation(RotateTransform.AngleProperty,
+            new DoubleAnimation(MenuGearIconRotation.Angle, 0, TimeSpan.FromMilliseconds(440))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            });
+        MenuGearHalo.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(MenuGearHalo.Opacity, 0.24, TimeSpan.FromMilliseconds(280)) { EasingFunction = ease });
+    }
+
+    private void SetMenuSection(DrawerSection section)
     {
         _activeDrawerSection = section;
+        var isHome = section == DrawerSection.Home;
         var isSettings = section == DrawerSection.Settings;
+        MenuHomePanel.Visibility = isHome ? Visibility.Visible : Visibility.Collapsed;
         SideRail.Visibility = isSettings ? Visibility.Visible : Visibility.Collapsed;
-        MenuRail.Visibility = isSettings ? Visibility.Collapsed : Visibility.Visible;
+        MenuRail.Visibility = !isHome && !isSettings ? Visibility.Visible : Visibility.Collapsed;
         PlayerMenuPage.Visibility = section == DrawerSection.Player ? Visibility.Visible : Visibility.Collapsed;
         SystemMenuPage.Visibility = section == DrawerSection.System ? Visibility.Visible : Visibility.Collapsed;
         UpdatesMenuPage.Visibility = section == DrawerSection.Updates ? Visibility.Visible : Visibility.Collapsed;
@@ -2803,12 +2990,13 @@ public partial class MainWindow : Window
         AarideevAboutMenuPage.Visibility = section == DrawerSection.About ? Visibility.Visible : Visibility.Collapsed;
         DeveloperMenuPage.Visibility = section == DrawerSection.Developer ? Visibility.Visible : Visibility.Collapsed;
 
-                var (title, eyebrow, subtitle, iconKey, codeIcon) = section switch
+        var (title, eyebrow, subtitle, iconKey, codeIcon) = section switch
         {
+            DrawerSection.Home => ("Centro de menús", "SUNOSYNC  /  MENÚS", "Todos los menús de SunoSync.", "IconSparkles", false),
             DrawerSection.Player => ("Reproductor", "TU ESCUCHA  /  ATAJOS", "Pista actual, Suno y navegación rápida.", "IconMusicNote", false),
             DrawerSection.System => ("Estado del sistema", "SISTEMA  /  CONEXIONES", "Conexiones, estado y diagnóstico.", "IconWaveform", false),
             DrawerSection.Updates => ("Actualizaciones", "SUNOSYNC  /  VERSIONES", "Descargas verificadas y novedades.", "IconUpdate", false),
-            DrawerSection.Notifications => ("Notificaciones", "SUNO  /  @AARIDEEV", "Nuevas canciones publicadas en el perfil.", "IconBell", false),
+            DrawerSection.Notifications => ("Notificaciones", "SUNO  /  AARIDEEV", "Nuevas canciones publicadas en el perfil.", "IconBell", false),
             DrawerSection.Functions => ("Más funciones", "SUNOSYNC  /  ATAJOS", "Accesos útiles y herramientas rápidas.", "IconGrid", false),
             DrawerSection.About => ("Aarideev About", "AARIDEEV  /  PROYECTOS", "Repositorios y documentación.", "IconAarideev", false),
             DrawerSection.Developer => ("Ari Dev Tools", "ARI DEVELOPER  /  PRIVADO", "Herramientas exclusivas de desarrollador.", "IconTerminal", true),
@@ -2829,100 +3017,55 @@ public partial class MainWindow : Window
         if (section == DrawerSection.About) _ = LoadAarideevRepositoriesAsync();
         if (section == DrawerSection.Notifications) RenderCachedSunoNotifications();
         if (section == DrawerSection.Developer) RefreshDeveloperStatus();
-        UpdateHeaderMenuButtonStates();
+        UpdateMenuNavButtonStates();
     }
 
-    private void AnimateDrawerPageTransition()
+    private void AnimateMenuPageTransition()
     {
-        var content = _activeDrawerSection == DrawerSection.Settings ? (UIElement)SideRail : MenuRail;
-        content.BeginAnimation(OpacityProperty, null);
-        content.Opacity = 0;
-        content.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(190))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            });
-        UpdateHeaderMenuButtonStates();
-    }
-
-    private void UpdateHeaderMenuButtonStates()
-    {
-        SetHeaderMenuButtonState(PlayerMenuButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Player);
-        SetHeaderMenuButtonState(SystemMenuButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.System);
-        SetHeaderMenuButtonState(UpdatesMenuButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Updates);
-        SetHeaderMenuButtonState(NotificationsMenuButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Notifications);
-        SetHeaderMenuButtonState(MoreFunctionsButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Functions);
-        SetHeaderMenuButtonState(AarideevAboutButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.About);
-        SetHeaderMenuButtonState(SettingsDrawerButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Settings);
-        SetHeaderMenuButtonState(PrivateDeveloperMenuButton, _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Developer);
-        PlayerMenuButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Player ? "Cerrar reproductor" : "Reproductor";
-        SystemMenuButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.System ? "Cerrar estado del sistema" : "Estado del sistema";
-        UpdatesMenuButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Updates ? "Cerrar actualizaciones" : "Actualizaciones";
-        NotificationsMenuButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Notifications ? "Cerrar notificaciones" : "Notificaciones de @aarideev";
-        MoreFunctionsButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Functions ? "Cerrar más funciones" : "Más funciones";
-        AarideevAboutButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.About ? "Cerrar Aarideev About" : "Aarideev About";
-        SettingsDrawerButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Settings ? "Cerrar configuración" : "Configuración";
-        PrivateDeveloperMenuButton.ToolTip = _settingsDrawerOpen && _activeDrawerSection == DrawerSection.Developer ? "Cerrar Ari Dev Tools" : "Ari Dev Tools";
-    }
-
-    private void SetHeaderMenuButtonState(Button button, bool active)
-    {
-        button.Background = active
-            ? (Brush)FindResource("ThemeControlFillBrush")
-            : new SolidColorBrush(MediaColor.FromRgb(33, 27, 38));
-        button.BorderBrush = active
-            ? (Brush)FindResource("ThemeAccentStrongBrush")
-            : new SolidColorBrush(MediaColor.FromRgb(58, 48, 60));
-        button.Opacity = active ? 1 : 0.88;
-    }
-
-    private void CloseSettingsDrawer()
-    {
-        _settingsDrawerOpen = false;
-        _settingsDrawerAnimating = true;
-        SettingsDrawerButton.IsEnabled = false;
-        SettingsDrawerButton.ToolTip = "Cerrando menú…";
-        SettingsDrawer.IsHitTestVisible = false;
-
-        var width = SettingsDrawer.ActualWidth;
-        var height = SettingsDrawer.ActualHeight;
-        var openRect = new Rect(0, 0, width, height);
-        var closedRect = new Rect(0, 0, width, 0);
-
-        void CompleteClose()
+        var content = _activeDrawerSection switch
         {
-            SettingsDrawerClip.BeginAnimation(RectangleGeometry.RectProperty, null);
-            SettingsDrawerClip.Rect = closedRect;
-            SettingsDrawerTransform.BeginAnimation(TranslateTransform.XProperty, null);
-            SettingsDrawerTransform.X = 18;
-            SettingsDrawer.BeginAnimation(OpacityProperty, null);
-            SettingsDrawer.Opacity = 1;
-            SettingsDrawerIconRotation.BeginAnimation(RotateTransform.AngleProperty, null);
-            SettingsDrawerIconRotation.Angle = 0;
-            SettingsDrawer.Visibility = Visibility.Collapsed;
-            SettingsDrawer.IsHitTestVisible = true;
-            SettingsDrawerButton.IsEnabled = true;
-            _settingsDrawerAnimating = false;
-            UpdateHeaderMenuButtonStates();
+            DrawerSection.Home => (FrameworkElement)MenuHomePanel,
+            DrawerSection.Settings => SideRail,
+            _ => MenuRail
+        };
+        if (content is null) return;
+        if (content.RenderTransform is not TranslateTransform transform)
+        {
+            transform = new TranslateTransform();
+            content.RenderTransform = transform;
         }
-
+        content.BeginAnimation(OpacityProperty, null);
+        transform.BeginAnimation(TranslateTransform.XProperty, null);
+        content.Opacity = 0;
+        transform.X = 0;
         if (!SystemParameters.ClientAreaAnimation)
         {
-            CompleteClose();
+            content.Opacity = 1;
             return;
         }
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        content.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(210)) { EasingFunction = ease });
+        transform.X = 20;
+        transform.BeginAnimation(TranslateTransform.XProperty,
+            new DoubleAnimation(20, 0, TimeSpan.FromMilliseconds(280)) { EasingFunction = ease });
+        UpdateMenuNavButtonStates();
+    }
 
-        var duration = TimeSpan.FromMilliseconds(300);
-        var easing = new CubicEase { EasingMode = EasingMode.EaseIn };
-        var conceal = new RectAnimation(openRect, closedRect, duration) { EasingFunction = easing };
-        conceal.Completed += (_, _) => CompleteClose();
-        SettingsDrawerClip.BeginAnimation(RectangleGeometry.RectProperty, conceal, HandoffBehavior.SnapshotAndReplace);
-        SettingsDrawerTransform.BeginAnimation(TranslateTransform.XProperty,
-            new DoubleAnimation(0, 18, duration) { EasingFunction = easing });
-        SettingsDrawer.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(210)) { EasingFunction = easing });
-        SettingsDrawerIconRotation.BeginAnimation(RotateTransform.AngleProperty,
-            new DoubleAnimation(SettingsDrawerIconRotation.Angle, 0, TimeSpan.FromMilliseconds(270)) { EasingFunction = easing });
+    private void UpdateMenuNavButtonStates()
+    {
+        if (MenuNavHome is null) return;
+        MenuNavHome.IsChecked = _activeDrawerSection == DrawerSection.Home;
+        MenuNavSettings.IsChecked = _activeDrawerSection == DrawerSection.Settings;
+        MenuNavPlayer.IsChecked = _activeDrawerSection == DrawerSection.Player;
+        MenuNavSystem.IsChecked = _activeDrawerSection == DrawerSection.System;
+        MenuNavUpdates.IsChecked = _activeDrawerSection == DrawerSection.Updates;
+        MenuNavNotifications.IsChecked = _activeDrawerSection == DrawerSection.Notifications;
+        MenuNavFunctions.IsChecked = _activeDrawerSection == DrawerSection.Functions;
+        MenuNavAbout.IsChecked = _activeDrawerSection == DrawerSection.About;
+        MenuNavDeveloper.IsChecked = _activeDrawerSection == DrawerSection.Developer;
+        if (!_menuScreenAnimating)
+            MenuGearButton.ToolTip = _menuScreenOpen ? "Cerrar centro de menús" : "Abrir centro de menús";
     }
 
     private void OpenSettingsMenu_Click(object sender, RoutedEventArgs e)

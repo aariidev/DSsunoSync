@@ -395,6 +395,100 @@
             <Setter Property="Padding" Value="8,6"/>
         </Style>
 
+        <Style x:Key="MenuHubTileStyle" TargetType="Button">
+            <Setter Property="Foreground" Value="#F5F2F7"/>
+            <Setter Property="Background" Value="{DynamicResource CardFillBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="16,15"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="TileSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="18" Padding="{TemplateBinding Padding}"
+                                RenderTransformOrigin="0.5,0.5" SnapsToDevicePixels="True">
+                            <Border.RenderTransform><ScaleTransform x:Name="TileScale" ScaleX="1" ScaleY="1"/></Border.RenderTransform>
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TileSurface" Property="Background" Value="#1D1926"/>
+                                <Setter TargetName="TileSurface" Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}"/>
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard><Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleX" To="1.018" Duration="0:0:0.16">
+                                            <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleY" To="1.018" Duration="0:0:0.16">
+                                            <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard></BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard><Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.18"/>
+                                        <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.18"/>
+                                    </Storyboard></BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="TileSurface" Property="Background" Value="#262033"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="TileSurface" Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="MenuNavItemStyle" TargetType="ToggleButton">
+            <Setter Property="Foreground" Value="#C9C4D2"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,11"/>
+            <Setter Property="Margin" Value="0,3,0,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="NavSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12" Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="3"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border x:Name="NavAccentBar" Width="3" Height="20" CornerRadius="2" Background="{DynamicResource ThemeAccentStrongBrush}"
+                                        VerticalAlignment="Center" HorizontalAlignment="Left" Opacity="0"/>
+                                <ContentPresenter Grid.Column="1" Margin="10,0,2,0" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="NavSurface" Property="Background" Value="#1D1A27"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="NavSurface" Property="Background" Value="#2A2133"/>
+                                <Setter TargetName="NavSurface" Property="BorderBrush" Value="#5C4662"/>
+                                <Setter TargetName="NavAccentBar" Property="Opacity" Value="1"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="NavSurface" Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style TargetType="ComboBoxItem">
             <Setter Property="Foreground" Value="#F4EEF5"/>
             <Setter Property="Padding" Value="10,8"/>
@@ -664,39 +758,6 @@
                         <TextBlock FontSize="21" FontWeight="SemiBold" Margin="0,2,0,0"><Run Text="Suno"/><Run Text="Sync" Foreground="#A49AAA" FontWeight="Normal"/></TextBlock>
                     </StackPanel>
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <Button x:Name="PlayerMenuButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#211B26" BorderBrush="#3A303C" Click="OpenPlayerMenu_Click" ToolTip="Reproductor y pista actual">
-                        <Path Data="{StaticResource IconMusicNote}" Style="{StaticResource IconPathStyle}" Width="19" Height="19" Stroke="{DynamicResource ThemeAccentStrongBrush}"/>
-                    </Button>
-                    <Button x:Name="SystemMenuButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#211B26" BorderBrush="#3A303C" Click="OpenSystemMenu_Click" ToolTip="Estado del sistema">
-                        <Path Data="{StaticResource IconWaveform}" Style="{StaticResource IconPathStyle}" Width="19" Height="19" Stroke="{DynamicResource ThemeAccentStrongBrush}"/>
-                    </Button>
-                    <Button x:Name="UpdatesMenuButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#211B26" BorderBrush="#3A303C" Click="OpenUpdatesMenu_Click" ToolTip="Actualizaciones">
-                        <Path Data="{StaticResource IconUpdate}" Style="{StaticResource IconPathStyle}" Width="19" Height="19" Stroke="{DynamicResource ThemeAccentStrongBrush}"/>
-                    </Button>
-                    <Button x:Name="NotificationsMenuButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#211B26" BorderBrush="#3A303C" Click="OpenNotificationsMenu_Click" ToolTip="Notificaciones de @aarideev">
-                        <Grid Width="32" Height="32">
-                            <Path Data="{StaticResource IconBell}" Style="{StaticResource IconPathStyle}" Width="19" Height="19" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            <Border x:Name="NotificationsBadge" Visibility="Collapsed" MinWidth="15" Height="15" Padding="3,0" CornerRadius="8" Background="#FF4C72" BorderBrush="#15121B" BorderThickness="1.2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,1,1,0">
-                                <TextBlock x:Name="NotificationsBadgeText" Text="1" Foreground="White" FontSize="9.5" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                        </Grid>
-                    </Button>
-                    <Button x:Name="MoreFunctionsButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#211B26" BorderBrush="#3A303C" Click="OpenDeveloperMenu_Click" ToolTip="Más funciones">
-                        <Path Data="{StaticResource IconGrid}" Style="{StaticResource IconPathStyle}" Width="18" Height="18" Stroke="{DynamicResource ThemeAccentStrongBrush}"/>
-                    </Button>
-                    <Button x:Name="AarideevAboutButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#211B26" BorderBrush="#3A303C" Click="OpenAarideevAboutMenu_Click" ToolTip="Aarideev About">
-                        <Path Data="{StaticResource IconAarideev}" Style="{StaticResource IconPathStyle}" Width="21" Height="21" Stroke="{DynamicResource ThemeAccentStrongBrush}"/>
-                    </Button>
-                    <Button x:Name="SettingsDrawerButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#211B26" BorderBrush="#3A303C" Click="ToggleSettingsDrawer_Click" ToolTip="Configuración">
-                        <Path Data="{StaticResource IconSettings}" Style="{StaticResource IconPathStyle}" Width="19" Height="19" Stroke="{DynamicResource ThemeAccentStrongBrush}" RenderTransformOrigin="0.5,0.5">
-                            <Path.RenderTransform><RotateTransform x:Name="SettingsDrawerIconRotation" Angle="0"/></Path.RenderTransform>
-                        </Path>
-                    </Button>
-                    <Button x:Name="PrivateDeveloperMenuButton" Width="40" Height="40" Padding="0" Margin="3,0" Background="#241A2D" BorderBrush="{DynamicResource ThemeAccentStrongBrush}" Click="OpenPrivateDeveloperMenu_Click" ToolTip="Ari Dev Tools" Visibility="Collapsed">
-                        <Path Data="{StaticResource IconCode}" Style="{StaticResource IconPathStyle}" Width="19" Height="19" Stroke="{DynamicResource ThemeAccentStrongBrush}"/>
-                    </Button>
-                </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock x:Name="VersionText" Text="" Foreground="#8C8795" FontSize="10"
                                 VerticalAlignment="Center" Margin="0,0,10,0" FontWeight="Bold"/>
@@ -711,7 +772,7 @@
 
         <Grid Grid.Row="1" Margin="38,18,38,12" ClipToBounds="True">
 
-            <Border x:Name="PlayerPanel" Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="20" Padding="28">
+            <Border x:Name="PlayerPanel" Margin="0,0,72,0" Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="20" Padding="28">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Grid>
@@ -816,13 +877,339 @@
                 </Grid>
             </Border>
 
-            <Border x:Name="SettingsDrawer" Width="390" HorizontalAlignment="Right" VerticalAlignment="Stretch"
-                    Background="{DynamicResource PanelFill}" BorderBrush="#493A4B" BorderThickness="1" CornerRadius="20"
-                    Padding="6" Panel.ZIndex="20" Visibility="Collapsed" ClipToBounds="True">
-                <Border.Clip><RectangleGeometry x:Name="SettingsDrawerClip" Rect="0,0,390,0"/></Border.Clip>
-                <Border.RenderTransform><TranslateTransform x:Name="SettingsDrawerTransform" X="16"/></Border.RenderTransform>
+            <!-- Engranaje flotante: abre y cierra la pantalla de menús -->
+            <Button x:Name="MenuGearButton" Panel.ZIndex="30" Width="54" Height="54" HorizontalAlignment="Right" VerticalAlignment="Center"
+                    Margin="0,0,14,0" Click="ToggleMenuScreen_Click" ToolTip="Abrir centro de menús" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                    RenderTransformOrigin="0.5,0.5">
+                <Button.Style>
+                    <Style TargetType="Button">
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="BorderThickness" Value="0"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="Button">
+                                    <Border Background="Transparent">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                        <Setter Property="RenderTransform">
+                            <Setter.Value><ScaleTransform ScaleX="1" ScaleY="1"/></Setter.Value>
+                        </Setter>
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="RenderTransform">
+                                    <Setter.Value><ScaleTransform ScaleX="1.08" ScaleY="1.08"/></Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+                <Grid Width="54" Height="54">
+                    <Ellipse x:Name="MenuGearHalo" Fill="{DynamicResource ThemeAccentBrush}" Opacity="0.24" Margin="0"/>
+                    <Border x:Name="MenuGearSurface" Width="48" Height="48" CornerRadius="24" Background="#1D1A27"
+                            BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1.2">
+                        <Border.Effect>
+                            <DropShadowEffect Color="#0A0810" BlurRadius="16" ShadowDepth="3" Opacity="0.55"/>
+                        </Border.Effect>
+                        <Path Data="{StaticResource IconSettings}" Style="{StaticResource IconPathStyle}" Width="22" Height="22"
+                              Stroke="{DynamicResource ThemeAccentStrongBrush}" StrokeThickness="2"
+                              HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                            <Path.RenderTransform><RotateTransform x:Name="MenuGearIconRotation" Angle="0"/></Path.RenderTransform>
+                        </Path>
+                    </Border>
+                    <Ellipse x:Name="MenuGearReadyDot" Width="11" Height="11" Fill="#78E0B4" Stroke="#15121B" StrokeThickness="2"
+                             HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,4,0" Visibility="Collapsed"/>
+                </Grid>
+            </Button>
+
+            <!-- Pantalla de menús: se despliega desde el engranaje de la parte derecha -->
+            <Border x:Name="MenuScreen" Panel.ZIndex="20" Visibility="Collapsed" ClipToBounds="True"
+                    Background="{DynamicResource AppBackdrop}">
+                <Border.Clip>
+                    <EllipseGeometry x:Name="MenuScreenRevealClip" Center="0,0" RadiusX="0" RadiusY="0"/>
+                </Border.Clip>
                 <Grid>
-            <ScrollViewer x:Name="SideRail" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <Ellipse Width="900" Height="700" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-320,-260,0"
+                             Fill="{DynamicResource ThemeAccentBrush}" Opacity="0.16" IsHitTestVisible="False"/>
+                    <Ellipse Width="760" Height="620" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-280,0,0,-260"
+                             Fill="{DynamicResource ThemeAccentStrongBrush}" Opacity="0.10" IsHitTestVisible="False"/>
+                    <Grid x:Name="MenuScreenContent" Opacity="0">
+                        <Grid.RenderTransform><TranslateTransform x:Name="MenuScreenContentTransform" X="30"/></Grid.RenderTransform>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Cabecera de la pantalla de menús -->
+                        <Grid Margin="30,22,84,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Width="46" Height="46" CornerRadius="14" Background="{DynamicResource ThemeControlFillBrush}"
+                                        BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1">
+                                    <Path Data="{StaticResource IconSparkles}" Style="{StaticResource IconPathStyle}" Width="21" Height="21"
+                                          Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel VerticalAlignment="Center" Margin="13,0,0,0">
+                                    <TextBlock Text="SUNOSYNC  /  CENTRO DE MENÚS" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold"/>
+                                    <TextBlock Text="Centro de menús" Foreground="#F7F4FA" FontSize="23" FontWeight="SemiBold" Margin="0,3,0,0"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Background="#1A1822" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="999" Padding="11,7" Margin="0,0,10,0" VerticalAlignment="Center">
+                                    <TextBlock Text="ESC  ·  cerrar" Foreground="#9A95A8" FontSize="9" FontWeight="Bold"/>
+                                </Border>
+                                <Button x:Name="CloseMenuScreenButton" Style="{StaticResource DrawerActionButtonStyle}" Click="CloseMenuScreen_Click" Padding="13,9" ToolTip="Volver al reproductor">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="{StaticResource IconMusicNote}" Style="{StaticResource IconPathStyle}" Width="15" Height="15" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,8,0"/>
+                                        <TextBlock Text="Volver al reproductor" FontSize="10.5" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Navegación lateral + contenido -->
+                        <Grid Grid.Row="1" Margin="30,0,84,24">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="248"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource CardBorderBrush}"
+                                    BorderThickness="1" CornerRadius="20" Padding="11,16,11,11" ClipToBounds="True">
+                                <Grid>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <StackPanel Margin="8,0,8,10">
+                                        <TextBlock Text="NAVEGACIÓN" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold"/>
+                                        <TextBlock Text="Menús de SunoSync" Foreground="#F5F2F7" FontSize="14" FontWeight="SemiBold" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                        <StackPanel Margin="0,0,2,0">
+                                            <ToggleButton x:Name="MenuNavHome" Style="{StaticResource MenuNavItemStyle}" Tag="Home" Click="MenuNavItem_Click" IsChecked="True" ToolTip="Ver todos los menús">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="27"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                    <Path Data="{StaticResource IconSparkles}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="Todos los menús" Foreground="#F3EFF7" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </ToggleButton>
+                                            <Border Height="1" Background="#22FFFFFF" Margin="8,9,8,3"/>
+
+                                            <ToggleButton x:Name="MenuNavSettings" Style="{StaticResource MenuNavItemStyle}" Tag="Settings" Click="MenuNavItem_Click" ToolTip="Configuración">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="27"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                    <Path Data="{StaticResource IconSettings}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="Configuración" Foreground="#EDE8F3" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </ToggleButton>
+                                            <ToggleButton x:Name="MenuNavPlayer" Style="{StaticResource MenuNavItemStyle}" Tag="Player" Click="MenuNavItem_Click" ToolTip="Reproductor">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="27"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                    <Path Data="{StaticResource IconMusicNote}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="Reproductor" Foreground="#EDE8F3" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </ToggleButton>
+                                            <ToggleButton x:Name="MenuNavSystem" Style="{StaticResource MenuNavItemStyle}" Tag="System" Click="MenuNavItem_Click" ToolTip="Estado del sistema">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="27"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                    <Path Data="{StaticResource IconWaveform}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="Estado del sistema" Foreground="#EDE8F3" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </ToggleButton>
+                                            <ToggleButton x:Name="MenuNavUpdates" Style="{StaticResource MenuNavItemStyle}" Tag="Updates" Click="MenuNavItem_Click" ToolTip="Actualizaciones">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="27"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <Path Data="{StaticResource IconUpdate}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="Actualizaciones" Foreground="#EDE8F3" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                    <Ellipse x:Name="MenuNavUpdatesDot" Grid.Column="2" Width="7" Height="7" Fill="#78E0B4" Visibility="Collapsed" Margin="6,0,3,0" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </ToggleButton>
+                                            <ToggleButton x:Name="MenuNavNotifications" Style="{StaticResource MenuNavItemStyle}" Tag="Notifications" Click="MenuNavItem_Click" ToolTip="Notificaciones de @aarideev">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="27"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <Path Data="{StaticResource IconBell}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="Notificaciones" Foreground="#EDE8F3" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                    <Ellipse x:Name="MenuNavNotificationsDot" Grid.Column="2" Width="7" Height="7" Fill="#FF5C82" Visibility="Collapsed" Margin="6,0,3,0" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </ToggleButton>
+                                            <ToggleButton x:Name="MenuNavFunctions" Style="{StaticResource MenuNavItemStyle}" Tag="Functions" Click="MenuNavItem_Click" ToolTip="Más funciones">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="27"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                    <Path Data="{StaticResource IconGrid}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="Más funciones" Foreground="#EDE8F3" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </ToggleButton>
+                                            <ToggleButton x:Name="MenuNavAbout" Style="{StaticResource MenuNavItemStyle}" Tag="About" Click="MenuNavItem_Click" ToolTip="Aarideev About">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="27"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                    <Path Data="{StaticResource IconAarideev}" Style="{StaticResource IconPathStyle}" Width="18" Height="18" Stroke="{DynamicResource ThemeAccentStrongBrush}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="Aarideev About" Foreground="#EDE8F3" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </ToggleButton>
+                                            <Border Height="1" Background="#22FFFFFF" Margin="8,9,8,3"/>
+                                            <ToggleButton x:Name="MenuNavDeveloper" Style="{StaticResource MenuNavItemStyle}" Tag="Developer" Click="MenuNavItem_Click" ToolTip="Ari Dev Tools" Visibility="Collapsed">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="27"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                    <Path Data="{StaticResource IconTerminal}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="#83D9B5" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="Ari Dev Tools" Foreground="#EDE8F3" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </ToggleButton>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                    <Border Grid.Row="2" Margin="2,10,2,0" Padding="11,9" CornerRadius="13" Background="#14121B" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="6" Height="6" Fill="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="SUNOSYNC" Foreground="#D9D4E0" FontSize="9" FontWeight="Bold"/>
+                                            </StackPanel>
+                                            <TextBlock x:Name="MenuNavVersionText" Text="v… · by aarideev" Foreground="#8C8795" FontSize="9.5" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <Grid Grid.Column="1" Margin="20,0,0,0">
+                                <!-- Vista general: todos los menús -->
+                                <ScrollViewer x:Name="MenuHomePanel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel Margin="4,2,8,10">
+                                        <TextBlock Text="EXPLORA SUNOSYNC" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold"/>
+                                        <TextBlock Text="¿Qué quieres abrir?" Foreground="#F7F4FA" FontSize="24" FontWeight="SemiBold" Margin="0,6,0,0"/>
+                                        <TextBlock Text="Ajustes, actualizaciones, notificaciones y herramientas en un solo lugar. El reproductor sigue disponible con el engranaje de la derecha." Foreground="#9A95A8" FontSize="11" TextWrapping="Wrap" Margin="0,7,0,0"/>
+                                        <UniformGrid Columns="2" Margin="0,18,0,0">
+                                            <Button Style="{StaticResource MenuHubTileStyle}" Tag="Settings" Click="MenuHubTile_Click" Margin="0,0,7,14" ToolTip="Abrir configuración">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <Border Width="44" Height="44" CornerRadius="13" Background="#2A2031" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" VerticalAlignment="Top">
+                                                        <Path Data="{StaticResource IconSettings}" Style="{StaticResource IconPathStyle}" Width="20" Height="20" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Margin="12,1,10,0">
+                                                        <TextBlock Text="Configuración" Foreground="#F5F2F7" FontSize="14" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="Discord, plantillas, notificaciones y apariencia." Foreground="#9A95A8" FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0" LineHeight="15"/>
+                                                    </StackPanel>
+                                                    <Border Grid.Column="2" Width="28" Height="28" CornerRadius="14" Background="#201C2A" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="→" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+                                                    </Border>
+                                                </Grid>
+                                            </Button>
+                                            <Button Style="{StaticResource MenuHubTileStyle}" Tag="Player" Click="MenuHubTile_Click" Margin="7,0,0,14" ToolTip="Abrir reproductor">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <Border Width="44" Height="44" CornerRadius="13" Background="#2A2031" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" VerticalAlignment="Top">
+                                                        <Path Data="{StaticResource IconMusicNote}" Style="{StaticResource IconPathStyle}" Width="20" Height="20" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Margin="12,1,10,0">
+                                                        <TextBlock Text="Reproductor" Foreground="#F5F2F7" FontSize="14" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="Pista actual, abrir en Suno y copiar la canción." Foreground="#9A95A8" FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0" LineHeight="15"/>
+                                                    </StackPanel>
+                                                    <Border Grid.Column="2" Width="28" Height="28" CornerRadius="14" Background="#201C2A" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="→" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+                                                    </Border>
+                                                </Grid>
+                                            </Button>
+                                            <Button Style="{StaticResource MenuHubTileStyle}" Tag="System" Click="MenuHubTile_Click" Margin="0,0,7,14" ToolTip="Abrir estado del sistema">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <Border Width="44" Height="44" CornerRadius="13" Background="#182A2B" BorderBrush="#3B6B69" BorderThickness="1" VerticalAlignment="Top">
+                                                        <Path Data="{StaticResource IconWaveform}" Style="{StaticResource IconPathStyle}" Width="20" Height="20" Stroke="#8ED6D2" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Margin="12,1,10,0">
+                                                        <TextBlock Text="Estado del sistema" Foreground="#F5F2F7" FontSize="14" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="Conexiones, diagnóstico y prueba de Discord." Foreground="#9A95A8" FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0" LineHeight="15"/>
+                                                    </StackPanel>
+                                                    <Border Grid.Column="2" Width="28" Height="28" CornerRadius="14" Background="#201C2A" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="→" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+                                                    </Border>
+                                                </Grid>
+                                            </Button>
+                                            <Button Style="{StaticResource MenuHubTileStyle}" Tag="Updates" Click="MenuHubTile_Click" Margin="7,0,0,14" ToolTip="Abrir actualizaciones">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <Border Width="44" Height="44" CornerRadius="13" Background="#2A2031" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" VerticalAlignment="Top">
+                                                        <Path Data="{StaticResource IconUpdate}" Style="{StaticResource IconPathStyle}" Width="20" Height="20" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Margin="12,1,10,0">
+                                                        <TextBlock Text="Actualizaciones" Foreground="#F5F2F7" FontSize="14" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="Descargas en segundo plano verificadas con SHA-256." Foreground="#9A95A8" FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0" LineHeight="15"/>
+                                                        <Border x:Name="HomeUpdatesReadyPill" Visibility="Collapsed" HorizontalAlignment="Left" Background="#193027" BorderBrush="#2E6B56" BorderThickness="1" CornerRadius="999" Padding="8,3" Margin="0,7,0,0">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Ellipse Width="5" Height="5" Fill="#78E0B4" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                                <TextBlock Text="Lista para instalar" Foreground="#9CE8C8" FontSize="8.5" FontWeight="Bold"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <Border Grid.Column="2" Width="28" Height="28" CornerRadius="14" Background="#201C2A" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="→" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+                                                    </Border>
+                                                </Grid>
+                                            </Button>
+                                            <Button Style="{StaticResource MenuHubTileStyle}" Tag="Notifications" Click="MenuHubTile_Click" Margin="0,0,7,14" ToolTip="Abrir notificaciones">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <Border Width="44" Height="44" CornerRadius="13" Background="#2F1D28" BorderBrush="#6B3A4F" BorderThickness="1" VerticalAlignment="Top">
+                                                        <Path Data="{StaticResource IconBell}" Style="{StaticResource IconPathStyle}" Width="20" Height="20" Stroke="#FF9EB4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Margin="12,1,10,0">
+                                                        <TextBlock Text="Notificaciones" Foreground="#F5F2F7" FontSize="14" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="Nuevas canciones publicadas por @aarideev en Suno." Foreground="#9A95A8" FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0" LineHeight="15"/>
+                                                    </StackPanel>
+                                                    <Border Grid.Column="2" Width="28" Height="28" CornerRadius="14" Background="#201C2A" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="→" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+                                                    </Border>
+                                                </Grid>
+                                            </Button>
+                                            <Button Style="{StaticResource MenuHubTileStyle}" Tag="Functions" Click="MenuHubTile_Click" Margin="7,0,0,14" ToolTip="Abrir más funciones">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <Border Width="44" Height="44" CornerRadius="13" Background="#2A2031" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" VerticalAlignment="Top">
+                                                        <Path Data="{StaticResource IconGrid}" Style="{StaticResource IconPathStyle}" Width="20" Height="20" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Margin="12,1,10,0">
+                                                        <TextBlock Text="Más funciones" Foreground="#F5F2F7" FontSize="14" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="Accesos rápidos, changelogs, extensión y herramientas." Foreground="#9A95A8" FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0" LineHeight="15"/>
+                                                    </StackPanel>
+                                                    <Border Grid.Column="2" Width="28" Height="28" CornerRadius="14" Background="#201C2A" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="→" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+                                                    </Border>
+                                                </Grid>
+                                            </Button>
+                                            <Button Style="{StaticResource MenuHubTileStyle}" Tag="About" Click="MenuHubTile_Click" Margin="0,0,7,14" ToolTip="Abrir Aarideev About">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <Border Width="44" Height="44" CornerRadius="13" Background="#2A2031" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" VerticalAlignment="Top">
+                                                        <Path Data="{StaticResource IconAarideev}" Style="{StaticResource IconPathStyle}" Width="21" Height="21" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Margin="12,1,10,0">
+                                                        <TextBlock Text="Aarideev About" Foreground="#F5F2F7" FontSize="14" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="Repositorios públicos, documentación y enlaces directos." Foreground="#9A95A8" FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0" LineHeight="15"/>
+                                                    </StackPanel>
+                                                    <Border Grid.Column="2" Width="28" Height="28" CornerRadius="14" Background="#201C2A" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="→" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+                                                    </Border>
+                                                </Grid>
+                                            </Button>
+                                            <Button x:Name="HomeDeveloperTile" Style="{StaticResource MenuHubTileStyle}" Tag="Developer" Click="MenuHubTile_Click" Margin="7,0,0,14" Visibility="Collapsed" ToolTip="Abrir Ari Dev Tools">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <Border Width="44" Height="44" CornerRadius="13" Background="#1B2D27" BorderBrush="#2E6B56" BorderThickness="1" VerticalAlignment="Top">
+                                                        <Path Data="{StaticResource IconTerminal}" Style="{StaticResource IconPathStyle}" Width="20" Height="20" Stroke="#83D9B5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Margin="12,1,10,0">
+                                                        <TextBlock Text="Ari Dev Tools" Foreground="#F5F2F7" FontSize="14" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="Diagnóstico avanzado y herramientas privadas." Foreground="#9A95A8" FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0" LineHeight="15"/>
+                                                    </StackPanel>
+                                                    <Border Grid.Column="2" Width="28" Height="28" CornerRadius="14" Background="#201C2A" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="→" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+                                                    </Border>
+                                                </Grid>
+                                            </Button>
+                                        </UniformGrid>
+                                    </StackPanel>
+                                </ScrollViewer>
+
+            <ScrollViewer x:Name="SideRail" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
                 <StackPanel>
                     <Border Background="{DynamicResource PanelFill}" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="20" Padding="22,20,22,18">
                         <StackPanel>
@@ -981,7 +1368,7 @@
                                 <TextBlock x:Name="MenuDrawerTitle" Text="Reproductor" Foreground="#F7F4FA" FontSize="18" FontWeight="SemiBold" Margin="0,3,0,0"/>
                                 <TextBlock x:Name="MenuDrawerSubtitle" Text="Tu experiencia de escucha." Foreground="#8C8795" FontSize="9" Margin="0,2,0,0"/>
                             </StackPanel>
-                            <Button Grid.Column="2" Content="×" Click="CloseMenuDrawer_Click" Width="32" Height="32" Padding="0" Background="Transparent" BorderBrush="{DynamicResource CardBorderBrush}" Foreground="#AAA5B1" FontSize="18" VerticalAlignment="Top" ToolTip="Cerrar menú"/>
+                            <Button Grid.Column="2" Content="×" Click="CloseMenuScreen_Click" Width="32" Height="32" Padding="0" Background="Transparent" BorderBrush="{DynamicResource CardBorderBrush}" Foreground="#AAA5B1" FontSize="18" VerticalAlignment="Top" ToolTip="Cerrar menú"/>
                         </Grid>
                     </Border>
 
@@ -1189,7 +1576,7 @@
                                 <Border Height="1" Background="#25FFFFFF" Margin="0,13,0,11"/>
                                 <TextBlock x:Name="UpdateStatus" Text="Las actualizaciones se comprueban automáticamente." Foreground="#F5F2F7" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                 <ProgressBar x:Name="UpdateProgress" Height="6" Margin="0,10,0,0" Minimum="0" Maximum="100" Value="0" Background="#1D1A26" Foreground="{DynamicResource ProgressFill}" Visibility="Collapsed"/>
-                                <TextBlock x:Name="UpdateDetailsText" Text="Las descargas se verifican con SHA-256 antes de instalarse." Style="{StaticResource DrawerBodyStyle}" Margin="0,8,0,0"/>
+                                <TextBlock x:Name="UpdateDetailsText" Text="Si hay una versión nueva se descarga en segundo plano y se verifica con SHA-256 antes de avisarte." Style="{StaticResource DrawerBodyStyle}" Margin="0,8,0,0"/>
                                 <TextBlock x:Name="UpdateLastCheckedText" Text="Comprobación automática cada 5 minutos." Foreground="#7F859A" FontSize="9.5" Margin="0,7,0,0"/>
                             </StackPanel>
                         </Border>
@@ -1218,9 +1605,9 @@
                             </Expander.Header>
                             <StackPanel>
                                 <TextBlock Text="1. Consulta oficial en GitHub Releases (canal estable)." Style="{StaticResource DrawerBodyStyle}"/>
-                                <TextBlock Text="2. Descarga del instalador x64 en caché local." Style="{StaticResource DrawerBodyStyle}" Margin="0,3,0,0"/>
-                                <TextBlock Text="3. Validación obligatoria de firma SHA-256." Style="{StaticResource DrawerBodyStyle}" Margin="0,3,0,0"/>
-                                <TextBlock Text="4. Instalación silenciosa y reinicio automático." Style="{StaticResource DrawerBodyStyle}" Margin="0,3,0,0"/>
+                                <TextBlock Text="2. Si hay una versión nueva, se descarga en segundo plano." Style="{StaticResource DrawerBodyStyle}" Margin="0,3,0,0"/>
+                                <TextBlock Text="3. Validación obligatoria con SHA-256 y aviso «Listo para instalar»." Style="{StaticResource DrawerBodyStyle}" Margin="0,3,0,0"/>
+                                <TextBlock Text="4. Instalación silenciosa y reinicio automático cuando lo decidas." Style="{StaticResource DrawerBodyStyle}" Margin="0,3,0,0"/>
                             </StackPanel>
                         </Expander>
                     </StackPanel>
@@ -1504,7 +1891,10 @@
                         </ItemsControl>
                     </StackPanel>
                 </StackPanel>
-            </ScrollViewer>
+                            </ScrollViewer>
+                            </Grid>
+                        </Grid>
+                    </Grid>
                 </Grid>
             </Border>
         </Grid>

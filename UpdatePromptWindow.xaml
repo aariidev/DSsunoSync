@@ -1,7 +1,7 @@
 ﻿<Window x:Class="ArideevSunoPresence.UpdatePromptWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Actualización disponible" Width="640" Height="680" MinWidth="540" MinHeight="520"
+        Title="Actualización lista para instalar" Width="640" Height="680" MinWidth="540" MinHeight="520"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="CanResizeWithGrip" ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Opacity="0"
         UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType">
@@ -37,8 +37,8 @@
                             </Border>
                             <StackPanel Grid.Column="1" Margin="14,0,12,0">
                                 <TextBlock Text="SUNOSYNC  /  CENTRO DE ACTUALIZACIONES" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold"/>
-                                <TextBlock Text="Hay una nueva versión lista" Foreground="#F7F4FA" FontSize="26" FontWeight="SemiBold" Margin="0,6,0,0"/>
-                                <TextBlock Text="Descarga oficial desde GitHub Releases, verificada con SHA-256 antes de instalar." Foreground="#A8ACBE" FontSize="11" Margin="0,5,0,0" TextWrapping="Wrap"/>
+                                <TextBlock Text="Tu actualización está lista" Foreground="#F7F4FA" FontSize="26" FontWeight="SemiBold" Margin="0,6,0,0"/>
+                                <TextBlock Text="Ya se descargó en segundo plano desde GitHub Releases y se verificó con SHA-256." Foreground="#A8ACBE" FontSize="11" Margin="0,5,0,0" TextWrapping="Wrap"/>
                             </StackPanel>
                             <Button Grid.Column="2" Content="×" Click="Later_Click" Width="36" Height="36" Padding="0" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="20" VerticalAlignment="Top" ToolTip="Cerrar"/>
                         </Grid>
@@ -94,7 +94,7 @@
                                     </StackPanel>
                                 </Border>
                                 <Border Background="#1E1C2A" BorderBrush="#3B3750" BorderThickness="1" CornerRadius="999" Padding="10,5" Margin="0,0,8,6">
-                                    <TextBlock Text="Origen: GitHub Releases" Foreground="#B5B8CA" FontSize="9.5" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Descargada en segundo plano" Foreground="#B5B8CA" FontSize="9.5" FontWeight="SemiBold"/>
                                 </Border>
                                 <Border Background="#1E1C2A" BorderBrush="#3B3750" BorderThickness="1" CornerRadius="999" Padding="10,5" Margin="0,0,0,6">
                                     <TextBlock Text="Instalación silenciosa + reinicio" Foreground="#B5B8CA" FontSize="9.5" FontWeight="SemiBold"/>
@@ -106,7 +106,7 @@
                             <Button Content="Ver en GitHub ↗" Click="OpenReleases_Click" HorizontalAlignment="Left" Background="Transparent" Foreground="{DynamicResource ThemeAccentStrongBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" FontSize="10" Padding="14,10"/>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                 <Button Content="Más tarde" Click="Later_Click" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#C8CBD8" BorderBrush="{DynamicResource CardBorderBrush}" Margin="0,0,10,0" Padding="16,10"/>
-                                <Button Content="Descargar e instalar" Click="Update_Click" Background="{DynamicResource PrimaryFill}" Foreground="White" Padding="18,10"/>
+                                <Button Content="Instalar y reiniciar" Click="Update_Click" Background="{DynamicResource PrimaryFill}" Foreground="White" Padding="18,10"/>
                             </StackPanel>
                         </Grid>
                     </Grid>

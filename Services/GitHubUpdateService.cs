@@ -11,12 +11,10 @@ public enum UpdateCheckStatus
 {
     NoRelease,
     UpToDate,
-    Declined,
     Downloaded
 }
 
 public sealed record UpdateCheckResult(UpdateCheckStatus Status, Version? Version, string? InstallerPath, string? ReleaseNotes = null);
-public sealed record UpdateAvailable(Version Version, string? ReleaseNotes);
 public sealed record UpdateDownloadProgress(long DownloadedBytes, long? TotalBytes);
 public sealed record GitHubReleaseNotes(string Tag, string Name, string Body, DateTimeOffset? PublishedAt, Uri PageUri);
 
@@ -24,6 +22,7 @@ public sealed class GitHubUpdateService
 {
     private const long MaxInstallerBytes = 300L * 1024 * 1024;
     private const string InstallerFileName = "ArideevSunoPresence-Update.exe";
+    private const string PendingMetadataFileName = "pending-update.json";
     private static readonly Uri LatestReleaseUri = new("https://api.github.com/repos/aariidev/DSsunoSync/releases/latest");
     private static readonly Uri LatestReleasePageUri = new("https://github.com/aariidev/DSsunoSync/releases/latest");
     private static readonly HttpClient Http = CreateHttpClient();
@@ -72,14 +71,13 @@ public sealed class GitHubUpdateService
     public async Task<UpdateCheckResult> CheckAndDownloadAsync(
         Version currentVersion,
         CancellationToken cancellationToken = default,
-        IProgress<UpdateDownloadProgress>? progress = null,
-        Func<UpdateAvailable, Task<bool>>? confirmUpdate = null)
+        IProgress<UpdateDownloadProgress>? progress = null)
     {
         using var releaseResponse = await Http.GetAsync(LatestReleaseUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (releaseResponse.StatusCode == HttpStatusCode.NotFound)
             return new UpdateCheckResult(UpdateCheckStatus.NoRelease, null, null);
         if (await IsRateLimitResponseAsync(releaseResponse, cancellationToken))
-            return await CheckAndDownloadFromReleasePageAsync(currentVersion, cancellationToken, progress, confirmUpdate);
+            return await CheckAndDownloadFromReleasePageAsync(currentVersion, cancellationToken, progress);
         releaseResponse.EnsureSuccessStatusCode();
 
         await using var releaseStream = await releaseResponse.Content.ReadAsStreamAsync(cancellationToken);
@@ -93,8 +91,6 @@ public sealed class GitHubUpdateService
         var releaseNotes = root.TryGetProperty("body", out var bodyElement) && bodyElement.ValueKind == JsonValueKind.String
             ? bodyElement.GetString()
             : null;
-        if (confirmUpdate is null || !await confirmUpdate(new UpdateAvailable(latestVersion, releaseNotes)))
-            return new UpdateCheckResult(UpdateCheckStatus.Declined, latestVersion, null, releaseNotes);
 
         var installerName = $"ArideevSunoPresence-Setup-x64-{latestVersion}.exe";
         var installerAsset = FindAsset(root, installerName)
@@ -120,8 +116,7 @@ public sealed class GitHubUpdateService
     }
 
     private static async Task<UpdateCheckResult> CheckAndDownloadFromReleasePageAsync(
-        Version currentVersion, CancellationToken cancellationToken, IProgress<UpdateDownloadProgress>? progress,
-        Func<UpdateAvailable, Task<bool>>? confirmUpdate)
+        Version currentVersion, CancellationToken cancellationToken, IProgress<UpdateDownloadProgress>? progress)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, LatestReleasePageUri);
         request.Headers.Accept.Clear();
@@ -141,8 +136,6 @@ public sealed class GitHubUpdateService
         var latestVersion = ParseReleaseVersion(tag);
         if (IsUpToDate(currentVersion, latestVersion))
             return new UpdateCheckResult(UpdateCheckStatus.UpToDate, latestVersion, null);
-        if (confirmUpdate is null || !await confirmUpdate(new UpdateAvailable(latestVersion, null)))
-            return new UpdateCheckResult(UpdateCheckStatus.Declined, latestVersion, null);
 
         var installerName = $"ArideevSunoPresence-Setup-x64-{latestVersion}.exe";
         return await DownloadAndVerifyAsync(
@@ -188,6 +181,9 @@ public sealed class GitHubUpdateService
             "Arideev", "SunoPresence", "Updates");
         Directory.CreateDirectory(updateDirectory);
         var installerPath = Path.Combine(updateDirectory, InstallerFileName);
+        if (await IsVerifiedCachedInstallerAsync(updateDirectory, installerPath, version, expectedHash, cancellationToken))
+            return new UpdateCheckResult(UpdateCheckStatus.Downloaded, version, installerPath, releaseNotes);
+
         var temporaryPath = installerPath + ".download";
         try
         {
@@ -198,6 +194,17 @@ public sealed class GitHubUpdateService
             if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("La verificación SHA-256 del instalador ha fallado.");
             File.Move(temporaryPath, installerPath, overwrite: true);
+            try
+            {
+                await File.WriteAllTextAsync(
+                    Path.Combine(updateDirectory, PendingMetadataFileName),
+                    JsonSerializer.Serialize(new PendingUpdateMetadata(version.ToString(), actualHash)),
+                    cancellationToken);
+            }
+            catch
+            {
+                // El instalador ya está verificado; no se pierde la actualización si falla la caché de metadatos.
+            }
         }
         finally
         {
@@ -205,6 +212,37 @@ public sealed class GitHubUpdateService
         }
 
         return new UpdateCheckResult(UpdateCheckStatus.Downloaded, version, installerPath, releaseNotes);
+    }
+
+    private sealed record PendingUpdateMetadata(string Version, string Sha256);
+
+    private static async Task<bool> IsVerifiedCachedInstallerAsync(
+        string updateDirectory, string installerPath, Version version, string expectedHash, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (!File.Exists(installerPath)) return false;
+            var metadataPath = Path.Combine(updateDirectory, PendingMetadataFileName);
+            if (!File.Exists(metadataPath)) return false;
+            var metadata = JsonSerializer.Deserialize<PendingUpdateMetadata>(await File.ReadAllTextAsync(metadataPath, cancellationToken));
+            if (metadata is null
+                || !string.Equals(metadata.Version, version.ToString(), StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(metadata.Sha256, expectedHash, StringComparison.OrdinalIgnoreCase))
+                return false;
+            var fileInfo = new FileInfo(installerPath);
+            if (fileInfo.Length <= 0 || fileInfo.Length > MaxInstallerBytes) return false;
+            await using var file = File.OpenRead(installerPath);
+            var actualHash = Convert.ToHexString(await SHA256.HashDataAsync(file, cancellationToken));
+            return string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static async Task<string> DownloadChecksumAsync(Uri checksumUri, CancellationToken cancellationToken)
