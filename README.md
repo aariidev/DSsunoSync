@@ -148,6 +148,10 @@ Notas resumidas de las últimas versiones. El detalle completo está en cada [re
 - Los once temas tienen un fondo ambiental animado propio, con halos y paletas en movimiento lento.
 - Las animaciones respetan la preferencia de movimiento de Windows.
 
+### v1.1.10 — Centro de actualizaciones renovado
+- El centro y los avisos de actualización estrenan una estética unificada en tonos índigo y violeta.
+- Se mejoran la legibilidad, los fondos, los botones y la barra de progreso del actualizador.
+
 ### v1.1.8 — Actualizaciones cada 5 minutos
 - La app comprueba GitHub al iniciar y cada cinco minutos.
 - El panel de Actualizaciones indica cuándo se realizó la última comprobación.

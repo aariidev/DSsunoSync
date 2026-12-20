@@ -1,10 +1,10 @@
 ; ============================================================
-; SunoSync by aarideev — 1.1.9
+; SunoSync by aarideev — 1.1.10
 ; ============================================================
 
 #define MyAppName "SunoSync by aarideev"
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.9"
+  #define MyAppVersion "1.1.10"
 #endif
 #ifndef MyAppSourceDir
   #define MyAppSourceDir "..\publish"
@@ -39,8 +39,8 @@ WizardSizePercent=120
 SetupIconFile=..\Assets\Arideev.ico
 CloseApplications=force
 RestartApplications=no
-WizardImageBackColor=$190D10
-WizardSmallImageBackColor=$190D10
+WizardImageBackColor=$10111A
+WizardSmallImageBackColor=$10111A
 VersionInfoVersion={#MyAppVersion}.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription=Instalador de SunoSync by aarideev
@@ -52,15 +52,15 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [CustomMessages]
 spanish.WelcomeLabel1=¡Bienvenido a SunoSync!
-spanish.WelcomeLabel2=Tu música de Suno, también en Discord.%n%nInstala la experiencia de escucha de aarideev en unos pasos.
-spanish.FinishedLabel=¡SunoSync está listo!
+spanish.WelcomeLabel2=Tu música de Suno, también en Discord.%n%nUna experiencia de escucha personalizada, lista en unos pasos.
+spanish.FinishedLabel=¡Todo listo para escuchar!
 spanish.ClickFinish=Haz clic en Finalizar para salir.
-spanish.SelectDirLabel3=La aplicación se instalará en la siguiente carpeta:
+spanish.SelectDirLabel3=SunoSync se instalará en esta carpeta:
 spanish.SelectDirBrowseLabel=Para continuar, haz clic en Siguiente. Si deseas elegir otra ubicación, haz clic en Examinar.
 spanish.DesktopIcon=Crear un acceso directo en el escritorio
 spanish.LaunchProgram=Abrir {#MyAppName}
-spanish.InstallingLabel=Instalando {#MyAppName}...
-spanish.StatusLabel=Por favor, espera...
+spanish.InstallingLabel=Preparando tu experiencia SunoSync...
+spanish.StatusLabel=Un momento, casi está listo...
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "Accesos directos:"; Flags: unchecked
@@ -197,21 +197,21 @@ end;
 
 procedure InitializeWizard;
 begin
-  WizardForm.Color := SunoColor(16, 13, 25);
+  WizardForm.Color := SunoColor(16, 17, 26);
   WizardForm.Font.Name := 'Segoe UI';
-  WizardForm.Font.Color := SunoColor(245, 242, 247);
-  WizardForm.MainPanel.Color := SunoColor(16, 13, 25);
-  WizardForm.InnerPage.Color := SunoColor(16, 13, 25);
-  WizardForm.WelcomeLabel1.Font.Color := SunoColor(217, 133, 166);
-  WizardForm.WelcomeLabel2.Font.Color := SunoColor(190, 185, 198);
-  WizardForm.PageNameLabel.Font.Color := SunoColor(217, 133, 166);
-  WizardForm.PageDescriptionLabel.Font.Color := SunoColor(190, 185, 198);
-  WizardForm.FinishedHeadingLabel.Font.Color := SunoColor(217, 133, 166);
-  WizardForm.FinishedLabel.Font.Color := SunoColor(190, 185, 198);
-  WizardForm.BeveledLabel.Font.Color := SunoColor(137, 132, 146);
+  WizardForm.Font.Color := SunoColor(244, 245, 251);
+  WizardForm.MainPanel.Color := SunoColor(16, 17, 26);
+  WizardForm.InnerPage.Color := SunoColor(16, 17, 26);
+  WizardForm.WelcomeLabel1.Font.Color := SunoColor(183, 167, 255);
+  WizardForm.WelcomeLabel2.Font.Color := SunoColor(181, 184, 200);
+  WizardForm.PageNameLabel.Font.Color := SunoColor(183, 167, 255);
+  WizardForm.PageDescriptionLabel.Font.Color := SunoColor(181, 184, 200);
+  WizardForm.FinishedHeadingLabel.Font.Color := SunoColor(183, 167, 255);
+  WizardForm.FinishedLabel.Font.Color := SunoColor(181, 184, 200);
+  WizardForm.BeveledLabel.Font.Color := SunoColor(142, 147, 165);
   WizardForm.NextButton.Font.Color := SunoColor(255, 255, 255);
-  WizardForm.BackButton.Font.Color := SunoColor(217, 133, 166);
-  WizardForm.CancelButton.Font.Color := SunoColor(217, 133, 166);
+  WizardForm.BackButton.Font.Color := SunoColor(183, 167, 255);
+  WizardForm.CancelButton.Font.Color := SunoColor(183, 167, 255);
   WizardForm.WelcomeLabel1.Font.Size := 18;
   WizardForm.WelcomeLabel1.Font.Style := [fsBold];
   WizardForm.WelcomeLabel2.Font.Size := 10;

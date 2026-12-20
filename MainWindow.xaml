@@ -962,19 +962,26 @@
                     </StackPanel>
 
                     <StackPanel x:Name="UpdatesMenuPage" Visibility="Collapsed">
-                        <Border Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="14" Padding="15" Margin="0,0,0,9">
+                        <Border Background="#121522" BorderBrush="#48436A" BorderThickness="1" CornerRadius="14" Padding="15" Margin="0,0,0,9">
                             <StackPanel>
-                                <TextBlock Text="SUNOSYNC  /  CANAL ESTABLE" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="8" FontFamily="Consolas"/>
-                                <TextBlock Text="VERSIÓN INSTALADA" Foreground="#8C8795" FontSize="8" FontFamily="Consolas" Margin="0,10,0,0"/>
+                                <TextBlock Text="SUNOSYNC  /  CENTRO DE ACTUALIZACIONES" Foreground="#B7A7FF" FontSize="8" FontFamily="Consolas"/>
+                                <TextBlock Text="VERSIÓN INSTALADA" Foreground="#8E94AA" FontSize="8" FontFamily="Consolas" Margin="0,10,0,0"/>
                                 <TextBlock Text="{Binding ElementName=VersionText, Path=Text}" Foreground="#D8D2DE" FontSize="10" Margin="0,3,0,0"/>
                                 <TextBlock x:Name="UpdateStatus" Text="Ari, las actualizaciones se comprueban automáticamente." Foreground="#F5F2F7" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,12,0,0"/>
-                                <ProgressBar x:Name="UpdateProgress" Height="5" Margin="0,10,0,0" Minimum="0" Maximum="100" Value="0" Foreground="{DynamicResource ProgressFill}" Visibility="Collapsed"/>
-                                <TextBlock x:Name="UpdateDetailsText" Text="Las descargas se verifican con SHA-256 antes de instalarse." Foreground="#9C96A4" FontSize="9" TextWrapping="Wrap" Margin="0,8,0,0"/>
-                                <TextBlock x:Name="UpdateLastCheckedText" Text="Comprobación automática cada 5 minutos." Foreground="#777380" FontSize="8" Margin="0,6,0,0"/>
+                                <ProgressBar x:Name="UpdateProgress" Height="5" Margin="0,10,0,0" Minimum="0" Maximum="100" Value="0" Background="#26283A" Visibility="Collapsed">
+                                    <ProgressBar.Foreground>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                            <GradientStop Color="#7657E8" Offset="0"/>
+                                            <GradientStop Color="#61BDEB" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </ProgressBar.Foreground>
+                                </ProgressBar>
+                                <TextBlock x:Name="UpdateDetailsText" Text="Las descargas se verifican con SHA-256 antes de instalarse." Foreground="#AEB2C3" FontSize="9" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                <TextBlock x:Name="UpdateLastCheckedText" Text="Comprobación automática cada 5 minutos." Foreground="#7F859A" FontSize="8" Margin="0,6,0,0"/>
                             </StackPanel>
                         </Border>
-                        <Button x:Name="CheckUpdatesButton" Content="Buscar actualizaciones" Click="CheckUpdates_Click" Background="{DynamicResource PrimaryFill}" Foreground="White" FontSize="10" Padding="11,10"/>
-                        <Button x:Name="InstallUpdateButton" Content="Instalar actualización y reiniciar" Click="InstallUpdate_Click" Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="10" Padding="11,9" Margin="0,8,0,0" Visibility="Collapsed"/>
+                        <Button x:Name="CheckUpdatesButton" Content="Buscar actualizaciones" Click="CheckUpdates_Click" Background="#7657E8" Foreground="White" FontSize="10" Padding="11,10"/>
+                        <Button x:Name="InstallUpdateButton" Content="Instalar actualización y reiniciar" Click="InstallUpdate_Click" Background="#1A1B2A" BorderBrush="#514A79" Foreground="#C6B9FF" FontSize="10" Padding="11,9" Margin="0,8,0,0" Visibility="Collapsed"/>
                         <Expander Style="{StaticResource DrawerMenuExpanderStyle}" IsExpanded="True">
                             <Expander.Header>
                                 <StackPanel Orientation="Horizontal">
