@@ -119,6 +119,22 @@ function safeCoverUrl(value) {
   }
 }
 
+function safeSongUrl(value) {
+  if (typeof value !== "string" || value.length > 2048) return "";
+  try {
+    const url = new URL(value);
+    const songPath = url.pathname.match(/^\/song\/[^/?#]+/i);
+    return url.protocol === "https:"
+      && !url.username && !url.password
+      && /(^|\.)suno\.com$/i.test(url.hostname)
+      && songPath
+      ? `${url.origin}${songPath[0]}`
+      : "";
+  } catch {
+    return "";
+  }
+}
+
 async function cacheSunoReport(tabId, payload) {
   const stored = await chrome.storage.session.get(SESSION_KEYS.reports);
   const reports = stored[SESSION_KEYS.reports] || {};
@@ -128,6 +144,7 @@ async function cacheSunoReport(tabId, payload) {
     title: String(payload.title || "Canción desconocida").slice(0, 120),
     artist: String(payload.artist || "Artista desconocido").slice(0, 100),
     coverUrl: safeCoverUrl(payload.coverUrl),
+    pageUrl: safeSongUrl(payload.pageUrl),
     durationSeconds: Math.max(0, Number(payload.durationSeconds) || 0),
     positionSeconds: Math.max(0, Number(payload.positionSeconds) || 0),
     isPlaying: !!payload.isPlaying,

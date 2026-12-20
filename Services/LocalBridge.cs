@@ -22,8 +22,9 @@ public sealed class LocalBridge : IDisposable
     private readonly byte[] _bridgeToken;
     private readonly Action<TrackInfo> _onTrack;
     private readonly Action<string>? _onError;
+    private readonly Func<string> _getTheme;
 
-    public LocalBridge(int port, string bridgeToken, Action<TrackInfo> onTrack, Action<string>? onError = null)
+    public LocalBridge(int port, string bridgeToken, Action<TrackInfo> onTrack, Action<string>? onError = null, Func<string>? getTheme = null)
     {
         ArgumentNullException.ThrowIfNull(bridgeToken);
         if (bridgeToken.Length != 64 || !bridgeToken.All(Uri.IsHexDigit))
@@ -32,6 +33,7 @@ public sealed class LocalBridge : IDisposable
         _bridgeToken = Encoding.ASCII.GetBytes(bridgeToken);
         _onTrack = onTrack;
         _onError = onError;
+        _getTheme = getTheme ?? (() => "rose");
         _listener = new TcpListener(IPAddress.Loopback, port);
     }
 
@@ -134,7 +136,8 @@ public sealed class LocalBridge : IDisposable
                     {
                         ok = true,
                         service = "SunoSync by aarideev",
-                        version = appVersion
+                        version = appVersion,
+                        theme = _getTheme()
                     });
                     await WriteResponseAsync(stream, 200, "OK", healthJson,
                         corsHeaders, requestToken).ConfigureAwait(false);

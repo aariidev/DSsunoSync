@@ -1054,6 +1054,23 @@
                                                     <TextBlock Grid.Column="1" Text="Ari Dev Tools" Foreground="#EDE8F3" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                                 </Grid>
                                             </ToggleButton>
+                                            <Border Height="1" Background="#22FFFFFF" Margin="8,10,8,7"/>
+                                            <TextBlock Text="MI ESPACIO PRIVADO" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold" Margin="10,2,8,4"/>
+                                            <ToggleButton x:Name="MenuNavProjects" Style="{StaticResource MenuNavItemStyle}" Tag="Projects" Click="MenuNavItem_Click" ToolTip="Tus espacios de proyecto">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="27"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <Path Data="{StaticResource IconFolder}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="Proyectos" Foreground="#EDE8F3" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                    <TextBlock x:Name="MenuNavProjectsCount" Grid.Column="2" Text="0" Foreground="#9A95A8" FontSize="9" VerticalAlignment="Center" Margin="5,0,2,0"/>
+                                                </Grid>
+                                            </ToggleButton>
+                                            <ToggleButton x:Name="MenuNavTools" Style="{StaticResource MenuNavItemStyle}" Tag="Tools" Click="MenuNavItem_Click" ToolTip="Conversor, códigos QR y plantillas de código">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="27"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                    <Path Data="{StaticResource IconGrid}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="Caja de herramientas" Foreground="#EDE8F3" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </ToggleButton>
                                         </StackPanel>
                                     </ScrollViewer>
                                     <Border Grid.Row="2" Margin="2,10,2,0" Padding="11,9" CornerRadius="13" Background="#14121B" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
@@ -1203,6 +1220,43 @@
                                                 </Grid>
                                             </Button>
                                         </UniformGrid>
+                                        <Border Height="1" Background="#22FFFFFF" Margin="1,3,1,15"/>
+                                        <Border Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="17" Padding="15" Margin="0,0,0,4">
+                                            <StackPanel>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource IconFolder}" Style="{StaticResource IconPathStyle}" Width="15" Height="15" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,8,0"/>
+                                                    <TextBlock Text="MI ESPACIO PRIVADO" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                                <TextBlock Text="Tus ideas, en su sitio." Foreground="#F7F4FA" FontSize="16" FontWeight="SemiBold" Margin="0,7,0,0"/>
+                                                <TextBlock Text="Un espacio personal para organizar proyectos, notas y enlaces importantes. Tus datos se guardan en este equipo." Foreground="#9A95A8" FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                                <Button Style="{StaticResource MenuHubTileStyle}" Tag="Projects" Click="MenuHubTile_Click" HorizontalContentAlignment="Stretch" Padding="13" Margin="0,12,0,0" ToolTip="Abrir tus proyectos">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="42"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                        <Border Width="38" Height="38" CornerRadius="12" Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" VerticalAlignment="Center">
+                                                            <Path Data="{StaticResource IconFolder}" Style="{StaticResource IconPathStyle}" Width="19" Height="19" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="Proyectos" Foreground="#F5F2F7" FontSize="12.5" FontWeight="SemiBold"/>
+                                                            <TextBlock x:Name="HomeProjectsCountText" Text="Aún no tienes proyectos" Foreground="#9A95A8" FontSize="9.5" Margin="0,3,0,0"/>
+                                                        </StackPanel>
+                                                        <TextBlock Grid.Column="2" Text="→" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,3,0"/>
+                                                    </Grid>
+                                                </Button>
+                                                <Button Style="{StaticResource MenuHubTileStyle}" Tag="Tools" Click="MenuHubTile_Click" HorizontalContentAlignment="Stretch" Padding="13" Margin="0,7,0,0" ToolTip="Abrir la caja de herramientas">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="42"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                        <Border Width="38" Height="38" CornerRadius="12" Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" VerticalAlignment="Center">
+                                                            <Path Data="{StaticResource IconGrid}" Style="{StaticResource IconPathStyle}" Width="19" Height="19" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="Caja de herramientas" Foreground="#F5F2F7" FontSize="12.5" FontWeight="SemiBold"/>
+                                                            <TextBlock Text="Texto · QR · código" Foreground="#9A95A8" FontSize="9.5" Margin="0,3,0,0"/>
+                                                        </StackPanel>
+                                                        <TextBlock Grid.Column="2" Text="→" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,3,0"/>
+                                                    </Grid>
+                                                </Button>
+                                            </StackPanel>
+                                        </Border>
                                     </StackPanel>
                                 </ScrollViewer>
 
@@ -1717,6 +1771,22 @@
                                 </Button>
                             </StackPanel>
                         </Border>
+                        <Border Style="{StaticResource DrawerCardStyle}" Padding="11" Margin="0,10,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Data="{StaticResource IconRefresh}" Style="{StaticResource IconPathStyle}" Width="15" Height="15" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,7,0"/>
+                                        <TextBlock Text="/daemon" Foreground="#F5F2F7" FontSize="11" FontWeight="Bold"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="DeveloperDaemonStatusText" Text="INACTIVO · supervisión pausada" Foreground="#AAA4B1" FontSize="9.5" FontWeight="SemiBold" Margin="0,7,8,0"/>
+                                    <TextBlock x:Name="DeveloperDaemonDetailsText" Text="Vigila el puente local y lo reinicia si deja de responder." Foreground="#817C89" FontSize="9" TextWrapping="Wrap" Margin="0,3,8,0"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" Style="{StaticResource DrawerPrimaryButtonStyle}" Click="PrivateDeveloperDaemon_Click" VerticalAlignment="Center" Padding="12,8">
+                                    <TextBlock x:Name="DeveloperDaemonButtonText" Text="Activar"/>
+                                </Button>
+                            </Grid>
+                        </Border>
                         <Expander Style="{StaticResource DrawerMenuExpanderStyle}" IsExpanded="True">
                             <Expander.Header>
                                 <StackPanel Orientation="Horizontal">
@@ -1886,6 +1956,174 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                    </StackPanel>
+
+                    <StackPanel x:Name="ProjectsMenuPage" Visibility="Collapsed">
+                        <Border Style="{StaticResource DrawerHeroCardStyle}">
+                            <StackPanel>
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border Width="38" Height="38" Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="11">
+                                            <Path Data="{StaticResource IconFolder}" Style="{StaticResource IconPathStyle}" Width="20" Height="20" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <StackPanel Margin="10,0,0,0">
+                                            <TextBlock Text="MI ESPACIO PRIVADO" Style="{StaticResource DrawerEyebrowStyle}"/>
+                                            <TextBlock Text="Proyectos" Foreground="#F7F4FA" FontSize="15" FontWeight="SemiBold" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <TextBlock x:Name="ProjectsCountText" Text="0 proyectos" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                </Grid>
+                                <TextBlock Text="Reúne la descripción, las notas y el enlace principal de cada idea. Todo queda guardado localmente en este usuario." Style="{StaticResource DrawerBodyStyle}" Margin="0,11,0,0"/>
+                                <Button Style="{StaticResource DrawerPrimaryButtonStyle}" Click="NewProject_Click" Margin="0,12,0,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="＋" FontSize="15" FontWeight="Bold" Margin="0,0,7,0"/>
+                                        <TextBlock Text="Crear proyecto"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="ProjectsEmptyState" Style="{StaticResource DrawerCardStyle}" Padding="18" Margin="0,9,0,0">
+                            <StackPanel HorizontalAlignment="Center">
+                                <Path Data="{StaticResource IconFolder}" Style="{StaticResource IconPathStyle}" Width="26" Height="26" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Todavía no hay proyectos" Foreground="#F5F2F7" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                                <TextBlock Text="Crea uno para empezar a ordenar tus ideas, notas y enlaces." Foreground="#9A95A8" FontSize="10" TextWrapping="Wrap" TextAlignment="Center" Margin="0,5,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <ItemsControl x:Name="ProjectsItemsList" Margin="0,1,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource DrawerCardStyle}" Margin="0,9,0,0" Padding="14">
+                                        <StackPanel>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Name}" Foreground="#F7F4FA" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding UpdatedLabel}" Foreground="#817B8A" FontSize="8.5" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                                </Grid>
+                                                <TextBlock Text="{Binding Description}" Foreground="#AAA4B1" FontSize="10" TextWrapping="Wrap" MaxHeight="60" Margin="0,6,0,0"/>
+                                                <TextBlock Text="{Binding NotesPreview}" Foreground="#C6BECC" FontSize="9.5" TextWrapping="Wrap" MaxHeight="52" Margin="0,7,0,0" Visibility="{Binding HasNotes, Converter={StaticResource BoolToVisibility}}"/>
+                                                <Grid Margin="0,11,0,0">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="6"/><ColumnDefinition Width="*"/><ColumnDefinition Width="6"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                    <Button Tag="{Binding}" Click="OpenProjectLink_Click" Style="{StaticResource DrawerSubtleButtonStyle}" IsEnabled="{Binding HasLink}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Path Data="{StaticResource IconExternalLink}" Style="{StaticResource IconPathStyle}" Width="13" Height="13" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,5,0"/>
+                                                        <TextBlock Text="Abrir enlace"/>
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Grid.Column="2" Tag="{Binding}" Click="EditProject_Click" Style="{StaticResource DrawerActionButtonStyle}">
+                                                    <TextBlock Text="Editar"/>
+                                                </Button>
+                                                <Button Grid.Column="4" Tag="{Binding}" Click="DeleteProject_Click" Style="{StaticResource DrawerSubtleButtonStyle}" Foreground="#E6A3AF">
+                                                    <TextBlock Text="Eliminar"/>
+                                                </Button>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <StackPanel x:Name="ToolsMenuPage" Visibility="Collapsed">
+                        <Border Style="{StaticResource DrawerHeroCardStyle}">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border Width="38" Height="38" Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="11">
+                                        <Path Data="{StaticResource IconGrid}" Style="{StaticResource IconPathStyle}" Width="20" Height="20" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <StackPanel Margin="10,0,0,0">
+                                        <TextBlock Text="MI ESPACIO PRIVADO" Style="{StaticResource DrawerEyebrowStyle}"/>
+                                        <TextBlock Text="Caja de herramientas" Foreground="#F7F4FA" FontSize="15" FontWeight="SemiBold" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </StackPanel>
+                                <TextBlock Text="Pequeñas utilidades que funcionan en tu equipo, sin enviar tu contenido a servicios externos." Style="{StaticResource DrawerBodyStyle}" Margin="0,11,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <UniformGrid Columns="3" Margin="0,9,0,0">
+                            <ToggleButton x:Name="ToolTextTab" Tag="Text" IsChecked="True" Click="SelectToolTab_Click" Style="{StaticResource MenuNavItemStyle}" Content="Texto" Margin="0,0,3,0"/>
+                            <ToggleButton x:Name="ToolQrTab" Tag="Qr" Click="SelectToolTab_Click" Style="{StaticResource MenuNavItemStyle}" Content="QR" Margin="3,0"/>
+                            <ToggleButton x:Name="ToolCodeTab" Tag="Code" Click="SelectToolTab_Click" Style="{StaticResource MenuNavItemStyle}" Content="Código" Margin="3,0,0,0"/>
+                        </UniformGrid>
+
+                        <StackPanel x:Name="ToolTextPanel" Margin="0,8,0,0">
+                            <Border Style="{StaticResource DrawerCardStyle}" Padding="14">
+                                <StackPanel>
+                                    <TextBlock Text="CONVERSOR DE TEXTO" Style="{StaticResource DrawerEyebrowStyle}"/>
+                                    <TextBlock Text="Transforma texto al instante; el contenido permanece en esta ventana." Style="{StaticResource DrawerBodyStyle}" Margin="0,5,0,10"/>
+                                    <TextBox x:Name="ToolInputText" MinHeight="100" MaxLength="20000" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="10" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#F5F2F7" BorderBrush="{DynamicResource CardBorderBrush}" CaretBrush="{DynamicResource ThemeAccentStrongBrush}" ToolTip="Escribe o pega el texto que quieres transformar"/>
+                                    <Grid Margin="0,9,0,0">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <ComboBox x:Name="TextOperationBox" SelectedIndex="0" Padding="9,7">
+                                            <ComboBoxItem Content="MAYÚSCULAS"/>
+                                            <ComboBoxItem Content="minúsculas"/>
+                                            <ComboBoxItem Content="Tipo título"/>
+                                            <ComboBoxItem Content="Limpiar espacios"/>
+                                            <ComboBoxItem Content="Ordenar líneas"/>
+                                            <ComboBoxItem Content="Convertir a slug"/>
+                                        </ComboBox>
+                                        <Button Grid.Column="2" Content="Convertir" Click="ConvertText_Click" Style="{StaticResource DrawerPrimaryButtonStyle}"/>
+                                    </Grid>
+                                    <TextBox x:Name="ToolOutputText" MinHeight="100" MaxHeight="240" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="10" Background="#14121B" Foreground="#DCD6E3" BorderBrush="{DynamicResource CardBorderBrush}" Margin="0,9,0,0"/>
+                                    <Button Content="Copiar resultado" Click="CopyToolOutput_Click" Style="{StaticResource DrawerSubtleButtonStyle}" HorizontalAlignment="Right" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel x:Name="ToolQrPanel" Visibility="Collapsed" Margin="0,8,0,0">
+                            <Border Style="{StaticResource DrawerCardStyle}" Padding="14">
+                                <StackPanel>
+                                    <TextBlock Text="GENERADOR DE CÓDIGOS QR" Style="{StaticResource DrawerEyebrowStyle}"/>
+                                    <TextBlock Text="Crea un QR de texto o enlace y guárdalo como PNG." Style="{StaticResource DrawerBodyStyle}" Margin="0,5,0,10"/>
+                                    <TextBox x:Name="QrInputText" MaxLength="2048" Padding="10,9" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#F5F2F7" BorderBrush="{DynamicResource CardBorderBrush}" CaretBrush="{DynamicResource ThemeAccentStrongBrush}" ToolTip="Texto o URL que contendrá el QR"/>
+                                    <Grid Margin="0,9,0,0">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <Button Content="Generar QR" Click="GenerateQr_Click" Style="{StaticResource DrawerPrimaryButtonStyle}"/>
+                                        <Button x:Name="SaveQrButton" Grid.Column="2" Content="Guardar PNG" Click="SaveQr_Click" Style="{StaticResource DrawerSubtleButtonStyle}" IsEnabled="False"/>
+                                    </Grid>
+                                    <Border Background="#F7F4FA" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="10" Margin="0,11,0,0" HorizontalAlignment="Center">
+                                        <Image x:Name="QrPreviewImage" Width="190" Height="190" Stretch="Uniform"/>
+                                    </Border>
+                                    <TextBlock x:Name="QrStatusText" Text="El QR se genera localmente en este equipo." Style="{StaticResource DrawerBodyStyle}" TextAlignment="Center" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel x:Name="ToolCodePanel" Visibility="Collapsed" Margin="0,8,0,0">
+                            <Border Style="{StaticResource DrawerCardStyle}" Padding="14">
+                                <StackPanel>
+                                    <TextBlock Text="GENERADOR DE CÓDIGO" Style="{StaticResource DrawerEyebrowStyle}"/>
+                                    <TextBlock Text="Genera estructuras iniciales para lenguajes conocidos o usa una plantilla propia para cualquier otro. No ejecuta el código." Style="{StaticResource DrawerBodyStyle}" Margin="0,5,0,10"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="LENGUAJE" Foreground="#AAA4B1" FontSize="8.5" FontWeight="Bold" Margin="1,0,0,5"/>
+                                            <TextBox x:Name="CodeLanguageBox" Text="C#" MaxLength="40" Padding="9,7" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#F5F2F7" BorderBrush="{DynamicResource CardBorderBrush}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="PLANTILLA" Foreground="#AAA4B1" FontSize="8.5" FontWeight="Bold" Margin="1,0,0,5"/>
+                                            <ComboBox x:Name="CodeTemplateBox" SelectedIndex="0" SelectionChanged="CodeTemplateBox_SelectionChanged" Padding="9,7">
+                                                <ComboBoxItem Content="Archivo básico"/>
+                                                <ComboBoxItem Content="Función"/>
+                                                <ComboBoxItem Content="Clase"/>
+                                                <ComboBoxItem Content="Personalizada"/>
+                                            </ComboBox>
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Text="NOMBRE PARA LA PLANTILLA" Foreground="#AAA4B1" FontSize="8.5" FontWeight="Bold" Margin="1,10,0,5"/>
+                                    <TextBox x:Name="CodeNameBox" Text="MyProject" MaxLength="48" Padding="9,7" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#F5F2F7" BorderBrush="{DynamicResource CardBorderBrush}"/>
+                                    <StackPanel x:Name="CustomCodeTemplatePanel" Visibility="Collapsed" Margin="0,10,0,0">
+                                        <TextBlock Text="PLANTILLA PROPIA · tokens: {name}, {language}, {function}" Foreground="#AAA4B1" FontSize="8.5" FontWeight="Bold" Margin="1,0,0,5"/>
+                                        <TextBox x:Name="CustomCodeTemplateBox" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="74" MaxLength="8000" Padding="9" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#F5F2F7" BorderBrush="{DynamicResource CardBorderBrush}"/>
+                                    </StackPanel>
+                                    <Button Content="Generar plantilla" Click="GenerateCode_Click" Style="{StaticResource DrawerPrimaryButtonStyle}" Margin="0,10,0,0"/>
+                                    <TextBox x:Name="GeneratedCodeText" MinHeight="170" MaxHeight="340" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Padding="10" Background="#14121B" Foreground="#DCD6E3" FontFamily="Consolas" FontSize="10" BorderBrush="{DynamicResource CardBorderBrush}" Margin="0,9,0,0"/>
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="CodeGeneratorStatusText" Text="Plantillas editables; no se envía código fuera de la aplicación." Style="{StaticResource DrawerBodyStyle}" VerticalAlignment="Center"/>
+                                        <Button Grid.Column="2" Content="Copiar código" Click="CopyGeneratedCode_Click" Style="{StaticResource DrawerSubtleButtonStyle}"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
                     </StackPanel>
                 </StackPanel>
                             </ScrollViewer>

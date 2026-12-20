@@ -6,7 +6,10 @@ using System.Text.Json;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using System.Globalization;
 using Microsoft.Win32;
+using QRCoder;
+using ArideevSunoPresence.Projects;
 using Hardcodet.Wpf.TaskbarNotification;
 using System.Windows;
 using System.Windows.Controls;
@@ -23,7 +26,9 @@ namespace ArideevSunoPresence;
 
 public partial class MainWindow : Window
 {
-    private enum DrawerSection { Home, Settings, Player, System, Updates, Notifications, Functions, About, Developer }
+    private enum DrawerSection { Home, Settings, Player, System, Updates, Notifications, Functions, About, Developer, Projects, Tools }
+
+    private const int MaximumPrivateProjects = 200;
 
     private const string StartupValueName = "Arideev Suno Presence";
     private const string StartInBackgroundArgument = "--background";
@@ -37,6 +42,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _retryTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly DispatcherTimer _updateCheckTimer = new() { Interval = TimeSpan.FromMinutes(5) };
     private readonly DispatcherTimer _sunoFeedCheckTimer = new() { Interval = TimeSpan.FromMinutes(5) };
+    private readonly DispatcherTimer _developerDaemonTimer = new() { Interval = TimeSpan.FromSeconds(15) };
     private LocalBridge? _bridge;
     private readonly PresenceCoordinator _presence = new();
     private readonly GitHubUpdateService _updateService = new();
@@ -45,6 +51,7 @@ public partial class MainWindow : Window
     private readonly SemaphoreSlim _updateCheckGate = new(1, 1);
     private readonly SemaphoreSlim _sunoFeedCheckGate = new(1, 1);
     private readonly CancellationTokenSource _updateCheckCancellation = new();
+    private static readonly HttpClient DeveloperDaemonHttpClient = new() { Timeout = TimeSpan.FromSeconds(3) };
     private string? _pendingUpdateInstaller;
     private string? _pendingUpdateVersion;
     private string? _pendingUpdateNotes;
@@ -81,6 +88,9 @@ public partial class MainWindow : Window
     private bool _equalizerAnimating;
     private bool _coverPulseAnimating;
     private bool _developerBridgeRestarting;
+    private bool _developerDaemonEnabled;
+    private bool _developerDaemonProbeInProgress;
+    private DateTimeOffset? _lastDeveloperDaemonRecoveryAt;
     private bool _loadingSettings = true;
     private bool _aarideevRepositoriesLoaded;
     private bool _loadingAarideevRepositories;
@@ -91,6 +101,7 @@ public partial class MainWindow : Window
     private MediaColor? _artworkAccent;
     private string? _lastErrorNotification;
     private DateTimeOffset _lastErrorNotificationAt = DateTimeOffset.MinValue;
+    private byte[]? _generatedQrBytes;
     private AppSettings _settings = new();
     private static readonly byte[] SunoApiKeyEntropy = Encoding.UTF8.GetBytes("ArideevSunoPresence.SunoAPI.org.v1");
     private sealed record ThemePalette(
@@ -206,6 +217,7 @@ public partial class MainWindow : Window
         VersionText.Text = GetCurrentAppVersionText();
         MenuNavVersionText.Text = $"v{GetCurrentAppVersionText()} · by aarideev";
         LoadSettings();
+        RefreshProjectsPage();
         EnsureBridgeToken();
         _loadingSettings = false;
         ApplyTheme(_settings.Theme);
@@ -236,6 +248,7 @@ public partial class MainWindow : Window
             if (isError) NotifyError("Discord necesita atención", message);
         }));
         _uiTimer.Tick += (_, _) => RefreshPlaybackUi();
+        _developerDaemonTimer.Tick += async (_, _) => await ProbeDeveloperDaemonAsync();
         _lyricsTimer.Tick += (_, _) => UpdateLyricsPosition();
         _retryTimer.Tick += async (_, _) => await RetryDiscordAsync();
         _updateCheckTimer.Tick += async (_, _) => await CheckForUpdatesAsync(_updateCheckCancellation.Token, automatic: true);
@@ -323,6 +336,7 @@ public partial class MainWindow : Window
             if (File.Exists(SettingsPath)) _settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath)) ?? new();
         }
         catch { _settings = new(); }
+        _settings.Projects ??= new List<PrivateProject>();
         ClientIdBox.Text = _settings.DiscordApplicationId;
         PresenceEnabled.IsChecked = _settings.Enabled;
         StartWithWindows.IsChecked = _settings.StartWithWindows;
@@ -1068,7 +1082,7 @@ public partial class MainWindow : Window
         base.OnClosing(e);
     }
 
-    private async Task<bool> StartBridgeAsync()
+    private async Task<bool> StartBridgeAsync(bool notifyOnFailure = true)
     {
         try
         {
@@ -1078,7 +1092,10 @@ public partial class MainWindow : Window
                 SetAnimatedText(LogText, message);
                 if (!_lastExtensionReport.HasValue || DateTimeOffset.UtcNow - _lastExtensionReport.Value > TimeSpan.FromSeconds(4))
                     SetAnimatedText(BrowserStatus, message);
-            })));
+            })), () => ThemePalettes.ContainsKey(_settings.Theme)
+                && (!string.Equals(_settings.Theme, CorsairRgbThemeName, StringComparison.OrdinalIgnoreCase) || IsExclusiveDeveloper)
+                ? _settings.Theme
+                : "rose");
             await _bridge.StartAsync();
             SetAnimatedText(ConnectionText, "Puente local activo");
             StatusDot.Fill = new SolidColorBrush(MediaColor.FromRgb(115, 224, 176));
@@ -1093,12 +1110,14 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            _bridge?.Dispose();
+            _bridge = null;
             SetAnimatedText(ConnectionText, "Error en el puente local");
             StatusDot.Fill = new SolidColorBrush(MediaColor.FromRgb(255, 112, 133));
             BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(255, 112, 133));
             SetAnimatedText(BrowserStatus, "Conector no disponible");
             SetAnimatedText(LogText, $"Error: {ex.Message}");
-            NotifyError("No se pudo iniciar el conector", ex.Message);
+            if (notifyOnFailure) NotifyError("No se pudo iniciar el conector", ex.Message);
             return false;
         }
     }
@@ -2395,6 +2414,7 @@ public partial class MainWindow : Window
         var visibility = authorized ? Visibility.Visible : Visibility.Collapsed;
         MenuNavDeveloper.Visibility = visibility;
         HomeDeveloperTile.Visibility = visibility;
+        if (!authorized && _developerDaemonEnabled) StopDeveloperDaemon();
         if (string.Equals(_settings.Theme, CorsairRgbThemeName, StringComparison.OrdinalIgnoreCase))
             ApplyTheme(_settings.Theme);
         if (!authorized && _activeDrawerSection == DrawerSection.Developer)
@@ -2616,6 +2636,124 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void PrivateDeveloperDaemon_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsExclusiveDeveloper) return;
+        if (_developerDaemonEnabled)
+        {
+            StopDeveloperDaemon();
+            SetAnimatedText(LogText, "Ari, el guardián /daemon quedó pausado.");
+            return;
+        }
+
+        _developerDaemonEnabled = true;
+        _developerDaemonTimer.Start();
+        UpdateDeveloperDaemonUi();
+        SetAnimatedText(LogText, "Ari, /daemon está vigilando la salud del puente local.");
+        await ProbeDeveloperDaemonAsync();
+    }
+
+    private void StopDeveloperDaemon()
+    {
+        _developerDaemonEnabled = false;
+        _developerDaemonTimer.Stop();
+        UpdateDeveloperDaemonUi();
+    }
+
+    private void UpdateDeveloperDaemonUi(string? status = null, string? details = null, MediaColor? statusColor = null)
+    {
+        if (DeveloperDaemonStatusText is null) return;
+        DeveloperDaemonButtonText.Text = _developerDaemonEnabled ? "Pausar" : "Activar";
+        DeveloperDaemonStatusText.Text = status ?? (_developerDaemonEnabled
+            ? "ACTIVO · comprobación cada 15 s"
+            : "INACTIVO · supervisión pausada");
+        DeveloperDaemonDetailsText.Text = details ?? "Vigila el puente local y lo reinicia si deja de responder.";
+        DeveloperDaemonStatusText.Foreground = new SolidColorBrush(statusColor ??
+            (_developerDaemonEnabled ? MediaColor.FromRgb(131, 217, 181) : MediaColor.FromRgb(170, 164, 177)));
+    }
+
+    private async Task ProbeDeveloperDaemonAsync()
+    {
+        if (!_developerDaemonEnabled || _developerDaemonProbeInProgress || _reallyExit) return;
+        _developerDaemonProbeInProgress = true;
+        try
+        {
+            var stopwatch = Stopwatch.StartNew();
+            using var response = await DeveloperDaemonHttpClient.GetAsync(
+                "http://127.0.0.1:47831/health", HttpCompletionOption.ResponseHeadersRead);
+            response.EnsureSuccessStatusCode();
+            using var health = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var root = health.RootElement;
+            if (!root.TryGetProperty("ok", out var ok)
+                || ok.ValueKind != JsonValueKind.True
+                || !root.TryGetProperty("service", out var service)
+                || !string.Equals(service.GetString(), "SunoSync by aarideev", StringComparison.Ordinal))
+                throw new InvalidDataException("La respuesta de salud no corresponde al puente de SunoSync.");
+
+            stopwatch.Stop();
+            if (!_developerDaemonEnabled || _reallyExit) return;
+            var extensionStatus = _lastExtensionReport is { } lastReport
+                ? $"Último reporte de la extensión: hace {Math.Max(0, (int)(DateTimeOffset.UtcNow - lastReport).TotalSeconds)} s."
+                : "Puente disponible; aún no se ha conectado la extensión.";
+            UpdateDeveloperDaemonUi(
+                $"VIGILANDO · {stopwatch.ElapsedMilliseconds} ms",
+                extensionStatus,
+                MediaColor.FromRgb(131, 217, 181));
+        }
+        catch (Exception)
+        {
+            if (_developerDaemonEnabled && !_reallyExit)
+                await RecoverBridgeFromDaemonAsync();
+        }
+        finally
+        {
+            _developerDaemonProbeInProgress = false;
+        }
+    }
+
+    private async Task RecoverBridgeFromDaemonAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (_lastDeveloperDaemonRecoveryAt is { } lastRecovery
+            && now - lastRecovery < TimeSpan.FromSeconds(30))
+        {
+            var retryIn = Math.Max(1, (int)Math.Ceiling((TimeSpan.FromSeconds(30) - (now - lastRecovery)).TotalSeconds));
+            UpdateDeveloperDaemonUi(
+                "SIN RESPUESTA · esperando reintento",
+                $"El puente no responde; nuevo intento automático en {retryIn} s.",
+                MediaColor.FromRgb(255, 190, 110));
+            return;
+        }
+        if (_developerBridgeRestarting) return;
+
+        _lastDeveloperDaemonRecoveryAt = now;
+        _developerBridgeRestarting = true;
+        UpdateDeveloperDaemonUi(
+            "RECUPERANDO · reiniciando puente",
+            "El endpoint /health no respondió; se está reabriendo el conector local.",
+            MediaColor.FromRgb(255, 190, 110));
+        try
+        {
+            _bridge?.Dispose();
+            _bridge = null;
+            var recovered = await StartBridgeAsync(notifyOnFailure: false);
+            if (!_developerDaemonEnabled || _reallyExit) return;
+            UpdateDeveloperDaemonUi(
+                recovered ? "PUENTE RECUPERADO · verificando" : "RECUPERACIÓN PENDIENTE",
+                recovered
+                    ? "Conector reabierto; se comprobará de nuevo en el siguiente ciclo."
+                    : "No se pudo iniciar el conector; /daemon volverá a intentarlo en 30 s.",
+                recovered ? MediaColor.FromRgb(131, 217, 181) : MediaColor.FromRgb(255, 112, 133));
+            SetAnimatedText(LogText, recovered
+                ? "Ari, /daemon recuperó el puente local automáticamente."
+                : "Ari, /daemon no pudo recuperar el puente; volverá a intentarlo.");
+        }
+        finally
+        {
+            _developerBridgeRestarting = false;
+        }
+    }
+
     private void PrivateDeveloperOpenExtension_Click(object sender, RoutedEventArgs e)
     {
         if (!IsExclusiveDeveloper) return;
@@ -2782,6 +2920,381 @@ public partial class MainWindow : Window
             || !Enum.TryParse<DrawerSection>(tag, out var section))
             return;
         OpenMenuScreen(section, toggle: false);
+    }
+
+    private void NewProject_Click(object sender, RoutedEventArgs e)
+    {
+        if (_settings.Projects.Count >= MaximumPrivateProjects)
+        {
+            System.Windows.MessageBox.Show($"Puedes guardar hasta {MaximumPrivateProjects} proyectos.", "SunoSync · Proyectos", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var editor = CreateProjectEditor();
+        if (editor.ShowDialog() != true || editor.Result is not { } project) return;
+        var previousProjects = _settings.Projects.ToList();
+        _settings.Projects.Add(project);
+        SaveProjects(previousProjects);
+    }
+
+    private void EditProject_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: PrivateProject project }) return;
+        var editor = CreateProjectEditor(project);
+        if (editor.ShowDialog() != true || editor.Result is not { } updatedProject) return;
+        var index = _settings.Projects.FindIndex(item => string.Equals(item.Id, project.Id, StringComparison.Ordinal));
+        if (index < 0) return;
+
+        var previousProjects = _settings.Projects.ToList();
+        _settings.Projects[index] = updatedProject;
+        SaveProjects(previousProjects);
+    }
+
+    private void DeleteProject_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: PrivateProject project }) return;
+        if (System.Windows.MessageBox.Show(
+                $"¿Quieres eliminar el proyecto «{project.Name}»? Esta acción no se puede deshacer.",
+                "Eliminar proyecto",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
+
+        var previousProjects = _settings.Projects.ToList();
+        _settings.Projects.RemoveAll(item => string.Equals(item.Id, project.Id, StringComparison.Ordinal));
+        SaveProjects(previousProjects);
+    }
+
+    private void OpenProjectLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: PrivateProject project }
+            || !TryGetSafeProjectUri(project.Link, out var uri))
+            return;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show($"No se pudo abrir el enlace: {ex.Message}", "SunoSync · Proyectos", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private static bool TryGetSafeProjectUri(string? link, out Uri uri)
+    {
+        if (string.IsNullOrWhiteSpace(link)
+            || link.Length > 2048
+            || !Uri.TryCreate(link, UriKind.Absolute, out var parsedUri)
+            || parsedUri is null
+            || (parsedUri.Scheme != Uri.UriSchemeHttp && parsedUri.Scheme != Uri.UriSchemeHttps)
+            || !string.IsNullOrEmpty(parsedUri.UserInfo))
+        {
+            uri = null!;
+            return false;
+        }
+
+        uri = parsedUri;
+        return true;
+    }
+
+    private ProjectEditorWindow CreateProjectEditor(PrivateProject? project = null)
+    {
+        var editor = new ProjectEditorWindow(project) { Owner = this };
+        foreach (var resourceKey in new[]
+                 {
+                     "AppBackdrop", "PrimaryFill", "ThemeAccentBrush", "ThemeAccentStrongBrush",
+                     "ThemeControlFillBrush", "CardBorderBrush"
+                 })
+        {
+            if (Resources[resourceKey] is { } resource)
+                editor.Resources[resourceKey] = resource;
+        }
+        return editor;
+    }
+
+    private void SaveProjects(List<PrivateProject> previousProjects)
+    {
+        try
+        {
+            SaveSettings();
+            SetAnimatedText(LogText, "Proyectos guardados en este equipo.");
+        }
+        catch (Exception ex)
+        {
+            _settings.Projects = previousProjects;
+            System.Windows.MessageBox.Show($"No se pudieron guardar los proyectos: {ex.Message}", "SunoSync · Proyectos", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        RefreshProjectsPage();
+    }
+
+    private void RefreshProjectsPage()
+    {
+        var projects = _settings.Projects ?? new List<PrivateProject>();
+        var count = projects.Count;
+        ProjectsCountText.Text = $"{count} {(count == 1 ? "proyecto" : "proyectos")}";
+        MenuNavProjectsCount.Text = count.ToString(CultureInfo.InvariantCulture);
+        HomeProjectsCountText.Text = count == 0 ? "Aún no tienes proyectos" : $"{count} {(count == 1 ? "proyecto guardado" : "proyectos guardados")}";
+        ProjectsEmptyState.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ProjectsItemsList.ItemsSource = projects.OrderByDescending(project => project.UpdatedAt).ToList();
+    }
+
+    private void SelectToolTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Primitives.ToggleButton { Tag: string tab }) return;
+        ToolTextTab.IsChecked = tab == "Text";
+        ToolQrTab.IsChecked = tab == "Qr";
+        ToolCodeTab.IsChecked = tab == "Code";
+        ToolTextPanel.Visibility = tab == "Text" ? Visibility.Visible : Visibility.Collapsed;
+        ToolQrPanel.Visibility = tab == "Qr" ? Visibility.Visible : Visibility.Collapsed;
+        ToolCodePanel.Visibility = tab == "Code" ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ConvertText_Click(object sender, RoutedEventArgs e)
+    {
+        var input = ToolInputText.Text;
+        var operation = (TextOperationBox.SelectedItem as ComboBoxItem)?.Content?.ToString();
+        ToolOutputText.Text = operation switch
+        {
+            "MAYÚSCULAS" => input.ToUpperInvariant(),
+            "minúsculas" => input.ToLowerInvariant(),
+            "Tipo título" => CultureInfo.CurrentCulture.TextInfo.ToTitleCase(input.ToLower(CultureInfo.CurrentCulture)),
+            "Limpiar espacios" => string.Join(Environment.NewLine, input.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')
+                .Select(line => string.Join(" ", line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))),
+            "Ordenar líneas" => string.Join(Environment.NewLine, input.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')
+                .OrderBy(line => line, StringComparer.CurrentCultureIgnoreCase)),
+            "Convertir a slug" => CreateSlug(input),
+            _ => input
+        };
+    }
+
+    private static string CreateSlug(string value)
+    {
+        var normalized = value.Normalize(NormalizationForm.FormD);
+        var result = new StringBuilder(normalized.Length);
+        var separatorPending = false;
+        foreach (var character in normalized)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(character) == UnicodeCategory.NonSpacingMark) continue;
+            if (char.IsLetterOrDigit(character))
+            {
+                if (separatorPending && result.Length > 0) result.Append('-');
+                result.Append(char.ToLowerInvariant(character));
+                separatorPending = false;
+            }
+            else
+            {
+                separatorPending = result.Length > 0;
+            }
+        }
+        return result.ToString();
+    }
+
+    private void CopyToolOutput_Click(object sender, RoutedEventArgs e) => CopyToolText(ToolOutputText.Text, "Resultado copiado.");
+
+    private void CopyGeneratedCode_Click(object sender, RoutedEventArgs e) => CopyToolText(GeneratedCodeText.Text, "Código copiado.");
+
+    private void CopyToolText(string text, string successMessage)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        try
+        {
+            System.Windows.Clipboard.SetText(text);
+            SetAnimatedText(LogText, successMessage);
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show($"No se pudo copiar el texto: {ex.Message}", "Caja de herramientas", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void CodeTemplateBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (CustomCodeTemplatePanel is not null && CodeTemplateBox is not null)
+            CustomCodeTemplatePanel.Visibility = CodeTemplateBox.SelectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void GenerateCode_Click(object sender, RoutedEventArgs e)
+    {
+        var language = CodeLanguageBox.Text.Trim();
+        if (language.Length == 0)
+        {
+            CodeGeneratorStatusText.Text = "Escribe el lenguaje para generar la plantilla.";
+            return;
+        }
+
+        var name = MakeCodeIdentifier(CodeNameBox.Text);
+        var functionName = char.ToLowerInvariant(name[0]) + name[1..];
+        var templateIndex = CodeTemplateBox.SelectedIndex;
+        string? generated;
+        if (templateIndex == 3)
+        {
+            var customTemplate = CustomCodeTemplateBox.Text;
+            generated = string.IsNullOrWhiteSpace(customTemplate)
+                ? null
+                : customTemplate.Replace("{name}", name, StringComparison.Ordinal)
+                    .Replace("{language}", language, StringComparison.Ordinal)
+                    .Replace("{function}", functionName, StringComparison.Ordinal);
+        }
+        else
+        {
+            generated = CreateCodeTemplate(language, templateIndex, name, functionName);
+        }
+
+        if (generated is null)
+        {
+            GeneratedCodeText.Clear();
+            CodeGeneratorStatusText.Text = "Para este lenguaje, elige «Personalizada» y escribe tu estructura con {name}, {language} y {function}.";
+            return;
+        }
+
+        GeneratedCodeText.Text = generated;
+        CodeGeneratorStatusText.Text = "Plantilla lista para editar o copiar; no se ejecuta ni se envía.";
+    }
+
+    private static string MakeCodeIdentifier(string? value)
+    {
+        var identifier = new string((value ?? "").Trim().Where(character => char.IsLetterOrDigit(character) || character == '_').ToArray());
+        if (identifier.Length == 0) return "MyProject";
+        return char.IsDigit(identifier[0]) ? "_" + identifier : identifier;
+    }
+
+    private static string? CreateCodeTemplate(string language, int template, string name, string functionName)
+    {
+        var normalized = language.Trim().ToLowerInvariant().Replace(" ", "", StringComparison.Ordinal);
+        return normalized switch
+        {
+            "c#" or "csharp" => template switch
+            {
+                1 => $"static string {functionName}(string name) => $\"Hello, {{name}}!\";",
+                2 => $"public sealed class {name}\n{{\n}}",
+                _ => $"using System;\n\ninternal static class {name}\n{{\n    private static void Main()\n    {{\n        Console.WriteLine(\"Hello, world!\");\n    }}\n}}"
+            },
+            "javascript" or "js" or "typescript" or "ts" => template switch
+            {
+                1 => $"function {functionName}(name) {{\n  return `Hello, ${{name}}!`;\n}}",
+                2 => $"class {name} {{\n}}",
+                _ => $"function main() {{\n  console.log(\"Hello, world!\");\n}}\n\nmain();"
+            },
+            "python" or "py" => template switch
+            {
+                1 => $"def {functionName}(name: str) -> str:\n    return f\"Hello, {{name}}!\"",
+                2 => $"class {name}:\n    pass",
+                _ => $"def main():\n    print(\"Hello, world!\")\n\nif __name__ == \"__main__\":\n    main()"
+            },
+            "java" => template switch
+            {
+                1 => $"static String {functionName}(String name) {{\n    return \"Hello, \" + name + \"!\";\n}}",
+                2 => $"public class {name} {{\n}}",
+                _ => $"public class {name} {{\n    public static void main(String[] args) {{\n        System.out.println(\"Hello, world!\");\n    }}\n}}"
+            },
+            "go" or "golang" => template switch
+            {
+                1 => $"func {functionName}(name string) string {{\n    return \"Hello, \" + name + \"!\"\n}}",
+                2 => $"type {name} struct {{\n}}",
+                _ => $"package main\n\nimport \"fmt\"\n\nfunc main() {{\n    fmt.Println(\"Hello, world!\")\n}}"
+            },
+            "rust" or "rs" => template switch
+            {
+                1 => $"fn {functionName}(name: &str) -> String {{\n    format!(\"Hello, {{}}!\", name)\n}}",
+                2 => $"struct {name} {{\n}}",
+                _ => "fn main() {\n    println!(\"Hello, world!\");\n}"
+            },
+            "c++" or "cpp" => template switch
+            {
+                1 => $"std::string {functionName}(const std::string& name) {{\n    return \"Hello, \" + name + \"!\";\n}}",
+                2 => $"class {name} {{\n}};",
+                _ => "#include <iostream>\n\nint main() {\n    std::cout << \"Hello, world!\" << std::endl;\n    return 0;\n}"
+            },
+            "html" => template switch
+            {
+                1 => "<script>\n  function greet(name) {\n    return `Hello, ${name}!`;\n  }\n</script>",
+                2 => $"<section class=\"{name}\">\n  <!-- Content -->\n</section>",
+                _ => "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>New page</title>\n</head>\n<body>\n</body>\n</html>"
+            },
+            "css" => template switch
+            {
+                1 => $"@mixin {functionName} {{\n  /* styles */\n}}",
+                2 => $".{name.ToLowerInvariant()} {{\n  /* styles */\n}}",
+                _ => "/* Styles */\n:root {\n  color-scheme: light dark;\n}\n\nbody {\n  margin: 0;\n}"
+            },
+            "sql" => template switch
+            {
+                1 => $"CREATE FUNCTION {functionName}()\nRETURNS TEXT\nLANGUAGE SQL\nAS $$\n    SELECT 'Hello, world!';\n$$;",
+                2 => $"CREATE TABLE {name} (\n    id INTEGER PRIMARY KEY\n);",
+                _ => "SELECT 'Hello, world!' AS message;"
+            },
+            "powershell" or "ps" => template switch
+            {
+                1 => $"function {functionName} {{\n    param([string]$Name)\n    \"Hello, $Name!\"\n}}",
+                2 => $"class {name} {{\n}}",
+                _ => "Write-Output 'Hello, world!'"
+            },
+            "bash" or "shell" => template switch
+            {
+                1 => $"{functionName}() {{\n  printf 'Hello, %s!\\n' \"$1\"\n}}",
+                2 => $"# {name}\n",
+                _ => "#!/usr/bin/env bash\nset -euo pipefail\n\nprintf '%s\\n' 'Hello, world!'"
+            },
+            _ => null
+        };
+    }
+
+    private void GenerateQr_Click(object sender, RoutedEventArgs e)
+    {
+        var payload = QrInputText.Text.Trim();
+        if (payload.Length == 0)
+        {
+            QrStatusText.Text = "Escribe algo para generar el código QR.";
+            SaveQrButton.IsEnabled = false;
+            return;
+        }
+
+        try
+        {
+            using var generator = new QRCodeGenerator();
+            using var data = generator.CreateQrCode(payload, QRCodeGenerator.ECCLevel.M);
+            _generatedQrBytes = new PngByteQRCode(data).GetGraphic(10);
+            using var stream = new MemoryStream(_generatedQrBytes);
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.StreamSource = stream;
+            image.EndInit();
+            image.Freeze();
+            QrPreviewImage.Source = image;
+            SaveQrButton.IsEnabled = true;
+            QrStatusText.Text = "QR generado localmente. Puedes guardarlo como PNG.";
+        }
+        catch (Exception ex)
+        {
+            _generatedQrBytes = null;
+            QrPreviewImage.Source = null;
+            SaveQrButton.IsEnabled = false;
+            QrStatusText.Text = $"No se pudo generar el QR: {ex.Message}";
+        }
+    }
+
+    private void SaveQr_Click(object sender, RoutedEventArgs e)
+    {
+        if (_generatedQrBytes is null) return;
+        var dialog = new SaveFileDialog
+        {
+            Title = "Guardar código QR",
+            FileName = "SunoSync-QR.png",
+            DefaultExt = ".png",
+            Filter = "Imagen PNG (*.png)|*.png"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            File.WriteAllBytes(dialog.FileName, _generatedQrBytes);
+            QrStatusText.Text = $"QR guardado: {Path.GetFileName(dialog.FileName)}";
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show($"No se pudo guardar el QR: {ex.Message}", "Caja de herramientas", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private Point GetMenuGearCenter()
@@ -2999,6 +3512,8 @@ public partial class MainWindow : Window
         FunctionsMenuPage.Visibility = section == DrawerSection.Functions ? Visibility.Visible : Visibility.Collapsed;
         AarideevAboutMenuPage.Visibility = section == DrawerSection.About ? Visibility.Visible : Visibility.Collapsed;
         DeveloperMenuPage.Visibility = section == DrawerSection.Developer ? Visibility.Visible : Visibility.Collapsed;
+        ProjectsMenuPage.Visibility = section == DrawerSection.Projects ? Visibility.Visible : Visibility.Collapsed;
+        ToolsMenuPage.Visibility = section == DrawerSection.Tools ? Visibility.Visible : Visibility.Collapsed;
 
         var (title, eyebrow, subtitle, iconKey, codeIcon) = section switch
         {
@@ -3010,6 +3525,8 @@ public partial class MainWindow : Window
             DrawerSection.Functions => ("Más funciones", "SUNOSYNC  /  ATAJOS", "Accesos útiles y herramientas rápidas.", "IconGrid", false),
             DrawerSection.About => ("Aarideev About", "AARIDEEV  /  PROYECTOS", "Repositorios y documentación.", "IconAarideev", false),
             DrawerSection.Developer => ("Ari Dev Tools", "ARI DEVELOPER  /  PRIVADO", "Herramientas exclusivas de desarrollador.", "IconTerminal", true),
+            DrawerSection.Projects => ("Proyectos", "MI ESPACIO PRIVADO", "Tus ideas, notas y enlaces en un solo lugar.", "IconFolder", false),
+            DrawerSection.Tools => ("Caja de herramientas", "MI ESPACIO PRIVADO", "Conversor de texto, códigos QR y plantillas de código.", "IconGrid", false),
             _ => ("Configuración", "PERSONALIZA TU PRESENCIA", "Discord, notificaciones y plantillas.", "IconSettings", false)
         };
 
@@ -3027,6 +3544,7 @@ public partial class MainWindow : Window
         if (section == DrawerSection.About) _ = LoadAarideevRepositoriesAsync();
         if (section == DrawerSection.Notifications) RenderCachedSunoNotifications();
         if (section == DrawerSection.Developer) RefreshDeveloperStatus();
+        if (section == DrawerSection.Projects) RefreshProjectsPage();
         UpdateMenuNavButtonStates();
     }
 
@@ -3074,6 +3592,8 @@ public partial class MainWindow : Window
         MenuNavFunctions.IsChecked = _activeDrawerSection == DrawerSection.Functions;
         MenuNavAbout.IsChecked = _activeDrawerSection == DrawerSection.About;
         MenuNavDeveloper.IsChecked = _activeDrawerSection == DrawerSection.Developer;
+        MenuNavProjects.IsChecked = _activeDrawerSection == DrawerSection.Projects;
+        MenuNavTools.IsChecked = _activeDrawerSection == DrawerSection.Tools;
         if (!_menuScreenAnimating)
             MenuGearButton.ToolTip = _menuScreenOpen ? "Cerrar centro de menús" : "Abrir centro de menús";
     }
@@ -3151,6 +3671,7 @@ public partial class MainWindow : Window
         ResetLyrics();
         _updateCheckTimer.Stop();
         _sunoFeedCheckTimer.Stop();
+        _developerDaemonTimer.Stop();
         _uiTimer.Stop();
         _lyricsTimer.Stop();
         _retryTimer.Stop();
@@ -3201,6 +3722,7 @@ public sealed class AppSettings
     public bool NotifyOnErrors { get; set; } = true;
     public bool NotifyOnTrackChanges { get; set; }
     public bool NotifyOnSunoUploads { get; set; } = true;
+    public List<PrivateProject> Projects { get; set; } = new();
 
     public PresenceTemplates GetPresenceTemplates() => new()
     {

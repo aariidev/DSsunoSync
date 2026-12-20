@@ -63,7 +63,7 @@
                                        Foreground="{StaticResource TextSoftBrush}" FontSize="10.5" VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
-                    <TextBlock x:Name="VersionText" Text="VERSIÓN 1.2.5" Style="{StaticResource EyebrowTextStyle}" Margin="0,18,0,0" />
+                    <TextBlock x:Name="VersionText" Text="VERSIÓN" Style="{StaticResource EyebrowTextStyle}" Margin="0,18,0,0" />
                 </StackPanel>
 
                 <Border Grid.Column="1" Background="{StaticResource PanelBackgroundBrush}"

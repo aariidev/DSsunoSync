@@ -12,6 +12,7 @@ const bridgeRow = document.getElementById("bridge-row");
 const bridgeStateText = document.getElementById("bridge-state");
 const sunoRow = document.getElementById("suno-row");
 const sunoStateText = document.getElementById("suno-state");
+const connectionSummary = document.getElementById("connection-summary");
 const trackCard = document.getElementById("track-card");
 const cover = document.getElementById("cover");
 const coverPlaceholder = document.getElementById("cover-placeholder");
@@ -23,12 +24,46 @@ const trackProgressFill = document.getElementById("track-progress-fill");
 const trackPosition = document.getElementById("track-position");
 const trackDuration = document.getElementById("track-duration");
 const versionWarning = document.getElementById("version-warning");
+const themeLabel = document.getElementById("theme-label");
+const themeStatus = document.getElementById("theme-status");
+const openTrackButton = document.getElementById("open-track");
+const themeNames = {
+  rose: "Rosa noche",
+  lavender: "Lavanda",
+  ocean: "Océano",
+  sunset: "Atardecer",
+  forest: "Bosque",
+  midnight: "Medianoche",
+  aurora: "Aurora",
+  cyber: "Cyber",
+  ember: "Brasas",
+  neon: "Neón",
+  synthwave: "Synthwave",
+  "corsair-rgb": "Corsair RGB"
+};
 
 let permissionState = "unknown";
 let appStatus = { connected: false, error: "", version: "" };
 let latestSnapshot = null;
+let latestTrackUrl = "";
+let themeCheckInFlight = false;
 
 document.getElementById("version").textContent = `EXT ${extensionVersion}`;
+
+function applyAppTheme(theme) {
+  const requestedTheme = String(theme || "").toLowerCase();
+  const hasTheme = Object.hasOwn(themeNames, requestedTheme);
+  const selectedTheme = hasTheme ? requestedTheme : "rose";
+  document.body.dataset.theme = selectedTheme;
+  themeLabel.textContent = themeNames[selectedTheme];
+  themeStatus.textContent = hasTheme ? "Sincronizado" : "Tema no disponible";
+  themeStatus.dataset.connected = String(hasTheme);
+}
+
+function setThemeWaiting(message) {
+  themeStatus.textContent = message;
+  themeStatus.dataset.connected = "false";
+}
 
 function showStatus(message, kind = "") {
   statusBox.textContent = message;
@@ -44,7 +79,27 @@ function setRow(row, valueElement, state, value) {
 
 function formatTime(seconds) {
   const totalSeconds = Math.max(0, Math.floor(Number(seconds) || 0));
-  return `${String(Math.floor(totalSeconds / 60)).padStart(2, "0")}:${String(totalSeconds % 60).padStart(2, "0")}`;
+  const minutes = Math.floor(totalSeconds / 60);
+  const secondsPart = String(totalSeconds % 60).padStart(2, "0");
+  if (totalSeconds >= 3600) {
+    return `${String(Math.floor(totalSeconds / 3600)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}:${secondsPart}`;
+  }
+  return `${String(minutes).padStart(2, "0")}:${secondsPart}`;
+}
+
+function safeSongUrl(value) {
+  if (typeof value !== "string" || value.length > 2048) return "";
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:"
+      && !url.username && !url.password
+      && /(^|\.)suno\.com$/i.test(url.hostname)
+      && /^\/song\/[^/?#]+/i.test(url.pathname)
+      ? `${url.origin}${url.pathname.match(/^\/song\/[^/?#]+/i)[0]}`
+      : "";
+  } catch {
+    return "";
+  }
 }
 
 async function readLoopbackPermission() {
@@ -81,10 +136,14 @@ function renderTrack(snapshot) {
   }
 
   if (!report?.hasTrack) {
+    latestTrackUrl = "";
+    openTrackButton.disabled = true;
     trackCard.hidden = true;
     return;
   }
 
+  latestTrackUrl = safeSongUrl(report.pageUrl);
+  openTrackButton.disabled = !latestTrackUrl;
   trackCard.hidden = false;
   trackTitle.textContent = report.title || "Canción desconocida";
   trackArtist.textContent = report.artist || "Artista desconocido";
@@ -129,6 +188,11 @@ function renderSnapshot(snapshot) {
 
   setRow(appRow, appStateText, appStatus.connected ? "ok" : (appStatus.error ? "bad" : "wait"),
     appStatus.connected ? `Conectada · v${appStatus.version || "?"}` : (appStatus.error ? "No responde" : "Sin comprobar"));
+  const bridgeConnected = !!bridge?.connected && bridgeFresh;
+  connectionSummary.textContent = appStatus.connected
+    ? (bridgeConnected ? "CONECTADO" : "APP ACTIVA")
+    : (appStatus.error ? "SIN CONEXIÓN" : "ESPERANDO");
+  connectionSummary.dataset.state = appStatus.connected ? (bridgeConnected ? "ok" : "wait") : "bad";
 
   const permissionLabel = permissionState === "granted" ? "Concedido"
     : permissionState === "denied" ? "Bloqueado"
@@ -197,6 +261,7 @@ async function checkAppHealth({ testWorker = false, silent = false } = {}) {
 
     healthReached = true;
     appStatus = { connected: true, error: "", version: String(health.version || "") };
+    applyAppTheme(health.theme);
     permissionState = await readLoopbackPermission();
 
     if (testWorker) {
@@ -213,6 +278,7 @@ async function checkAppHealth({ testWorker = false, silent = false } = {}) {
     const message = String(error?.message || error).slice(0, 200);
     permissionState = await readLoopbackPermission();
     if (!healthReached) appStatus = { connected: false, error: message, version: "" };
+    if (!healthReached) setThemeWaiting("App no conectada");
     await reportBridgeStatus(false, message);
     showStatus(healthReached
       ? `Ari, la app responde, pero falló el envío de la extensión. Detalle: ${message}`
@@ -220,6 +286,37 @@ async function checkAppHealth({ testWorker = false, silent = false } = {}) {
   } finally {
     if (!silent) connectButton.disabled = false;
     renderSnapshot(latestSnapshot);
+  }
+}
+
+async function syncThemeFromApp() {
+  if (permissionState !== "granted" || themeCheckInFlight) return;
+  themeCheckInFlight = true;
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 2200);
+  try {
+    const response = await fetch(LOCAL_HEALTH_URL, {
+      method: "GET",
+      mode: "cors",
+      cache: "no-store",
+      targetAddressSpace: "loopback",
+      signal: controller.signal
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const health = await response.json();
+    if (!health?.ok) throw new Error("Respuesta de SunoSync no válida");
+    appStatus = { connected: true, error: "", version: String(health.version || "") };
+    applyAppTheme(health.theme);
+    renderSnapshot(latestSnapshot);
+  } catch {
+    if (appStatus.connected) {
+      appStatus = { connected: false, error: "", version: "" };
+      setThemeWaiting("App no conectada");
+      renderSnapshot(latestSnapshot);
+    }
+  } finally {
+    window.clearTimeout(timeoutId);
+    themeCheckInFlight = false;
   }
 }
 
@@ -239,6 +336,10 @@ connectButton.addEventListener("click", async () => {
 
 document.getElementById("open-suno").addEventListener("click", () => {
   chrome.tabs.create({ url: "https://suno.com" });
+});
+
+openTrackButton.addEventListener("click", () => {
+  if (latestTrackUrl) chrome.tabs.create({ url: latestTrackUrl });
 });
 
 document.getElementById("copy-diagnosis").addEventListener("click", async event => {
@@ -268,9 +369,11 @@ document.getElementById("copy-diagnosis").addEventListener("click", async event 
 
 (async () => {
   permissionState = await readLoopbackPermission();
+  setThemeWaiting(permissionState === "granted" ? "Consultando app…" : "Conecta SunoSync");
   await refreshSnapshot();
   if (permissionState === "granted") await checkAppHealth({ silent: true });
   else renderPermissionPrompt();
   renderSnapshot(latestSnapshot);
   window.setInterval(refreshSnapshot, 1800);
+  window.setInterval(syncThemeFromApp, 5000);
 })();

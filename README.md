@@ -144,6 +144,11 @@ ArideevSunoPresence-Setup-x64-<versión>.exe.sha256
 
 Notas resumidas de las últimas versiones. El detalle completo está en cada [release](https://github.com/aariidev/DSsunoSync/releases).
 
+### v1.2.8 — Tu espacio privado y una extensión renovada
+- **🧭 SunoSync Connector renovado:** el popup adopta el tema activo de la aplicación y muestra la canción actual con acceso directo a Suno.
+- **📁 Proyectos:** organiza ideas con nombre, descripción, notas y enlace principal; se guardan localmente en tu usuario de Windows.
+- **🧰 Caja de herramientas:** convierte texto, genera códigos QR en PNG y crea plantillas de código editables para distintos lenguajes, todo en el equipo.
+
 ### v1.2.7 — Acabado final del reproductor
 - **🎨 Reproductor más limpio:** el indicador `EN ESPERA` / `EN VIVO` / `EN PAUSA` ya no tiene fondo y destaca solo con texto en negrita.
 - **🎵 Estado y duración claros:** el reproductor distingue reproducción y pausa, y muestra correctamente las horas en pistas largas.
