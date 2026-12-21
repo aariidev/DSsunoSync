@@ -1064,7 +1064,7 @@
                                                     <TextBlock x:Name="MenuNavProjectsCount" Grid.Column="2" Text="0" Foreground="#9A95A8" FontSize="9" VerticalAlignment="Center" Margin="5,0,2,0"/>
                                                 </Grid>
                                             </ToggleButton>
-                                            <ToggleButton x:Name="MenuNavTools" Style="{StaticResource MenuNavItemStyle}" Tag="Tools" Click="MenuNavItem_Click" ToolTip="Conversor, códigos QR y plantillas de código">
+                                            <ToggleButton x:Name="MenuNavTools" Style="{StaticResource MenuNavItemStyle}" Tag="Tools" Click="MenuNavItem_Click" ToolTip="Texto, JSON, hash, códigos QR y plantillas de código">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="27"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                                     <Path Data="{StaticResource IconGrid}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" VerticalAlignment="Center"/>
@@ -1250,7 +1250,7 @@
                                                         </Border>
                                                         <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">
                                                             <TextBlock Text="Caja de herramientas" Foreground="#F5F2F7" FontSize="12.5" FontWeight="SemiBold"/>
-                                                            <TextBlock Text="Texto · QR · código" Foreground="#9A95A8" FontSize="9.5" Margin="0,3,0,0"/>
+                                                            <TextBlock Text="Texto · JSON · QR · código" Foreground="#9A95A8" FontSize="9.5" Margin="0,3,0,0"/>
                                                         </StackPanel>
                                                         <TextBlock Grid.Column="2" Text="→" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,3,0"/>
                                                     </Grid>
@@ -1973,7 +1973,7 @@
                                     </StackPanel>
                                     <TextBlock x:Name="ProjectsCountText" Text="0 proyectos" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                 </Grid>
-                                <TextBlock Text="Reúne la descripción, las notas y el enlace principal de cada idea. Todo queda guardado localmente en este usuario." Style="{StaticResource DrawerBodyStyle}" Margin="0,11,0,0"/>
+                                <TextBlock Text="Busca, marca el estado y fija arriba lo que quieras tener a mano. Todo queda guardado localmente en este usuario." Style="{StaticResource DrawerBodyStyle}" Margin="0,11,0,0"/>
                                 <Button Style="{StaticResource DrawerPrimaryButtonStyle}" Click="NewProject_Click" Margin="0,12,0,0">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="＋" FontSize="15" FontWeight="Bold" Margin="0,0,7,0"/>
@@ -1982,11 +1982,23 @@
                                 </Button>
                             </StackPanel>
                         </Border>
+                        <Border Style="{StaticResource DrawerCardStyle}" Padding="12" Margin="0,9,0,0">
+                            <StackPanel>
+                                <TextBlock Text="BUSCAR" Foreground="#AAA4B1" FontSize="8.5" FontWeight="Bold" Margin="1,0,0,5"/>
+                                <TextBox x:Name="ProjectsSearchBox" MaxLength="80" Padding="10,8" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#F5F2F7" BorderBrush="{DynamicResource CardBorderBrush}" CaretBrush="{DynamicResource ThemeAccentStrongBrush}" ToolTip="Busca por nombre, descripción, notas o enlace" TextChanged="ProjectsSearchBox_TextChanged"/>
+                                <UniformGrid Columns="4" Margin="0,8,0,0">
+                                    <ToggleButton x:Name="ProjectFilterAll" Tag="Todos" IsChecked="True" Click="SelectProjectFilter_Click" Style="{StaticResource MenuNavItemStyle}" Content="Todos" Margin="0,0,3,0" Padding="6,8"/>
+                                    <ToggleButton x:Name="ProjectFilterIdea" Tag="Idea" Click="SelectProjectFilter_Click" Style="{StaticResource MenuNavItemStyle}" Content="Idea" Margin="3,0" Padding="6,8"/>
+                                    <ToggleButton x:Name="ProjectFilterProgress" Tag="En curso" Click="SelectProjectFilter_Click" Style="{StaticResource MenuNavItemStyle}" Content="En curso" Margin="3,0" Padding="6,8"/>
+                                    <ToggleButton x:Name="ProjectFilterReady" Tag="Listo" Click="SelectProjectFilter_Click" Style="{StaticResource MenuNavItemStyle}" Content="Listo" Margin="3,0,0,0" Padding="6,8"/>
+                                </UniformGrid>
+                            </StackPanel>
+                        </Border>
                         <Border x:Name="ProjectsEmptyState" Style="{StaticResource DrawerCardStyle}" Padding="18" Margin="0,9,0,0">
                             <StackPanel HorizontalAlignment="Center">
                                 <Path Data="{StaticResource IconFolder}" Style="{StaticResource IconPathStyle}" Width="26" Height="26" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Todavía no hay proyectos" Foreground="#F5F2F7" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10,0,0"/>
-                                <TextBlock Text="Crea uno para empezar a ordenar tus ideas, notas y enlaces." Foreground="#9A95A8" FontSize="10" TextWrapping="Wrap" TextAlignment="Center" Margin="0,5,0,0"/>
+                                <TextBlock x:Name="ProjectsEmptyTitle" Text="Todavía no hay proyectos" Foreground="#F5F2F7" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                                <TextBlock x:Name="ProjectsEmptyBody" Text="Crea uno para empezar a ordenar tus ideas, notas y enlaces." Foreground="#9A95A8" FontSize="10" TextWrapping="Wrap" TextAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
                         </Border>
                         <ItemsControl x:Name="ProjectsItemsList" Margin="0,1,0,0">
@@ -1997,7 +2009,11 @@
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                 <TextBlock Text="{Binding Name}" Foreground="#F7F4FA" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding UpdatedLabel}" Foreground="#817B8A" FontSize="8.5" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="Fijado" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="8.5" FontWeight="Bold" Margin="8,0,0,0" Visibility="{Binding IsPinned, Converter={StaticResource BoolToVisibility}}"/>
+                                                    <TextBlock Text="{Binding Status}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="8.5" FontWeight="Bold" Margin="8,0,0,0"/>
+                                                    <TextBlock Text="{Binding UpdatedLabel}" Foreground="#817B8A" FontSize="8.5" Margin="8,0,0,0"/>
+                                                </StackPanel>
                                                 </Grid>
                                                 <TextBlock Text="{Binding Description}" Foreground="#AAA4B1" FontSize="10" TextWrapping="Wrap" MaxHeight="60" Margin="0,6,0,0"/>
                                                 <TextBlock Text="{Binding NotesPreview}" Foreground="#C6BECC" FontSize="9.5" TextWrapping="Wrap" MaxHeight="52" Margin="0,7,0,0" Visibility="{Binding HasNotes, Converter={StaticResource BoolToVisibility}}"/>
@@ -2014,6 +2030,18 @@
                                                 </Button>
                                                 <Button Grid.Column="4" Tag="{Binding}" Click="DeleteProject_Click" Style="{StaticResource DrawerSubtleButtonStyle}" Foreground="#E6A3AF">
                                                     <TextBlock Text="Eliminar"/>
+                                                </Button>
+                                            </Grid>
+                                            <Grid Margin="0,6,0,0">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="6"/><ColumnDefinition Width="*"/><ColumnDefinition Width="6"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                <Button Tag="{Binding}" Click="ToggleProjectPin_Click" Style="{StaticResource DrawerSubtleButtonStyle}" ToolTip="Muestra este proyecto al principio de la lista">
+                                                    <TextBlock Text="{Binding PinActionLabel}"/>
+                                                </Button>
+                                                <Button Grid.Column="2" Tag="{Binding}" Click="DuplicateProject_Click" Style="{StaticResource DrawerSubtleButtonStyle}" ToolTip="Crea una copia con un identificador nuevo">
+                                                    <TextBlock Text="Duplicar"/>
+                                                </Button>
+                                                <Button Grid.Column="4" Tag="{Binding}" Click="CopyProjectNotes_Click" Style="{StaticResource DrawerSubtleButtonStyle}" IsEnabled="{Binding HasNotes}" ToolTip="Copia las notas al portapapeles">
+                                                    <TextBlock Text="Copiar notas"/>
                                                 </Button>
                                             </Grid>
                                         </StackPanel>
@@ -2035,7 +2063,7 @@
                                         <TextBlock Text="Caja de herramientas" Foreground="#F7F4FA" FontSize="15" FontWeight="SemiBold" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </StackPanel>
-                                <TextBlock Text="Pequeñas utilidades que funcionan en tu equipo, sin enviar tu contenido a servicios externos." Style="{StaticResource DrawerBodyStyle}" Margin="0,11,0,0"/>
+                                <TextBlock Text="Texto, JSON, Base64, recuento, hash, códigos QR y plantillas. Todo se queda en este equipo." Style="{StaticResource DrawerBodyStyle}" Margin="0,11,0,0"/>
                             </StackPanel>
                         </Border>
                         <UniformGrid Columns="3" Margin="0,9,0,0">
@@ -2048,8 +2076,9 @@
                             <Border Style="{StaticResource DrawerCardStyle}" Padding="14">
                                 <StackPanel>
                                     <TextBlock Text="CONVERSOR DE TEXTO" Style="{StaticResource DrawerEyebrowStyle}"/>
-                                    <TextBlock Text="Transforma texto al instante; el contenido permanece en esta ventana." Style="{StaticResource DrawerBodyStyle}" Margin="0,5,0,10"/>
-                                    <TextBox x:Name="ToolInputText" MinHeight="100" MaxLength="20000" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="10" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#F5F2F7" BorderBrush="{DynamicResource CardBorderBrush}" CaretBrush="{DynamicResource ThemeAccentStrongBrush}" ToolTip="Escribe o pega el texto que quieres transformar"/>
+                                    <TextBlock Text="Mayúsculas, JSON, Base64, recuento y SHA-256. El contenido permanece en esta ventana." Style="{StaticResource DrawerBodyStyle}" Margin="0,5,0,10"/>
+                                    <TextBox x:Name="ToolInputText" MinHeight="100" MaxLength="20000" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="10" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#F5F2F7" BorderBrush="{DynamicResource CardBorderBrush}" CaretBrush="{DynamicResource ThemeAccentStrongBrush}" ToolTip="Escribe o pega el texto que quieres transformar" TextChanged="ToolInputText_TextChanged"/>
+                                    <TextBlock x:Name="ToolTextStats" Text="0 caracteres · 0 palabras · 0 líneas" Foreground="#817B8A" FontSize="9" Margin="1,6,0,0"/>
                                     <Grid Margin="0,9,0,0">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <ComboBox x:Name="TextOperationBox" SelectedIndex="0" Padding="9,7">
@@ -2059,10 +2088,16 @@
                                             <ComboBoxItem Content="Limpiar espacios"/>
                                             <ComboBoxItem Content="Ordenar líneas"/>
                                             <ComboBoxItem Content="Convertir a slug"/>
+                                            <ComboBoxItem Content="Formatear JSON"/>
+                                            <ComboBoxItem Content="Codificar Base64"/>
+                                            <ComboBoxItem Content="Decodificar Base64"/>
+                                            <ComboBoxItem Content="Contar texto"/>
+                                            <ComboBoxItem Content="Hash SHA-256"/>
                                         </ComboBox>
                                         <Button Grid.Column="2" Content="Convertir" Click="ConvertText_Click" Style="{StaticResource DrawerPrimaryButtonStyle}"/>
                                     </Grid>
                                     <TextBox x:Name="ToolOutputText" MinHeight="100" MaxHeight="240" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="10" Background="#14121B" Foreground="#DCD6E3" BorderBrush="{DynamicResource CardBorderBrush}" Margin="0,9,0,0"/>
+                                    <TextBlock x:Name="ToolTextStatus" Text="Nada de este texto sale de la aplicación." Style="{StaticResource DrawerBodyStyle}" Margin="1,8,0,0"/>
                                     <Button Content="Copiar resultado" Click="CopyToolOutput_Click" Style="{StaticResource DrawerSubtleButtonStyle}" HorizontalAlignment="Right" Margin="0,8,0,0"/>
                                 </StackPanel>
                             </Border>

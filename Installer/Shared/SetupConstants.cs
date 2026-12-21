@@ -20,6 +20,7 @@ internal static class SetupConstants
 
     public const string StartupRunValueName = "Arideev Suno Presence";
     public const string RunRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    public const string StartupApprovedRunPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
     public const string UninstallRegistryRoot = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
     public const string NewUninstallKeyName = UninstallRegistryRoot + @"\ArideevSunoSync";
     public const string LegacyUninstallKeyName = UninstallRegistryRoot + @"\{A2E3149B-DB2A-4B5A-A30E-0A2D3E0E0200}_is1";

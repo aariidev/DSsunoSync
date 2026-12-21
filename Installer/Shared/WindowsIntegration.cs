@@ -280,19 +280,39 @@ internal static class WindowsIntegration
     {
         try
         {
+            var removed = false;
             using (var key = Registry.CurrentUser.OpenSubKey(SetupConstants.RunRegistryPath, true))
             {
                 if (key == null) return;
                 var value = key.GetValue(SetupConstants.StartupRunValueName) as string;
-                if (string.IsNullOrWhiteSpace(value)) return;
-                var path = ExtractExecutablePath(value);
-                if (!string.IsNullOrEmpty(path) && IsPathInsideDirectory(path, installDir))
-                    key.DeleteValue(SetupConstants.StartupRunValueName, false);
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    removed = true;
+                }
+                else
+                {
+                    var path = ExtractExecutablePath(value);
+                    if (!string.IsNullOrEmpty(path) && IsPathInsideDirectory(path, installDir))
+                    {
+                        key.DeleteValue(SetupConstants.StartupRunValueName, false);
+                        removed = true;
+                    }
+                }
             }
+            if (removed) RemoveStartupApproval();
         }
         catch (Exception ex)
         {
             SetupLog.Write("No se pudo quitar el inicio automático: " + ex.Message);
+        }
+    }
+
+    private static void RemoveStartupApproval()
+    {
+        using (var approved = Registry.CurrentUser.OpenSubKey(SetupConstants.StartupApprovedRunPath, true))
+        {
+            if (approved == null) return;
+            approved.DeleteValue(SetupConstants.StartupRunValueName, false);
         }
     }
 

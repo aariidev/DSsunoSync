@@ -20,6 +20,8 @@ public partial class ProjectEditorWindow : Window
                 Description = project.Description,
                 Notes = project.Notes,
                 Link = project.Link,
+                Status = project.Status,
+                IsPinned = project.IsPinned,
                 CreatedAt = project.CreatedAt,
                 UpdatedAt = project.UpdatedAt
             };
@@ -31,6 +33,12 @@ public partial class ProjectEditorWindow : Window
         }
 
         NameBox.Text = _original.Name;
+        StatusBox.SelectedIndex = _original.Status switch
+        {
+            PrivateProject.InProgressStatus => 1,
+            PrivateProject.ReadyStatus => 2,
+            _ => 0
+        };
         DescriptionBox.Text = _original.Description;
         LinkBox.Text = _original.Link;
         NotesBox.Text = _original.Notes;
@@ -66,6 +74,13 @@ public partial class ProjectEditorWindow : Window
             Description = DescriptionBox.Text.Trim(),
             Notes = NotesBox.Text.Trim(),
             Link = link,
+            Status = StatusBox.SelectedIndex switch
+            {
+                1 => PrivateProject.InProgressStatus,
+                2 => PrivateProject.ReadyStatus,
+                _ => PrivateProject.IdeaStatus
+            },
+            IsPinned = _original.IsPinned,
             CreatedAt = _original.CreatedAt,
             UpdatedAt = DateTimeOffset.UtcNow
         };

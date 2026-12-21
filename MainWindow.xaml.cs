@@ -32,6 +32,8 @@ public partial class MainWindow : Window
 
     private const string StartupValueName = "Arideev Suno Presence";
     private const string StartInBackgroundArgument = "--background";
+    private const string StartupApprovedPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    private static readonly byte[] EnabledStartupApproval = [0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     private const string CorsairRgbThemeName = "corsair-rgb";
     private static readonly string ExclusiveDeveloperDiscordUserId =
         Environment.GetEnvironmentVariable("SUNOSYNC_DEVELOPER_DISCORD_USER_ID", EnvironmentVariableTarget.User)?.Trim() ?? "";
@@ -102,6 +104,7 @@ public partial class MainWindow : Window
     private string? _lastErrorNotification;
     private DateTimeOffset _lastErrorNotificationAt = DateTimeOffset.MinValue;
     private byte[]? _generatedQrBytes;
+    private string _projectStatusFilter = "Todos";
     private AppSettings _settings = new();
     private static readonly byte[] SunoApiKeyEntropy = Encoding.UTF8.GetBytes("ArideevSunoPresence.SunoAPI.org.v1");
     private sealed record ThemePalette(
@@ -222,11 +225,7 @@ public partial class MainWindow : Window
         _loadingSettings = false;
         ApplyTheme(_settings.Theme);
         InitializeTray();
-        if (_startInBackground)
-        {
-            WindowState = WindowState.Minimized;
-            ShowInTaskbar = false;
-        }
+        TrySyncStartupRegistration();
         DiscordStatus.Text = "Pendiente de prueba";
         BrowserStatus.Text = "Abre Suno y recarga la pestaña";
         BrowserDiagnostics.Text = "Esperando datos de Media Session y del reproductor.";
@@ -258,7 +257,14 @@ public partial class MainWindow : Window
         _retryTimer.Start();
         Loaded += async (_, _) =>
         {
-            if (_startInBackground) Hide();
+            if (_startInBackground)
+            {
+                // Minimizar antes de mostrar la ventana hace que Windows cierre el proceso
+                // al iniciar sesión. Ocultarla ya cargada la deja en la bandeja.
+                WindowState = WindowState.Normal;
+                ShowInTaskbar = false;
+                Hide();
+            }
             else AnimateMainWindowIn();
             RenderCachedSunoNotifications();
             _ = CheckForUpdatesAsync(_updateCheckCancellation.Token, automatic: true);
@@ -842,13 +848,13 @@ public partial class MainWindow : Window
 
         void OpenTraySection(DrawerSection section)
         {
-            if (!IsVisible || _startInBackground) ShowFromTray();
+            if (!IsVisible) ShowFromTray();
             OpenMenuScreen(section, toggle: false);
         }
 
         void ReturnToPlayerFromTray()
         {
-            if (!IsVisible || _startInBackground) ShowFromTray();
+            if (!IsVisible) ShowFromTray();
             if (_menuScreenOpen && !_menuScreenAnimating) CloseMenuScreen();
         }
 
@@ -2130,14 +2136,14 @@ public partial class MainWindow : Window
         _lastUpdateNotificationVersion = version;
         var notification = new UpdateNotificationWindow(version, GetCurrentAppVersionText());
         if (!await notification.ShowAsync()) return;
-        if (!IsVisible || _startInBackground) ShowFromTray();
+        if (!IsVisible) ShowFromTray();
         await PromptToInstallReadyUpdateAsync(version, releaseNotes);
     }
 
     private async Task PromptToInstallReadyUpdateAsync(string version, string? releaseNotes)
     {
         if (_pendingUpdateInstaller is null || !File.Exists(_pendingUpdateInstaller)) return;
-        if (!IsVisible || _startInBackground) ShowFromTray();
+        if (!IsVisible) ShowFromTray();
 
         var prompt = new UpdatePromptWindow(version, releaseNotes, GetCurrentAppVersionText()) { Owner = this };
         var accepted = prompt.ShowDialog() == true;
@@ -2242,6 +2248,18 @@ public partial class MainWindow : Window
         UpdateStartupRegistration(_settings.StartWithWindows);
     }
 
+    private void TrySyncStartupRegistration()
+    {
+        try
+        {
+            UpdateStartupRegistration(_settings.StartWithWindows);
+        }
+        catch (Exception ex)
+        {
+            SetAnimatedText(LogText, $"No se pudo aplicar el inicio con Windows: {ex.Message}");
+        }
+    }
+
     private static void UpdateStartupRegistration(bool enabled)
     {
         using var runKey = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true)
@@ -2249,13 +2267,72 @@ public partial class MainWindow : Window
         if (!enabled)
         {
             runKey.DeleteValue(StartupValueName, throwOnMissingValue: false);
+            SetStartupApproved(enabled: false);
             return;
         }
 
-        var executablePath = Environment.ProcessPath;
-        if (string.IsNullOrWhiteSpace(executablePath))
-            throw new InvalidOperationException("No se pudo determinar la ruta de la aplicación para iniciar con Windows.");
-        runKey.SetValue(StartupValueName, $"\"{executablePath}\" {StartInBackgroundArgument}", RegistryValueKind.String);
+        var executablePath = ResolveStartupExecutablePath();
+        var command = $"\"{executablePath}\" {StartInBackgroundArgument}";
+        var current = runKey.GetValue(StartupValueName) as string;
+        if (!string.Equals(current, command, StringComparison.OrdinalIgnoreCase))
+            runKey.SetValue(StartupValueName, command, RegistryValueKind.String);
+        SetStartupApproved(enabled: true);
+    }
+
+    private static void SetStartupApproved(bool enabled)
+    {
+        using var approvedKey = Registry.CurrentUser.CreateSubKey(StartupApprovedPath, writable: true);
+        if (approvedKey is null) return;
+        if (!enabled)
+        {
+            approvedKey.DeleteValue(StartupValueName, throwOnMissingValue: false);
+            return;
+        }
+
+        // Windows ignora la clave Run si el primer byte es 03 (desactivado en el Administrador de tareas).
+        if (approvedKey.GetValue(StartupValueName) is byte[] current && current.Length > 0 && current[0] == 0x02)
+            return;
+        approvedKey.SetValue(StartupValueName, EnabledStartupApproval, RegistryValueKind.Binary);
+    }
+
+    private static string ResolveStartupExecutablePath()
+    {
+        foreach (var candidate in EnumerateStartupExecutableCandidates())
+        {
+            if (IsLaunchableExecutable(candidate))
+                return Path.GetFullPath(candidate!);
+        }
+
+        throw new InvalidOperationException("No se pudo determinar la ruta de la aplicación para iniciar con Windows.");
+    }
+
+    private static IEnumerable<string?> EnumerateStartupExecutableCandidates()
+    {
+        yield return Environment.ProcessPath;
+        string? modulePath = null;
+        try { modulePath = Process.GetCurrentProcess().MainModule?.FileName; }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { }
+        yield return modulePath;
+
+        using var installKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\ArideevSunoSync");
+        var location = (installKey?.GetValue("InstallLocation") as string ?? "").Trim().Trim('"');
+        if (location.Length > 0)
+            yield return Path.Combine(location, "ArideevSunoPresence.exe");
+    }
+
+    private static bool IsLaunchableExecutable(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.Contains('"', StringComparison.Ordinal)) return false;
+        string full;
+        try { full = Path.GetFullPath(path); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+        if (!File.Exists(full) || !full.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return false;
+        if (string.Equals(Path.GetFileName(full), "dotnet.exe", StringComparison.OrdinalIgnoreCase)) return false;
+
+        var tempRoot = Path.GetFullPath(Path.GetTempPath());
+        var extractionMarker = $"{Path.DirectorySeparatorChar}.net{Path.DirectorySeparatorChar}";
+        return !full.StartsWith(tempRoot, StringComparison.OrdinalIgnoreCase)
+            || !full.Contains(extractionMarker, StringComparison.OrdinalIgnoreCase);
     }
 
     private async void SaveButton_Click(object sender, RoutedEventArgs e)
@@ -2576,7 +2653,7 @@ public partial class MainWindow : Window
         var action = await popup.ShowAsync();
         if (action == SunoPopupAction.OpenNotifications)
         {
-            if (!IsVisible || _startInBackground) ShowFromTray();
+            if (!IsVisible) ShowFromTray();
             OpenMenuScreen(DrawerSection.Notifications, toggle: false);
         }
     }
@@ -2965,6 +3042,88 @@ public partial class MainWindow : Window
         SaveProjects(previousProjects);
     }
 
+    private void ToggleProjectPin_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: PrivateProject project }) return;
+        var index = _settings.Projects.FindIndex(item => string.Equals(item.Id, project.Id, StringComparison.Ordinal));
+        if (index < 0) return;
+
+        var previousProjects = _settings.Projects.ToList();
+        var updated = new PrivateProject
+        {
+            Id = project.Id,
+            Name = project.Name,
+            Description = project.Description,
+            Notes = project.Notes,
+            Link = project.Link,
+            Status = project.Status,
+            IsPinned = !project.IsPinned,
+            CreatedAt = project.CreatedAt,
+            UpdatedAt = project.UpdatedAt
+        };
+        _settings.Projects[index] = updated;
+        if (!SaveProjects(previousProjects)) return;
+        SetAnimatedText(LogText, updated.IsPinned
+            ? $"«{project.Name}» queda fijado arriba."
+            : $"«{project.Name}» ya no está fijado.");
+    }
+
+    private void DuplicateProject_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: PrivateProject project }) return;
+        if (_settings.Projects.Count >= MaximumPrivateProjects)
+        {
+            System.Windows.MessageBox.Show($"Puedes guardar hasta {MaximumPrivateProjects} proyectos.", "SunoSync · Proyectos", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        const string suffix = " (copia)";
+        var baseName = project.Name.Trim();
+        var name = baseName.Length + suffix.Length <= 64
+            ? baseName + suffix
+            : baseName[..(64 - suffix.Length)].TrimEnd() + suffix;
+        var copy = new PrivateProject
+        {
+            Name = name,
+            Description = project.Description,
+            Notes = project.Notes,
+            Link = project.Link,
+            Status = project.Status,
+            IsPinned = false
+        };
+        var previousProjects = _settings.Projects.ToList();
+        _settings.Projects.Add(copy);
+        if (!SaveProjects(previousProjects)) return;
+        SetAnimatedText(LogText, $"Copia creada: «{name}».");
+    }
+
+    private void CopyProjectNotes_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: PrivateProject project } || string.IsNullOrWhiteSpace(project.Notes)) return;
+        try
+        {
+            System.Windows.Clipboard.SetText(project.Notes);
+            SetAnimatedText(LogText, "Notas copiadas al portapapeles.");
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show($"No se pudieron copiar las notas: {ex.Message}", "SunoSync · Proyectos", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void ProjectsSearchBox_TextChanged(object sender, TextChangedEventArgs e) => RefreshProjectsPage();
+
+    private void SelectProjectFilter_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Primitives.ToggleButton { Tag: string filter }) return;
+        _projectStatusFilter = filter;
+        ProjectFilterAll.IsChecked = filter == "Todos";
+        ProjectFilterIdea.IsChecked = filter == PrivateProject.IdeaStatus;
+        ProjectFilterProgress.IsChecked = filter == PrivateProject.InProgressStatus;
+        ProjectFilterReady.IsChecked = filter == PrivateProject.ReadyStatus;
+        RefreshProjectsPage();
+    }
+
     private void OpenProjectLink_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: PrivateProject project }
@@ -3013,30 +3172,64 @@ public partial class MainWindow : Window
         return editor;
     }
 
-    private void SaveProjects(List<PrivateProject> previousProjects)
+    private bool SaveProjects(List<PrivateProject> previousProjects)
     {
         try
         {
             SaveSettings();
             SetAnimatedText(LogText, "Proyectos guardados en este equipo.");
+            return true;
         }
         catch (Exception ex)
         {
             _settings.Projects = previousProjects;
             System.Windows.MessageBox.Show($"No se pudieron guardar los proyectos: {ex.Message}", "SunoSync · Proyectos", MessageBoxButton.OK, MessageBoxImage.Error);
+            return false;
         }
-        RefreshProjectsPage();
+        finally
+        {
+            RefreshProjectsPage();
+        }
     }
 
     private void RefreshProjectsPage()
     {
         var projects = _settings.Projects ?? new List<PrivateProject>();
         var count = projects.Count;
+        var query = ProjectsSearchBox?.Text.Trim() ?? "";
+        var filtered = projects.Where(project => ProjectMatches(project, query, _projectStatusFilter))
+            .OrderByDescending(project => project.IsPinned)
+            .ThenByDescending(project => project.UpdatedAt)
+            .ToList();
         ProjectsCountText.Text = $"{count} {(count == 1 ? "proyecto" : "proyectos")}";
         MenuNavProjectsCount.Text = count.ToString(CultureInfo.InvariantCulture);
         HomeProjectsCountText.Text = count == 0 ? "Aún no tienes proyectos" : $"{count} {(count == 1 ? "proyecto guardado" : "proyectos guardados")}";
-        ProjectsEmptyState.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        ProjectsItemsList.ItemsSource = projects.OrderByDescending(project => project.UpdatedAt).ToList();
+        var showingEmpty = filtered.Count == 0;
+        ProjectsEmptyState.Visibility = showingEmpty ? Visibility.Visible : Visibility.Collapsed;
+        if (showingEmpty && count > 0)
+        {
+            ProjectsEmptyTitle.Text = "Ningún proyecto coincide";
+            ProjectsEmptyBody.Text = "Prueba con otra búsqueda o vuelve a Todos.";
+        }
+        else if (showingEmpty)
+        {
+            ProjectsEmptyTitle.Text = "Todavía no hay proyectos";
+            ProjectsEmptyBody.Text = "Crea uno para empezar a ordenar tus ideas, notas y enlaces.";
+        }
+        ProjectsItemsList.ItemsSource = filtered;
+    }
+
+    private static bool ProjectMatches(PrivateProject project, string query, string statusFilter)
+    {
+        if (statusFilter is PrivateProject.IdeaStatus or PrivateProject.InProgressStatus or PrivateProject.ReadyStatus
+            && !string.Equals(project.Status, statusFilter, StringComparison.Ordinal))
+            return false;
+        if (query.Length == 0) return true;
+        return project.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+            || project.Description.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+            || project.Notes.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+            || project.Link.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+            || project.Status.Contains(query, StringComparison.CurrentCultureIgnoreCase);
     }
 
     private void SelectToolTab_Click(object sender, RoutedEventArgs e)
@@ -3050,22 +3243,76 @@ public partial class MainWindow : Window
         ToolCodePanel.Visibility = tab == "Code" ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private void ToolInputText_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (ToolTextStats is null) return;
+        ToolTextStats.Text = DescribeTextCounts(ToolInputText.Text);
+    }
+
     private void ConvertText_Click(object sender, RoutedEventArgs e)
     {
         var input = ToolInputText.Text;
         var operation = (TextOperationBox.SelectedItem as ComboBoxItem)?.Content?.ToString();
-        ToolOutputText.Text = operation switch
+        if (operation is "Formatear JSON" or "Codificar Base64" or "Decodificar Base64" or "Hash SHA-256"
+            && input.Length == 0)
         {
-            "MAYÚSCULAS" => input.ToUpperInvariant(),
-            "minúsculas" => input.ToLowerInvariant(),
-            "Tipo título" => CultureInfo.CurrentCulture.TextInfo.ToTitleCase(input.ToLower(CultureInfo.CurrentCulture)),
-            "Limpiar espacios" => string.Join(Environment.NewLine, input.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')
-                .Select(line => string.Join(" ", line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))),
-            "Ordenar líneas" => string.Join(Environment.NewLine, input.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')
-                .OrderBy(line => line, StringComparer.CurrentCultureIgnoreCase)),
-            "Convertir a slug" => CreateSlug(input),
-            _ => input
-        };
+            ToolOutputText.Clear();
+            ToolTextStatus.Text = "Escribe o pega texto antes de convertir.";
+            return;
+        }
+
+        try
+        {
+            ToolOutputText.Text = operation switch
+            {
+                "MAYÚSCULAS" => input.ToUpperInvariant(),
+                "minúsculas" => input.ToLowerInvariant(),
+                "Tipo título" => CultureInfo.CurrentCulture.TextInfo.ToTitleCase(input.ToLower(CultureInfo.CurrentCulture)),
+                "Limpiar espacios" => string.Join(Environment.NewLine, input.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')
+                    .Select(line => string.Join(" ", line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))),
+                "Ordenar líneas" => string.Join(Environment.NewLine, input.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')
+                    .OrderBy(line => line, StringComparer.CurrentCultureIgnoreCase)),
+                "Convertir a slug" => CreateSlug(input),
+                "Formatear JSON" => FormatJson(input),
+                "Codificar Base64" => Convert.ToBase64String(Encoding.UTF8.GetBytes(input)),
+                "Decodificar Base64" => DecodeBase64Text(input),
+                "Contar texto" => DescribeTextCounts(input).Replace(" · ", Environment.NewLine, StringComparison.Ordinal),
+                "Hash SHA-256" => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input))).ToLowerInvariant(),
+                _ => input
+            };
+            ToolTextStatus.Text = "Listo. Este resultado no sale de la aplicación.";
+        }
+        catch (JsonException)
+        {
+            ToolOutputText.Clear();
+            ToolTextStatus.Text = "Ese texto no es JSON válido.";
+        }
+        catch (FormatException)
+        {
+            ToolOutputText.Clear();
+            ToolTextStatus.Text = "Ese texto no es Base64 válido.";
+        }
+    }
+
+    private static string FormatJson(string input)
+    {
+        using var document = JsonDocument.Parse(input);
+        return JsonSerializer.Serialize(document.RootElement, new JsonSerializerOptions { WriteIndented = true });
+    }
+
+    private static string DecodeBase64Text(string input)
+    {
+        var compact = new string(input.Where(character => !char.IsWhiteSpace(character)).ToArray());
+        return Encoding.UTF8.GetString(Convert.FromBase64String(compact));
+    }
+
+    private static string DescribeTextCounts(string input)
+    {
+        var characters = input.Length;
+        var withoutSpaces = input.Count(character => !char.IsWhiteSpace(character));
+        var words = input.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+        var lines = input.Length == 0 ? 0 : input.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').Length;
+        return $"{characters} caracteres · {withoutSpaces} sin espacios · {words} palabras · {lines} líneas";
     }
 
     private static string CreateSlug(string value)
@@ -3525,8 +3772,8 @@ public partial class MainWindow : Window
             DrawerSection.Functions => ("Más funciones", "SUNOSYNC  /  ATAJOS", "Accesos útiles y herramientas rápidas.", "IconGrid", false),
             DrawerSection.About => ("Aarideev About", "AARIDEEV  /  PROYECTOS", "Repositorios y documentación.", "IconAarideev", false),
             DrawerSection.Developer => ("Ari Dev Tools", "ARI DEVELOPER  /  PRIVADO", "Herramientas exclusivas de desarrollador.", "IconTerminal", true),
-            DrawerSection.Projects => ("Proyectos", "MI ESPACIO PRIVADO", "Tus ideas, notas y enlaces en un solo lugar.", "IconFolder", false),
-            DrawerSection.Tools => ("Caja de herramientas", "MI ESPACIO PRIVADO", "Conversor de texto, códigos QR y plantillas de código.", "IconGrid", false),
+            DrawerSection.Projects => ("Proyectos", "MI ESPACIO PRIVADO", "Busca, ordena y fija tus ideas en este equipo.", "IconFolder", false),
+            DrawerSection.Tools => ("Caja de herramientas", "MI ESPACIO PRIVADO", "Texto, JSON, hash, códigos QR y plantillas de código.", "IconGrid", false),
             _ => ("Configuración", "PERSONALIZA TU PRESENCIA", "Discord, notificaciones y plantillas.", "IconSettings", false)
         };
 
