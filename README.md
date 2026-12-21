@@ -48,6 +48,14 @@ Opcionalmente puedes activar letras palabra a palabra con [SunoAPI.org](https://
 
 Descarga el instalador x64 desde [Releases](https://github.com/aariidev/DSsunoSync/releases/latest) y ejecútalo.
 
+También puedes instalar la versión empaquetada **MSIX**. Descarga `ArideevSunoPresence-x64-<versión>.msix` y `Install-Msix.ps1` en la misma carpeta, y ejecuta:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Install-Msix.ps1
+```
+
+El script pide elevación una vez para confiar en el certificado `CN=aarideev` y registra el paquete. La app MSIX aparece con el editor `aarideev` en el Administrador de tareas. Para desinstalarla: `Get-AppxPackage Arideev.SunoSync | Remove-AppxPackage`.
+
 | Componente | Requisito |
 |:---|:---|
 | Sistema | Windows 10 / 11 (x64) |
@@ -131,11 +139,13 @@ Si hay versión nueva:
 
 El instalador verificado se conserva en la caché local y se reutiliza si la app se reinicia antes de instalar. El instalador detecta instalaciones previas, evita downgrades y cierra la copia en ejecución si hace falta.
 
-Checksums publicados junto al instalador:
+Checksums publicados junto al instalador y al MSIX:
 
 ```text
 ArideevSunoPresence-Setup-x64-<versión>.exe
 ArideevSunoPresence-Setup-x64-<versión>.exe.sha256
+ArideevSunoPresence-x64-<versión>.msix
+ArideevSunoPresence-x64-<versión>.msix.sha256
 ```
 
 ---
@@ -143,6 +153,10 @@ ArideevSunoPresence-Setup-x64-<versión>.exe.sha256
 ## Changelog & Bugfixes
 
 Notas resumidas de las últimas versiones. El detalle completo está en cada [release](https://github.com/aariidev/DSsunoSync/releases).
+
+### v1.3.3 — Paquete MSIX
+- Se publica `ArideevSunoPresence-x64-<versión>.msix` firmado con el certificado de `aarideev`, con identidad de paquete `Arideev.SunoSync` y editor `aarideev` para Windows.
+- Se incluye `Install-Msix.ps1` para confiar en el certificado e instalar el MSIX con elevación.
 
 ### v1.3.2 — Confianza del certificado en el instalador
 - El instalador agrega el certificado público de firma de `aarideev` a `CurrentUser\Root` y `CurrentUser\TrustedPublisher`, y lo quita al desinstalar, para que Windows confíe en la firma autofirmada de SunoSync.
@@ -294,6 +308,9 @@ Necesitas:
 
 # Solo la app
 .\Scripts\Build-Windows.ps1 -SkipInstaller
+
+# MSIX (requiere publish\SunoSync.exe)
+.\Scripts\Build-Msix.ps1
 ```
 
 Salida típica:
@@ -301,9 +318,10 @@ Salida típica:
 ```text
 publish\SunoSync.exe
 dist\ArideevSunoPresence-Setup-x64-<versión>.exe
+dist\ArideevSunoPresence-x64-<versión>.msix
 ```
 
-No requiere Inno Setup: el instalador WPF usa la identidad visual de SunoSync, administra accesos directos y registro de desinstalación, y migra instalaciones anteriores.
+El MSIX requiere Windows SDK (`makeappx.exe`). Para firmarlo localmente se puede pasar `-SignToolPath` y `-SigningThumbprint`; el workflow de release lo firma automáticamente. No requiere Inno Setup: el instalador WPF usa la identidad visual de SunoSync, administra accesos directos y registro de desinstalación, y migra instalaciones anteriores.
 
 ### Firma de releases (opcional)
 
@@ -312,7 +330,7 @@ En `Settings → Secrets and variables → Actions`:
 - `WINDOWS_SIGNING_PFX_BASE64`
 - `WINDOWS_SIGNING_PFX_PASSWORD`
 
-Si están, el workflow firma la app, el desinstalador integrado y el instalador con SHA-256. Si no, publica unsigned con aviso en el log.
+Si están, el workflow firma la app, el desinstalador integrado, el instalador y el MSIX con SHA-256. Si no, el workflow falla para evitar publicar binarios sin firmar.
 
 ---
 

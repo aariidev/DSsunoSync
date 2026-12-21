@@ -31,7 +31,7 @@ jobs:
         shell: pwsh
         run: .\Scripts\Build-Windows.ps1 -SkipInstaller
 
-      - name: Build WPF installer and sign binaries
+      - name: Build WPF installer, MSIX and sign binaries
         shell: pwsh
         env:
           SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
@@ -86,6 +86,16 @@ jobs:
                 $installerSignature.SignerCertificate.Subject -notmatch "CN=aarideev") {
               throw "The installer signature is not valid or is not issued to aarideev."
             }
+
+            .\Scripts\Build-Msix.ps1 -Runtime "win-x64" -SignToolPath $signtool.FullName -SigningThumbprint $signingThumbprint
+
+            $msix = Join-Path $env:GITHUB_WORKSPACE "dist\ArideevSunoPresence-x64-$releaseVersion.msix"
+            $msixSignature = Get-AuthenticodeSignature -FilePath $msix
+            if ($msixSignature.Status -notin $validSignatureStatuses -or
+                $msixSignature.SignerCertificate.Thumbprint -ne $signingThumbprint -or
+                $msixSignature.SignerCertificate.Subject -notmatch "CN=aarideev") {
+              throw "The MSIX signature is not valid or is not issued to aarideev."
+            }
           }
           finally {
             foreach ($cert in $importedCerts) {
@@ -107,8 +117,12 @@ jobs:
         run: |
           $installer = Get-ChildItem -LiteralPath ".\dist" -Filter "*.exe" | Select-Object -First 1
           if (-not $installer) { throw "Build did not produce an installer." }
-          $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          Set-Content -LiteralPath ($installer.FullName + ".sha256") -Value "$hash  $($installer.Name)" -Encoding ascii
+          $msix = Get-ChildItem -LiteralPath ".\dist" -Filter "*.msix" | Select-Object -First 1
+          if (-not $msix) { throw "Build did not produce an MSIX package." }
+          foreach ($artifact in @($installer, $msix)) {
+            $hash = (Get-FileHash -LiteralPath $artifact.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            Set-Content -LiteralPath ($artifact.FullName + ".sha256") -Value "$hash  $($artifact.Name)" -Encoding ascii
+          }
 
       - name: Publish GitHub release
         shell: pwsh
@@ -116,6 +130,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $assets = Get-ChildItem -LiteralPath ".\dist" -File |
-            Where-Object { $_.Name -match "\.exe(\.sha256)?$" } |
+            Where-Object { $_.Name -match "\.(exe|msix)(\.sha256)?$" -or $_.Name -eq "Install-Msix.ps1" } |
             ForEach-Object { $_.FullName }
           gh release create $env:GITHUB_REF_NAME $assets --verify-tag --title $env:GITHUB_REF_NAME --generate-notes
