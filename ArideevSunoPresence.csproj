@@ -6,7 +6,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>ArideevSunoPresence</AssemblyName>
+    <AssemblyName>SunoSync</AssemblyName>
     <ApplicationIcon>Assets\Arideev.ico</ApplicationIcon>
     <RootNamespace>ArideevSunoPresence</RootNamespace>
     <!-- Única fuente de versión: archivo "syncversion" en la raíz del proyecto. -->

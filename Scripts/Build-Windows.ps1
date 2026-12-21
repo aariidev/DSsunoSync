@@ -38,7 +38,7 @@ New-Item -ItemType Directory -Path $Publish -Force | Out-Null
     -o $Publish
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
 
-Write-Host "EXE autónomo de SunoSync creado: $Publish\ArideevSunoPresence.exe (v$appVersion)" -ForegroundColor Green
+Write-Host "EXE autónomo de SunoSync creado: $Publish\SunoSync.exe (v$appVersion)" -ForegroundColor Green
 Write-Host "La extensión está integrada en el EXE y se extrae en AppData al iniciar." -ForegroundColor Green
 
 if (-not $SkipInstaller) {

@@ -136,9 +136,12 @@ internal static class WindowsIntegration
     public static List<Process> FindAppProcesses(string installDir)
     {
         var result = new List<Process>();
-        Process[] candidates;
-        try { candidates = Process.GetProcessesByName(SetupConstants.AppProcessName); }
-        catch { return result; }
+        var candidates = new List<Process>();
+        foreach (var processName in new[] { SetupConstants.AppProcessName, SetupConstants.LegacyAppProcessName })
+        {
+            try { candidates.AddRange(Process.GetProcessesByName(processName)); }
+            catch { }
+        }
         foreach (var process in candidates)
         {
             var keep = false;

@@ -144,6 +144,9 @@ ArideevSunoPresence-Setup-x64-<versión>.exe.sha256
 
 Notas resumidas de las últimas versiones. El detalle completo está en cada [release](https://github.com/aariidev/DSsunoSync/releases).
 
+### v1.3.0 — Proceso SunoSync
+- El proceso y ejecutable de la aplicación ahora se llaman `SunoSync`; el instalador también cierra correctamente procesos de versiones anteriores durante la actualización.
+
 ### v1.2.9 — Un espacio privado más útil
 - **📁 Proyectos:** busca por nombre, notas o enlace, marca cada idea como idea, en curso o listo, fíjala arriba, duplícala y copia sus notas. Sigue guardado solo en este usuario de Windows.
 - **🧰 Caja de herramientas:** el conversor de texto ahora formatea JSON, codifica y decodifica Base64, cuenta caracteres, palabras y líneas, y calcula un hash SHA-256. Todo ocurre en el equipo.
@@ -290,7 +293,7 @@ Necesitas:
 Salida típica:
 
 ```text
-publish\ArideevSunoPresence.exe
+publish\SunoSync.exe
 dist\ArideevSunoPresence-Setup-x64-<versión>.exe
 ```
 

@@ -23,8 +23,8 @@ $appVersion = (Get-Content -LiteralPath $VersionFile -Raw).Trim()
 if ($appVersion -notmatch '^\d+\.\d+\.\d+$') {
     throw "La versión de syncversion ($appVersion) no tiene el formato X.Y.Z."
 }
-if (-not (Test-Path -LiteralPath (Join-Path $Publish "ArideevSunoPresence.exe"))) {
-    throw "No se encontró publish\ArideevSunoPresence.exe. Compila primero la aplicación."
+if (-not (Test-Path -LiteralPath (Join-Path $Publish "SunoSync.exe"))) {
+    throw "No se encontró publish\SunoSync.exe. Compila primero la aplicación."
 }
 if (-not (Test-Path -LiteralPath $SetupProject)) {
     throw "No se encontró el proyecto WPF del instalador: $SetupProject"

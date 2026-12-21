@@ -2317,7 +2317,7 @@ public partial class MainWindow : Window
         using var installKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\ArideevSunoSync");
         var location = (installKey?.GetValue("InstallLocation") as string ?? "").Trim().Trim('"');
         if (location.Length > 0)
-            yield return Path.Combine(location, "ArideevSunoPresence.exe");
+            yield return Path.Combine(location, "SunoSync.exe");
     }
 
     private static bool IsLaunchableExecutable(string? path)

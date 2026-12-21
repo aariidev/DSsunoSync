@@ -10,10 +10,11 @@ internal static class SetupConstants
     public const string AppName = "SunoSync by aarideev";
     public const string AppShortName = "SunoSync";
     public const string Publisher = "aarideev";
-    public const string AppExeName = "ArideevSunoPresence.exe";
+    public const string AppExeName = "SunoSync.exe";
     public const string UninstallerExeName = "Uninstall.exe";
     public const string UninstallerProcessName = "ArideevSunoUninstaller";
-    public const string AppProcessName = "ArideevSunoPresence";
+    public const string AppProcessName = "SunoSync";
+    public const string LegacyAppProcessName = "ArideevSunoPresence";
     public const string ProjectUrl = "https://github.com/aariidev/DSsunoSync";
     public const string SupportDescription = "Sincroniza tu estado de Suno con Discord";
     public const string BackgroundArgument = "--background";
