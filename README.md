@@ -144,6 +144,9 @@ ArideevSunoPresence-Setup-x64-<versión>.exe.sha256
 
 Notas resumidas de las últimas versiones. El detalle completo está en cada [release](https://github.com/aariidev/DSsunoSync/releases).
 
+### v1.3.1 — Correcciones del reproductor
+- El tiempo transcurrido de pistas largas ahora muestra las horas y ya no vuelve a `00:00` al superar los 60 minutos.
+
 ### v1.3.0 — Proceso SunoSync
 - El proceso y ejecutable de la aplicación ahora se llaman `SunoSync`; el instalador también cierra correctamente procesos de versiones anteriores durante la actualización.
 

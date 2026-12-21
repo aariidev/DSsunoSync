@@ -31,7 +31,7 @@ jobs:
         shell: pwsh
         run: .\Scripts\Build-Windows.ps1 -SkipInstaller
 
-      - name: Build WPF installer and optionally sign binaries
+      - name: Build WPF installer and sign binaries
         shell: pwsh
         env:
           SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
@@ -39,45 +39,46 @@ jobs:
         run: |
           $hasSigningSecrets = -not [string]::IsNullOrWhiteSpace($env:SIGNING_PFX_BASE64) -and
             -not [string]::IsNullOrWhiteSpace($env:SIGNING_PFX_PASSWORD)
+          if (-not $hasSigningSecrets) {
+            throw "Configure WINDOWS_SIGNING_PFX_BASE64 and WINDOWS_SIGNING_PFX_PASSWORD secrets to publish a signed release."
+          }
           $programFilesX86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
           $releaseVersion = (Get-Content -LiteralPath ".\syncversion" -Raw).Trim()
           $pfxPath = Join-Path $env:RUNNER_TEMP "sunosync-signing.pfx"
           $importedCerts = @()
           try {
-            if ($hasSigningSecrets) {
-              $signtoolPattern = Join-Path $programFilesX86 "Windows Kits\10\bin\*\x64\signtool.exe"
-              $signtool = Get-ChildItem -Path $signtoolPattern -File -ErrorAction SilentlyContinue |
-                Sort-Object FullName -Descending |
-                Select-Object -First 1
-              if (-not $signtool) { throw "Windows SDK SignTool was not found on the runner." }
+            $signtoolPattern = Join-Path $programFilesX86 "Windows Kits\10\bin\*\x64\signtool.exe"
+            $signtool = Get-ChildItem -Path $signtoolPattern -File -ErrorAction SilentlyContinue |
+              Sort-Object FullName -Descending |
+              Select-Object -First 1
+            if (-not $signtool) { throw "Windows SDK SignTool was not found on the runner." }
 
-              $pfxBytes = [Convert]::FromBase64String($env:SIGNING_PFX_BASE64)
-              [IO.File]::WriteAllBytes($pfxPath, $pfxBytes)
-              $securePassword = ConvertTo-SecureString $env:SIGNING_PFX_PASSWORD -AsPlainText -Force
-              $importedCerts = @(Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation Cert:\CurrentUser\My -Password $securePassword)
-              $signingCert = $importedCerts | Where-Object { $_.HasPrivateKey } | Select-Object -First 1
-              if (-not $signingCert) { throw "The PFX does not contain an accessible private key." }
-              if ($signingCert.Subject -notmatch "CN=aarideev") { throw "The signing certificate subject must be CN=aarideev." }
-              if ($signingCert.NotAfter -le (Get-Date)) { throw "The signing certificate has expired." }
-              $signingThumbprint = $signingCert.Thumbprint
+            $pfxBytes = [Convert]::FromBase64String($env:SIGNING_PFX_BASE64)
+            [IO.File]::WriteAllBytes($pfxPath, $pfxBytes)
+            $securePassword = ConvertTo-SecureString $env:SIGNING_PFX_PASSWORD -AsPlainText -Force
+            $importedCerts = @(Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation Cert:\CurrentUser\My -Password $securePassword)
+            $signingCert = $importedCerts | Where-Object { $_.HasPrivateKey } | Select-Object -First 1
+            if (-not $signingCert) { throw "The PFX does not contain an accessible private key." }
+            if ($signingCert.Subject -notmatch "CN=aarideev") { throw "The signing certificate subject must be CN=aarideev." }
+            if ($signingCert.NotAfter -le (Get-Date)) { throw "The signing certificate has expired." }
+            $signingThumbprint = $signingCert.Thumbprint
 
-              $appExe = Join-Path $env:GITHUB_WORKSPACE "publish\SunoSync.exe"
-              & $signtool.FullName sign /sha1 $signingThumbprint /s My /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $appExe
-              if ($LASTEXITCODE -ne 0) { throw "SignTool failed to sign the application (exit code $LASTEXITCODE)." }
-            } else {
-              Write-Warning "Signing secrets are not configured; publishing an unsigned installer."
+            $appExe = Join-Path $env:GITHUB_WORKSPACE "publish\SunoSync.exe"
+            & $signtool.FullName sign /sha1 $signingThumbprint /s My /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $appExe
+            if ($LASTEXITCODE -ne 0) { throw "SignTool failed to sign the application (exit code $LASTEXITCODE)." }
+            $appSignature = Get-AuthenticodeSignature -FilePath $appExe
+            if ($appSignature.Status -ne "Valid" -or $appSignature.SignerCertificate.Subject -notmatch "CN=aarideev") {
+              throw "The application signature is not valid or is not issued to aarideev."
             }
 
-            if ($hasSigningSecrets) {
-              .\Scripts\Build-Installer.ps1 -Runtime "win-x64" -SignToolPath $signtool.FullName -SigningThumbprint $signingThumbprint
-            } else {
-              .\Scripts\Build-Installer.ps1 -Runtime "win-x64"
-            }
+            .\Scripts\Build-Installer.ps1 -Runtime "win-x64" -SignToolPath $signtool.FullName -SigningThumbprint $signingThumbprint
 
-            if ($hasSigningSecrets) {
-              $installer = Join-Path $env:GITHUB_WORKSPACE "dist\ArideevSunoPresence-Setup-x64-$releaseVersion.exe"
-              & $signtool.FullName sign /sha1 $signingThumbprint /s My /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $installer
-              if ($LASTEXITCODE -ne 0) { throw "SignTool failed to sign the installer (exit code $LASTEXITCODE)." }
+            $installer = Join-Path $env:GITHUB_WORKSPACE "dist\ArideevSunoPresence-Setup-x64-$releaseVersion.exe"
+            & $signtool.FullName sign /sha1 $signingThumbprint /s My /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $installer
+            if ($LASTEXITCODE -ne 0) { throw "SignTool failed to sign the installer (exit code $LASTEXITCODE)." }
+            $installerSignature = Get-AuthenticodeSignature -FilePath $installer
+            if ($installerSignature.Status -ne "Valid" -or $installerSignature.SignerCertificate.Subject -notmatch "CN=aarideev") {
+              throw "The installer signature is not valid or is not issued to aarideev."
             }
           }
           finally {

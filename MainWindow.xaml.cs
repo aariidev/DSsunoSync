@@ -1687,7 +1687,9 @@ public partial class MainWindow : Window
         var elapsed = TimeSpan.FromSeconds(GetElapsedTrackSeconds());
         var elapsedSeconds = elapsed.TotalSeconds;
         _lyricsViewModel.UpdatePosition(elapsedSeconds);
-        ElapsedText.Text = elapsed.ToString(@"mm\:ss");
+        ElapsedText.Text = elapsed.TotalHours >= 1
+            ? $"{(int)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}"
+            : elapsed.ToString(@"mm\:ss");
         AnimateProgressTo(_track.DurationSeconds > 0
             ? Math.Clamp(elapsed.TotalSeconds / _track.DurationSeconds * 100, 0, 100)
             : 0);
