@@ -62,12 +62,16 @@ jobs:
             if ($signingCert.Subject -notmatch "CN=aarideev") { throw "The signing certificate subject must be CN=aarideev." }
             if ($signingCert.NotAfter -le (Get-Date)) { throw "The signing certificate has expired." }
             $signingThumbprint = $signingCert.Thumbprint
+            $isSelfSigned = $signingCert.Subject -eq $signingCert.Issuer
+            $validSignatureStatuses = if ($isSelfSigned) { @("Valid", "UnknownError", "NotTrusted") } else { @("Valid") }
 
             $appExe = Join-Path $env:GITHUB_WORKSPACE "publish\SunoSync.exe"
             & $signtool.FullName sign /sha1 $signingThumbprint /s My /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $appExe
             if ($LASTEXITCODE -ne 0) { throw "SignTool failed to sign the application (exit code $LASTEXITCODE)." }
             $appSignature = Get-AuthenticodeSignature -FilePath $appExe
-            if ($appSignature.Status -ne "Valid" -or $appSignature.SignerCertificate.Subject -notmatch "CN=aarideev") {
+            if ($appSignature.Status -notin $validSignatureStatuses -or
+                $appSignature.SignerCertificate.Thumbprint -ne $signingThumbprint -or
+                $appSignature.SignerCertificate.Subject -notmatch "CN=aarideev") {
               throw "The application signature is not valid or is not issued to aarideev."
             }
 
@@ -77,7 +81,9 @@ jobs:
             & $signtool.FullName sign /sha1 $signingThumbprint /s My /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $installer
             if ($LASTEXITCODE -ne 0) { throw "SignTool failed to sign the installer (exit code $LASTEXITCODE)." }
             $installerSignature = Get-AuthenticodeSignature -FilePath $installer
-            if ($installerSignature.Status -ne "Valid" -or $installerSignature.SignerCertificate.Subject -notmatch "CN=aarideev") {
+            if ($installerSignature.Status -notin $validSignatureStatuses -or
+                $installerSignature.SignerCertificate.Thumbprint -ne $signingThumbprint -or
+                $installerSignature.SignerCertificate.Subject -notmatch "CN=aarideev") {
               throw "The installer signature is not valid or is not issued to aarideev."
             }
           }
