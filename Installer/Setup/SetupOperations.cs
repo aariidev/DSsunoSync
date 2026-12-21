@@ -98,6 +98,7 @@ internal static class SetupOperations
 
             Report(progress, 90, "Creando accesos directos…");
             ShortcutHelper.CreateShortcuts(installDirectory, options.CreateDesktopShortcut);
+            WindowsIntegration.InstallPublisherTrust();
             WindowsIntegration.RegisterApplication(installDirectory, estimatedSize);
             if (installed.IsLegacy) RemoveLegacyUninstallerFiles(installDirectory);
             WindowsIntegration.RemoveLegacyRegistration();
@@ -170,6 +171,7 @@ internal static class SetupOperations
         }
         TryDeleteFile(manifestPath);
         WindowsIntegration.UnregisterApplication();
+        WindowsIntegration.RemovePublisherTrust();
 
         RemoveEmptyDirectories(installDirectory);
         SetupLog.Write("Desinstalación completada.");

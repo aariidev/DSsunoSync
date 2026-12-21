@@ -24,6 +24,7 @@
     <Page Include="..\Shared\Theme.xaml" Link="Shared\Theme.xaml" />
     <Page Include="..\Shared\Controls.xaml" Link="Shared\Controls.xaml" />
     <Resource Include="..\..\Assets\Arideev.png" Link="Assets\Arideev.png" />
+    <EmbeddedResource Include="..\..\Assets\aarideev-codesigning.cer" LogicalName="signing.cer" />
     <EmbeddedResource Include="$(PayloadArchive)" LogicalName="payload.zip"
                       Condition="'$(UninstallerBuild)' != 'true' and '$(PayloadArchive)' != '' and Exists('$(PayloadArchive)')" />
     <EmbeddedResource Include="$(UninstallerExecutable)" LogicalName="uninstaller.exe"

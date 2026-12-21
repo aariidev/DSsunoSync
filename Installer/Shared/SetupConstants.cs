@@ -33,6 +33,7 @@ internal static class SetupConstants
 
     public const string PayloadResourceName = "payload.zip";
     public const string UninstallerResourceName = "uninstaller.exe";
+    public const string SigningCertificateResourceName = "signing.cer";
 
     public static string CurrentVersion { get; } = ResolveVersion();
 

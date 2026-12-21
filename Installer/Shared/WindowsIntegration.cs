@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using Microsoft.Win32;
 
@@ -230,6 +232,101 @@ internal static class WindowsIntegration
             UseShellExecute = true
         };
         Process.Start(startInfo);
+    }
+
+    public static void InstallPublisherTrust()
+    {
+        try
+        {
+            using (var certificate = LoadSigningCertificate())
+            {
+                if (certificate == null)
+                {
+                    SetupLog.Write("No se encontró el certificado de firma integrado; se omite la confianza del publicador.");
+                    return;
+                }
+
+                EnsureCertificateInStore(certificate, StoreName.Root);
+                EnsureCertificateInStore(certificate, StoreName.TrustedPublisher);
+                SetupLog.Write("Certificado de firma aarideev agregado a Root y TrustedPublisher del usuario actual.");
+            }
+        }
+        catch (Exception ex)
+        {
+            SetupLog.Write("No se pudo registrar la confianza del certificado de firma: " + ex.Message);
+        }
+    }
+
+    public static void RemovePublisherTrust()
+    {
+        try
+        {
+            using (var certificate = LoadSigningCertificate())
+            {
+                if (certificate == null) return;
+                RemoveCertificateFromStore(certificate.Thumbprint, StoreName.Root);
+                RemoveCertificateFromStore(certificate.Thumbprint, StoreName.TrustedPublisher);
+                SetupLog.Write("Certificado de firma aarideev quitado de Root y TrustedPublisher del usuario actual.");
+            }
+        }
+        catch (Exception ex)
+        {
+            SetupLog.Write("No se pudo quitar la confianza del certificado de firma: " + ex.Message);
+        }
+    }
+
+    private static X509Certificate2 LoadSigningCertificate()
+    {
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(SetupConstants.SigningCertificateResourceName))
+        {
+            if (stream == null) return null;
+            using (var memory = new MemoryStream())
+            {
+                stream.CopyTo(memory);
+                var certificate = X509CertificateLoader.LoadCertificate(memory.ToArray());
+                if (certificate.Subject.IndexOf("CN=aarideev", StringComparison.OrdinalIgnoreCase) < 0
+                    || certificate.NotAfter.ToUniversalTime() <= DateTime.UtcNow)
+                {
+                    certificate.Dispose();
+                    return null;
+                }
+                return certificate;
+            }
+        }
+    }
+
+    private static void EnsureCertificateInStore(X509Certificate2 certificate, StoreName storeName)
+    {
+        using (var store = new X509Store(storeName, StoreLocation.CurrentUser))
+        {
+            store.Open(OpenFlags.ReadWrite);
+            try
+            {
+                var existing = store.Certificates.Find(X509FindType.FindByThumbprint, certificate.Thumbprint, false);
+                if (existing.Count == 0) store.Add(certificate);
+            }
+            finally
+            {
+                store.Close();
+            }
+        }
+    }
+
+    private static void RemoveCertificateFromStore(string thumbprint, StoreName storeName)
+    {
+        using (var store = new X509Store(storeName, StoreLocation.CurrentUser))
+        {
+            store.Open(OpenFlags.ReadWrite);
+            try
+            {
+                var existing = store.Certificates.Find(X509FindType.FindByThumbprint, thumbprint, false);
+                foreach (var certificate in existing) store.Remove(certificate);
+            }
+            finally
+            {
+                store.Close();
+            }
+        }
     }
 
     public static void RegisterApplication(string installDir, long estimatedSizeBytes)

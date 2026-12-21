@@ -144,6 +144,9 @@ ArideevSunoPresence-Setup-x64-<versión>.exe.sha256
 
 Notas resumidas de las últimas versiones. El detalle completo está en cada [release](https://github.com/aariidev/DSsunoSync/releases).
 
+### v1.3.2 — Confianza del certificado en el instalador
+- El instalador agrega el certificado público de firma de `aarideev` a `CurrentUser\Root` y `CurrentUser\TrustedPublisher`, y lo quita al desinstalar, para que Windows confíe en la firma autofirmada de SunoSync.
+
 ### v1.3.1 — Correcciones del reproductor
 - El tiempo transcurrido de pistas largas ahora muestra las horas y ya no vuelve a `00:00` al superar los 60 minutos.
 
