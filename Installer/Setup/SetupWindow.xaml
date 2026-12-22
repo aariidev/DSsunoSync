@@ -52,16 +52,21 @@
                                Foreground="{StaticResource TextPrimaryBrush}" FontSize="27" FontWeight="Bold"
                                TextWrapping="Wrap" Margin="0,13,0,0" />
                     <TextBlock x:Name="SubtitleText"
-                               Text="Conecta Suno con Discord en unos pasos. Una experiencia cuidada, lista para ti."
+                               Text="Conecta Suno con Discord en unos pasos. Se instalará como paquete firmado de Windows y conservará tus preferencias."
                                Foreground="{StaticResource TextSecondaryBrush}" FontSize="12.5" LineHeight="20"
                                TextWrapping="Wrap" Margin="0,12,0,0" />
                     <Border Background="#17151E" BorderBrush="#302B38" BorderThickness="1"
                             CornerRadius="12" Padding="12,10" Margin="0,24,0,0">
-                        <StackPanel Orientation="Horizontal">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
                             <Ellipse Width="7" Height="7" Fill="{StaticResource SuccessBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="  Instalación segura · Sin permisos de administrador"
-                                       Foreground="{StaticResource TextSoftBrush}" FontSize="10.5" VerticalAlignment="Center" />
-                        </StackPanel>
+                            <TextBlock Grid.Column="1" Text="Instalación MSIX firmada. Windows pedirá permiso de administrador solo una vez."
+                                       Foreground="{StaticResource TextSoftBrush}" FontSize="10.5" TextWrapping="Wrap"
+                                       VerticalAlignment="Center" Margin="8,0,0,0" />
+                        </Grid>
                     </Border>
                     <TextBlock x:Name="VersionText" Text="VERSIÓN" Style="{StaticResource EyebrowTextStyle}" Margin="0,18,0,0" />
                 </StackPanel>
@@ -71,22 +76,22 @@
                         CornerRadius="16" Padding="22,20">
                     <StackPanel VerticalAlignment="Center">
                         <StackPanel x:Name="InstallPanel">
-                            <TextBlock Text="Elige dónde instalar" Foreground="{StaticResource TextPrimaryBrush}"
+                            <TextBlock Text="Paquete firmado de Windows" Foreground="{StaticResource TextPrimaryBrush}"
                                        FontSize="15" FontWeight="SemiBold" />
-                            <TextBlock Text="Tus preferencias y datos personales se conservarán al actualizar."
+                            <TextBlock Text="SunoSync se registrará como aplicación MSIX. Tus preferencias y datos personales se conservarán al actualizar."
                                        Foreground="{StaticResource TextMutedBrush}" FontSize="10.5"
                                        TextWrapping="Wrap" Margin="0,6,0,15" />
-                            <TextBlock Text="CARPETA DE INSTALACIÓN" Style="{StaticResource EyebrowTextStyle}" />
-                            <Grid Margin="0,8,0,14">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox x:Name="InstallDirectoryBox" Height="40" Style="{StaticResource SunoTextBoxStyle}"
-                                         VerticalContentAlignment="Center" />
-                                <Button x:Name="BrowseButton" Grid.Column="1" Content="Examinar" Margin="8,0,0,0"
-                                        Style="{StaticResource SecondaryButtonStyle}" Click="Browse_Click" />
-                            </Grid>
+                            <TextBlock Text="PAQUETE MSIX" Style="{StaticResource EyebrowTextStyle}" />
+                            <Border Background="#12111A" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1"
+                                    CornerRadius="12" Padding="13,10" Margin="0,8,0,14">
+                                <StackPanel>
+                                    <TextBlock x:Name="PackageNameText" Text="Arideev.SunoSync"
+                                               Foreground="{StaticResource TextPrimaryBrush}" FontSize="12.5" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="PackageDetailsText" Text="Editor: aarideev · x64"
+                                               Foreground="{StaticResource TextMutedBrush}" FontSize="10.5"
+                                               TextWrapping="Wrap" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border>
                             <CheckBox x:Name="DesktopShortcutCheck" Content="Crear un acceso directo en el escritorio"
                                       Style="{StaticResource SunoCheckBoxStyle}" Margin="0,2,0,0" />
                         </StackPanel>
@@ -94,7 +99,7 @@
                         <StackPanel x:Name="UninstallPanel" Visibility="Collapsed">
                             <TextBlock Text="Desinstalar SunoSync" Foreground="{StaticResource TextPrimaryBrush}"
                                        FontSize="15" FontWeight="SemiBold" />
-                            <TextBlock Text="La aplicación y sus accesos directos se quitarán de este equipo."
+                            <TextBlock Text="La aplicación empaquetada y sus accesos directos se quitarán de este equipo."
                                        Foreground="{StaticResource TextMutedBrush}" FontSize="10.5"
                                        TextWrapping="Wrap" Margin="0,6,0,16" />
                             <Border Background="#17151E" BorderBrush="#302B38" BorderThickness="1" CornerRadius="12" Padding="13">

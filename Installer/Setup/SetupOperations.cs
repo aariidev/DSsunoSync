@@ -1,11 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -16,100 +15,63 @@ internal sealed record SetupProgress(int Percent, string Message);
 
 internal static class SetupOperations
 {
-    private const string ManifestFileName = "sunosync-install-manifest.json";
+    private const string LegacyManifestFileName = "sunosync-install-manifest.json";
     private const int MoveFileDelayUntilReboot = 4;
 
     public static void Install(SetupArguments options, IProgress<SetupProgress> progress = null)
     {
         var installed = WindowsIntegration.ReadInstalledInfo();
-        var selectedDirectory = string.IsNullOrWhiteSpace(options.InstallDirectory)
-            ? installed.Registered ? installed.InstallDir : SetupConstants.DefaultInstallDir
-            : options.InstallDirectory;
-        var installDirectory = WindowsIntegration.NormalizeDirectory(selectedDirectory);
-        ValidateInstallDirectory(installDirectory);
-        if (installed.Registered
-            && !string.Equals(installDirectory, installed.InstallDir, StringComparison.OrdinalIgnoreCase))
-            throw new SetupException("Para actualizar una instalación existente, conserva su carpeta actual.");
-
-        if (installed.Version != null
+        if (installed.Packaged
+            && installed.Version != null
             && WindowsIntegration.CompareVersions(installed.Version, WindowsIntegration.SetupVersion) > 0)
             throw new SetupException("Ya hay una versión más reciente instalada (" + installed.VersionText + ").");
 
-        SetupLog.Write("Instalando " + SetupConstants.AppName + " " + SetupConstants.CurrentVersion + " en " + installDirectory);
+        SetupLog.Write("Instalando " + SetupConstants.AppName + " " + SetupConstants.CurrentVersion + " como MSIX.");
         Report(progress, 5, "Preparando la instalación…");
-        if (!WindowsIntegration.CloseAppProcesses(installDirectory, 800))
+        if (!WindowsIntegration.CloseApplicationProcesses(800))
             throw new SetupException("No se pudo cerrar SunoSync. Cierra la aplicación e inténtalo de nuevo.");
 
         var temporaryDirectory = Path.Combine(Path.GetTempPath(), "SunoSync-Setup-" + Guid.NewGuid().ToString("N"));
         try
         {
             Directory.CreateDirectory(temporaryDirectory);
-            Report(progress, 15, "Verificando los archivos de SunoSync…");
-            ExtractPayload(temporaryDirectory);
+            Report(progress, 15, "Extrayendo el paquete MSIX firmado…");
+            var packagePath = Path.Combine(temporaryDirectory, SetupConstants.MsixPackageTempName);
+            ExtractResource(SetupConstants.MsixPackageResourceName, packagePath);
 
-            var payloadFiles = Directory.GetFiles(temporaryDirectory, "*", SearchOption.AllDirectories);
-            if (payloadFiles.Length == 0
-                || !File.Exists(Path.Combine(temporaryDirectory, SetupConstants.AppExeName)))
-                throw new SetupException("El paquete de instalación está vacío.");
+            Report(progress, 30, "Verificando la firma de aarideev…");
+            WindowsIntegration.VerifyMsixSignature(packagePath);
 
-            Directory.CreateDirectory(installDirectory);
-            var previousFiles = ReadManifest(installDirectory);
-            var installedFiles = new List<string>(payloadFiles.Length + 1);
-            for (var index = 0; index < payloadFiles.Length; index++)
-            {
-                var source = payloadFiles[index];
-                var relativePath = Path.GetRelativePath(temporaryDirectory, source);
-                var destination = ResolveInstalledPath(installDirectory, relativePath);
-                if (destination == null)
-                    throw new InvalidDataException("El paquete contiene una ruta de archivo no válida.");
+            if (!WindowsIntegration.HasMachinePublisherTrust())
+                Report(progress, 45, "Solicitando permiso de administrador para confiar en la firma de aarideev…");
+            WindowsIntegration.EnsureMachinePublisherTrust();
 
-                Directory.CreateDirectory(Path.GetDirectoryName(destination));
-                File.Copy(source, destination, overwrite: true);
-                installedFiles.Add(relativePath);
-                var percent = 25 + (int)((index + 1) * 55.0 / payloadFiles.Length);
-                Report(progress, percent, "Instalando archivos…");
-            }
+            Report(progress, 60, "Instalando el paquete MSIX en Windows…");
+            WindowsIntegration.InstallMsixPackage(packagePath);
+            var package = WindowsIntegration.ReadInstalledPackage()
+                ?? throw new SetupException("Windows no confirmó la instalación del paquete MSIX.");
 
-            var uninstallerPath = Path.Combine(installDirectory, SetupConstants.UninstallerExeName);
-            using (var uninstallerStream = Assembly.GetExecutingAssembly().GetManifestResourceStream(SetupConstants.UninstallerResourceName))
-            {
-                if (uninstallerStream == null)
-                    throw new SetupException("No se encontró el desinstalador integrado en el paquete.");
-                using (var output = new FileStream(uninstallerPath, FileMode.Create, FileAccess.Write, FileShare.None))
-                    uninstallerStream.CopyTo(output);
-            }
-            installedFiles.Add(SetupConstants.UninstallerExeName);
+            Report(progress, 82, "Preparando accesos directos y el desinstalador…");
+            WindowsIntegration.InstallUninstallerFiles();
+            ShortcutHelper.RemoveLegacyShortcuts();
+            var createDesktopShortcut = options.Silent
+                ? File.Exists(SetupConstants.DesktopShortcutPath)
+                : options.CreateDesktopShortcut;
+            ShortcutHelper.CreatePackagedShortcuts(package.PackageFamilyName, createDesktopShortcut);
 
-            var currentFiles = new HashSet<string>(installedFiles, StringComparer.OrdinalIgnoreCase);
-            foreach (var oldFile in previousFiles)
-            {
-                if (currentFiles.Contains(oldFile)) continue;
-                var stalePath = ResolveInstalledPath(installDirectory, oldFile);
-                if (stalePath != null) TryDeleteFile(stalePath);
-            }
-
-            File.WriteAllText(
-                Path.Combine(installDirectory, ManifestFileName),
-                JsonSerializer.Serialize(installedFiles));
-            var estimatedSize = installedFiles
-                .Select(path => ResolveInstalledPath(installDirectory, path))
-                .Where(path => path != null && File.Exists(path))
-                .Sum(path => new FileInfo(path).Length);
-
-            Report(progress, 90, "Creando accesos directos…");
-            ShortcutHelper.CreateShortcuts(installDirectory, options.CreateDesktopShortcut);
-            WindowsIntegration.InstallPublisherTrust();
-            WindowsIntegration.RegisterApplication(installDirectory, estimatedSize);
-            if (installed.IsLegacy) RemoveLegacyUninstallerFiles(installDirectory);
+            WindowsIntegration.RemoveLegacyStartupRegistration();
             WindowsIntegration.RemoveLegacyRegistration();
+            if (installed.ClassicRegistered)
+                RemoveLegacyInstallation(installed.ClassicInstallDir);
+
             Report(progress, 100, "SunoSync está listo.");
-            SetupLog.Write("Instalación completada.");
+            SetupLog.Write("Instalación MSIX completada: " + package.PackageFamilyName + " " + package.VersionText);
 
             if (options.Silent && !options.NoLaunch)
             {
                 try
                 {
-                    WindowsIntegration.LaunchApp(installDirectory, background: !options.AfterUpdate);
+                    WindowsIntegration.LaunchPackagedApp(package.PackageFamilyName, background: options.AfterUpdate);
                 }
                 catch (Exception ex)
                 {
@@ -133,93 +95,131 @@ internal static class SetupOperations
     public static void Uninstall(SetupArguments options, IProgress<SetupProgress> progress = null)
     {
         var installed = WindowsIntegration.ReadInstalledInfo();
-        var installDirectory = !string.IsNullOrWhiteSpace(options.InstallDirectory)
-            ? WindowsIntegration.NormalizeDirectory(options.InstallDirectory)
-            : installed.Registered
-                ? installed.InstallDir
-                : Path.GetDirectoryName(SetupConstants.CurrentExecutablePath);
-        if (string.IsNullOrWhiteSpace(installDirectory) || !Directory.Exists(installDirectory))
-            throw new SetupException("No se encontró la carpeta de instalación de SunoSync.");
-        installDirectory = WindowsIntegration.NormalizeDirectory(installDirectory);
-        ValidateInstallDirectory(installDirectory);
-
-        SetupLog.Write("Desinstalando SunoSync desde " + installDirectory);
-        Report(progress, 10, "Cerrando SunoSync…");
-        if (!WindowsIntegration.CloseAppProcesses(installDirectory, 800))
+        SetupLog.Write("Desinstalando SunoSync.");
+        Report(progress, 8, "Cerrando SunoSync…");
+        if (!WindowsIntegration.CloseApplicationProcesses(800))
             throw new SetupException("No se pudo cerrar SunoSync. Ciérralo e inténtalo de nuevo.");
 
-        WindowsIntegration.RemoveStartupRegistration(installDirectory);
+        Report(progress, 20, "Quitando el paquete MSIX…");
+        WindowsIntegration.UninstallMsixPackage();
+
+        Report(progress, 45, "Quitando accesos directos…");
         ShortcutHelper.RemoveShortcuts();
-        Report(progress, 35, "Quitando los archivos de la aplicación…");
+        WindowsIntegration.RemoveStartupRegistration();
 
-        var manifestPath = Path.Combine(installDirectory, ManifestFileName);
-        var installedFiles = ReadManifest(installDirectory);
-        if (installedFiles.Count == 0)
-        {
-            installedFiles.Add(SetupConstants.AppExeName);
-            installedFiles.Add(SetupConstants.UninstallerExeName);
-        }
+        Report(progress, 58, "Limpiando registros de instalaciones anteriores…");
+        WindowsIntegration.RemoveLegacyRegistration();
+        if (installed.ClassicRegistered)
+            RemoveLegacyInstallation(installed.ClassicInstallDir);
 
-        foreach (var relativePath in installedFiles)
-        {
-            var filePath = ResolveInstalledPath(installDirectory, relativePath);
-            if (filePath == null) continue;
-            if (string.Equals(filePath, SetupConstants.CurrentExecutablePath, StringComparison.OrdinalIgnoreCase))
-                ScheduleUninstallerCleanup(filePath, installDirectory);
-            else
-                TryDeleteFile(filePath);
-        }
-        TryDeleteFile(manifestPath);
-        WindowsIntegration.UnregisterApplication();
+        Report(progress, 70, "Retirando la confianza del certificado…");
         WindowsIntegration.RemovePublisherTrust();
+        WindowsIntegration.RemoveMachinePublisherTrust();
 
-        RemoveEmptyDirectories(installDirectory);
-        SetupLog.Write("Desinstalación completada.");
+        Report(progress, 88, "Programando la limpieza final del desinstalador…");
+        var currentExecutable = WindowsIntegration.NormalizeFile(SetupConstants.CurrentExecutablePath);
+        var filesToRemove = new List<string>();
+        if (Path.GetFileName(currentExecutable).Equals(SetupConstants.UninstallerExeName, StringComparison.OrdinalIgnoreCase))
+            filesToRemove.Add(currentExecutable);
+        filesToRemove.Add(WindowsIntegration.GetUninstallerHelperPath());
+        filesToRemove.Add(WindowsIntegration.GetIconCachePath());
+
+        var directoriesToRemove = new List<string>();
         if (options.RemoveUserData)
         {
-            TryDeleteDirectory(SetupConstants.LocalDataDir);
-            TryDeleteDirectory(SetupConstants.RoamingDataDir);
+            directoriesToRemove.Add(SetupConstants.LocalDataDir);
+            directoriesToRemove.Add(SetupConstants.RoamingDataDir);
         }
+
+        var cleanupFiles = filesToRemove
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Where(path => !string.Equals(path, currentExecutable, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        foreach (var file in cleanupFiles) TryDeleteFile(file);
+
+        var scheduledFiles = filesToRemove
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var scheduledDirectories = directoriesToRemove
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        ScheduleCleanupAfterExit(scheduledFiles, scheduledDirectories);
+
         Report(progress, 100, "SunoSync se ha desinstalado.");
+        SetupLog.Write("Desinstalación completada.");
     }
 
-    private static void ExtractPayload(string destinationDirectory)
+    private static void ExtractResource(string resourceName, string destinationPath)
     {
-        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(SetupConstants.PayloadResourceName))
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName))
         {
-            if (stream == null) throw new SetupException("No se encontró el paquete de archivos integrado en el instalador.");
-            using (var archive = new ZipArchive(stream, ZipArchiveMode.Read))
-            {
-                var root = Path.GetFullPath(destinationDirectory);
-                var rootPrefix = root.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
-                    ? root
-                    : root + Path.DirectorySeparatorChar;
-                foreach (var entry in archive.Entries)
-                {
-                    if (string.IsNullOrEmpty(entry.FullName)) continue;
-                    var targetPath = Path.GetFullPath(Path.Combine(root, entry.FullName));
-                    if (!targetPath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException("El paquete contiene una ruta de extracción no válida.");
-
-                    if (entry.FullName.EndsWith("/", StringComparison.Ordinal)
-                        || entry.FullName.EndsWith("\\", StringComparison.Ordinal))
-                    {
-                        Directory.CreateDirectory(targetPath);
-                        continue;
-                    }
-
-                    Directory.CreateDirectory(Path.GetDirectoryName(targetPath));
-                    using (var input = entry.Open())
-                    using (var output = new FileStream(targetPath, FileMode.Create, FileAccess.Write, FileShare.None))
-                        input.CopyTo(output);
-                }
-            }
+            if (stream == null)
+                throw new SetupException("No se encontró el paquete MSIX integrado en el instalador.");
+            using (var output = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                stream.CopyTo(output);
         }
     }
 
-    private static List<string> ReadManifest(string installDirectory)
+    private static void RemoveLegacyInstallation(string installDirectory)
     {
-        var path = Path.Combine(installDirectory, ManifestFileName);
+        if (string.IsNullOrWhiteSpace(installDirectory)) return;
+        string directory;
+        try { directory = WindowsIntegration.NormalizeDirectory(installDirectory); }
+        catch (Exception ex)
+        {
+            SetupLog.Write("La carpeta de la instalación anterior no es válida: " + ex.Message);
+            return;
+        }
+
+        if (!IsSafeLegacyDirectory(directory) || !Directory.Exists(directory)) return;
+
+        SetupLog.Write("Quitando archivos de la instalación clásica en " + directory);
+        var files = new HashSet<string>(ReadLegacyManifest(directory), StringComparer.OrdinalIgnoreCase);
+        files.Add(SetupConstants.AppExeName);
+        files.Add(SetupConstants.UninstallerExeName);
+        files.Add(LegacyManifestFileName);
+        var currentExecutable = WindowsIntegration.NormalizeFile(SetupConstants.CurrentExecutablePath);
+        foreach (var relativePath in files)
+        {
+            var path = ResolveLegacyPath(directory, relativePath);
+            if (path == null || string.Equals(path, currentExecutable, StringComparison.OrdinalIgnoreCase)) continue;
+            TryDeleteFile(path);
+        }
+        TryDeleteFile(Path.Combine(directory, LegacyManifestFileName));
+        RemoveLegacyUninstallerFiles(directory);
+        RemoveEmptyDirectories(directory);
+    }
+
+    private static bool IsSafeLegacyDirectory(string directory)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(directory);
+            if (string.Equals(directory, root, StringComparison.OrdinalIgnoreCase)) return false;
+            var windowsDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            if (!string.IsNullOrWhiteSpace(windowsDirectory)
+                && WindowsIntegration.IsPathInsideDirectory(directory, windowsDirectory))
+                return false;
+            if (WindowsIntegration.IsPathInsideDirectory(directory, SetupConstants.LocalDataDir)
+                || WindowsIntegration.IsPathInsideDirectory(SetupConstants.LocalDataDir, directory))
+                return false;
+            if (WindowsIntegration.IsPathInsideDirectory(directory, SetupConstants.RoamingDataDir)
+                || WindowsIntegration.IsPathInsideDirectory(SetupConstants.RoamingDataDir, directory))
+                return false;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static List<string> ReadLegacyManifest(string installDirectory)
+    {
+        var path = Path.Combine(installDirectory, LegacyManifestFileName);
         try
         {
             if (!File.Exists(path)) return new List<string>();
@@ -227,19 +227,17 @@ internal static class SetupOperations
         }
         catch (Exception ex)
         {
-            SetupLog.Write("El manifiesto de instalación no se pudo leer: " + ex.Message);
+            SetupLog.Write("El manifiesto de la instalación anterior no se pudo leer: " + ex.Message);
             return new List<string>();
         }
     }
 
-    private static string ResolveInstalledPath(string installDirectory, string relativePath)
+    private static string ResolveLegacyPath(string installDirectory, string relativePath)
     {
         if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath)) return null;
         try
         {
-            if (Directory.Exists(installDirectory)
-                && (File.GetAttributes(installDirectory) & FileAttributes.ReparsePoint) != 0)
-                return null;
+            if ((File.GetAttributes(installDirectory) & FileAttributes.ReparsePoint) != 0) return null;
             var fullPath = Path.GetFullPath(Path.Combine(installDirectory, relativePath));
             if (!WindowsIntegration.IsPathInsideDirectory(fullPath, installDirectory)
                 || string.Equals(fullPath, installDirectory, StringComparison.OrdinalIgnoreCase))
@@ -266,23 +264,21 @@ internal static class SetupOperations
         }
     }
 
-    private static void ValidateInstallDirectory(string installDirectory)
+    private static void RemoveLegacyUninstallerFiles(string installDirectory)
     {
-        var root = Path.GetPathRoot(installDirectory);
-        if (string.Equals(installDirectory, root, StringComparison.OrdinalIgnoreCase))
-            throw new SetupException("Selecciona una carpeta, no la raíz de la unidad.");
-        if (File.Exists(installDirectory))
-            throw new SetupException("La ubicación elegida corresponde a un archivo, no a una carpeta.");
-
-        var localData = WindowsIntegration.NormalizeDirectory(SetupConstants.LocalDataDir);
-        if (WindowsIntegration.IsPathInsideDirectory(installDirectory, localData)
-            || WindowsIntegration.IsPathInsideDirectory(localData, installDirectory))
-            throw new SetupException("La carpeta de instalación no puede coincidir con la carpeta de datos personales de SunoSync.");
-
-        var windowsDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        if (!string.IsNullOrWhiteSpace(windowsDirectory)
-            && WindowsIntegration.IsPathInsideDirectory(installDirectory, windowsDirectory))
-            throw new SetupException("No se puede instalar SunoSync dentro de la carpeta de Windows.");
+        try
+        {
+            foreach (var path in Directory.GetFiles(installDirectory, "unins*", SearchOption.TopDirectoryOnly))
+            {
+                var name = Path.GetFileName(path);
+                if (Regex.IsMatch(name, @"^unins\d{3}\.(exe|dat|msg)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                    TryDeleteFile(path);
+            }
+        }
+        catch (Exception ex)
+        {
+            SetupLog.Write("No se pudieron quitar algunos archivos del desinstalador heredado: " + ex.Message);
+        }
     }
 
     private static void RemoveEmptyDirectories(string installDirectory)
@@ -290,8 +286,6 @@ internal static class SetupOperations
         try
         {
             RemoveEmptyDirectoriesRecursively(installDirectory);
-            try { Directory.Delete(installDirectory, recursive: false); }
-            catch { }
         }
         catch (Exception ex)
         {
@@ -311,6 +305,7 @@ internal static class SetupOperations
             }
             catch { }
         }
+        try { Directory.Delete(parentDirectory, recursive: false); } catch { }
     }
 
     private static void TryDeleteFile(string path)
@@ -325,41 +320,25 @@ internal static class SetupOperations
         }
     }
 
-    private static void RemoveLegacyUninstallerFiles(string installDirectory)
+    private static void ScheduleCleanupAfterExit(IReadOnlyCollection<string> files, IReadOnlyCollection<string> directories)
     {
-        try
-        {
-            foreach (var path in Directory.GetFiles(installDirectory, "unins*", SearchOption.TopDirectoryOnly))
-            {
-                var name = Path.GetFileName(path);
-                if (Regex.IsMatch(name, @"^unins\d{3}\.(exe|dat|msg)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-                    TryDeleteFile(path);
-            }
-        }
-        catch (Exception ex)
-        {
-            SetupLog.Write("No se pudieron quitar algunos archivos del desinstalador heredado: " + ex.Message);
-        }
-    }
-
-    private static void ScheduleUninstallerCleanup(string executablePath, string installDirectory)
-    {
+        if (files.Count == 0 && directories.Count == 0) return;
         var scriptPath = Path.Combine(Path.GetTempPath(), "SunoSync-Cleanup-" + Guid.NewGuid().ToString("N") + ".ps1");
         try
         {
-            var script = string.Join(Environment.NewLine,
+            var lines = new List<string>
+            {
+                "$ErrorActionPreference = 'SilentlyContinue'",
                 "$setupProcessId = " + Process.GetCurrentProcess().Id,
-                "while (Get-Process -Id $setupProcessId -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 400 }",
-                "$executablePath = " + PowerShellLiteral(executablePath),
-                "$installDirectory = " + PowerShellLiteral(installDirectory),
-                "Remove-Item -LiteralPath $executablePath -Force -ErrorAction SilentlyContinue",
-                "if (Test-Path -LiteralPath $installDirectory -PathType Container) {",
-                "    $remainingItems = Get-ChildItem -LiteralPath $installDirectory -Force -ErrorAction SilentlyContinue",
-                "    if (-not $remainingItems) { Remove-Item -LiteralPath $installDirectory -Force -ErrorAction SilentlyContinue }",
-                "}",
-                "Start-Sleep -Milliseconds 300",
-                "Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue");
-            File.WriteAllText(scriptPath, script, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+                "while (Get-Process -Id $setupProcessId -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 250 }",
+                "Start-Sleep -Milliseconds 180"
+            };
+            foreach (var file in files)
+                lines.Add("Remove-Item -LiteralPath " + PowerShellLiteral(file) + " -Force -ErrorAction SilentlyContinue");
+            foreach (var directory in directories)
+                lines.Add("Remove-Item -LiteralPath " + PowerShellLiteral(directory) + " -Recurse -Force -ErrorAction SilentlyContinue");
+            lines.Add("Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue");
+            File.WriteAllText(scriptPath, string.Join(Environment.NewLine, lines), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
 
             var systemDirectory = Environment.GetFolderPath(Environment.SpecialFolder.System);
             var powershellPath = Path.Combine(systemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
@@ -377,32 +356,23 @@ internal static class SetupOperations
             startInfo.ArgumentList.Add("-File");
             startInfo.ArgumentList.Add(scriptPath);
             if (Process.Start(startInfo) == null)
-                throw new SetupException("No se pudo iniciar la limpieza final del desinstalador.");
+                throw new SetupException("No se pudo iniciar la limpieza final.");
         }
         catch (Exception ex)
         {
-            SetupLog.Write("No se pudo iniciar la limpieza final del desinstalador: " + ex.Message);
+            SetupLog.Write("No se pudo iniciar la limpieza final: " + ex.Message);
             TryDeleteFile(scriptPath);
-            if (!MoveFileEx(executablePath, null, MoveFileDelayUntilReboot))
-                SetupLog.Write("No se pudo programar la eliminación de " + executablePath + ". Código de Windows: " + Marshal.GetLastWin32Error());
+            var currentExecutable = WindowsIntegration.NormalizeFile(SetupConstants.CurrentExecutablePath);
+            if (files.Any(path => string.Equals(path, currentExecutable, StringComparison.OrdinalIgnoreCase))
+                && !MoveFileEx(currentExecutable, null, MoveFileDelayUntilReboot))
+                SetupLog.Write("No se pudo programar la eliminación de " + currentExecutable
+                    + ". Código de Windows: " + Marshal.GetLastWin32Error());
         }
     }
 
     private static string PowerShellLiteral(string value)
     {
-        return "'" + value.Replace("'", "''") + "'";
-    }
-
-    private static void TryDeleteDirectory(string path)
-    {
-        try
-        {
-            if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
-        }
-        catch (Exception ex)
-        {
-            SetupLog.Write("No se pudo quitar la carpeta de datos " + path + ": " + ex.Message);
-        }
+        return "'" + (value ?? "").Replace("'", "''") + "'";
     }
 
     private static void Report(IProgress<SetupProgress> progress, int percent, string message)

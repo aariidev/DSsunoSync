@@ -7,26 +7,36 @@ namespace SunoSync.Setup;
 
 internal static class ShortcutHelper
 {
-    public static void CreateShortcuts(string installDir, bool createDesktopShortcut)
+    public static void CreatePackagedShortcuts(string packageFamilyName, bool createDesktopShortcut)
     {
-        var exePath = Path.Combine(installDir, SetupConstants.AppExeName);
-        var uninstallerPath = Path.Combine(installDir, SetupConstants.UninstallerExeName);
+        if (string.IsNullOrWhiteSpace(packageFamilyName))
+            throw new SetupException("No se encontró el identificador de familia del paquete MSIX.");
 
-        var startMenuDir = SetupConstants.StartMenuFolderPath;
-        Directory.CreateDirectory(startMenuDir);
-        CreateShortcut(Path.Combine(startMenuDir, SetupConstants.AppShortcutName), exePath, "", installDir,
-            SetupConstants.SupportDescription, exePath);
-        CreateShortcut(Path.Combine(startMenuDir, SetupConstants.UninstallShortcutName), uninstallerPath, "", installDir,
-            "Desinstalar " + SetupConstants.AppName, uninstallerPath);
+        var uninstallerPath = SetupConstants.UninstallerHelperPath;
+        var iconPath = File.Exists(SetupConstants.IconCachePath) ? SetupConstants.IconCachePath : "";
+        CreateShortcut(
+            SetupConstants.UninstallShortcutPath,
+            uninstallerPath,
+            "",
+            Path.GetDirectoryName(uninstallerPath) ?? "",
+            "Desinstalar " + SetupConstants.AppName,
+            iconPath);
 
         if (createDesktopShortcut)
         {
-            CreateShortcut(SetupConstants.DesktopShortcutPath, exePath, "", installDir,
-                SetupConstants.SupportDescription, exePath);
+            var explorerPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            var arguments = "shell:AppsFolder\\" + packageFamilyName + "!" + SetupConstants.MsixAppId;
+            CreateShortcut(
+                SetupConstants.DesktopShortcutPath,
+                explorerPath,
+                arguments,
+                "",
+                SetupConstants.SupportDescription,
+                iconPath);
         }
-        else if (File.Exists(SetupConstants.DesktopShortcutPath))
+        else
         {
-            try { File.Delete(SetupConstants.DesktopShortcutPath); } catch { }
+            TryDeleteFile(SetupConstants.DesktopShortcutPath);
         }
     }
 
@@ -47,7 +57,7 @@ internal static class ShortcutHelper
             var shortcutType = shortcut.GetType();
             SetComProperty(shortcutType, shortcut, "TargetPath", targetPath);
             if (!string.IsNullOrEmpty(arguments)) SetComProperty(shortcutType, shortcut, "Arguments", arguments);
-            SetComProperty(shortcutType, shortcut, "WorkingDirectory", workingDirectory);
+            SetComProperty(shortcutType, shortcut, "WorkingDirectory", workingDirectory ?? "");
             if (!string.IsNullOrEmpty(description)) SetComProperty(shortcutType, shortcut, "Description", description);
             if (!string.IsNullOrEmpty(iconPath)) SetComProperty(shortcutType, shortcut, "IconLocation", iconPath + ",0");
             shortcutType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
@@ -79,39 +89,14 @@ internal static class ShortcutHelper
         catch { }
     }
 
-    public static string GetShortcutTarget(string shortcutPath)
-    {
-        if (!File.Exists(shortcutPath)) return "";
-        var shellType = Type.GetTypeFromProgID("WScript.Shell");
-        if (shellType == null) return "";
-        object shell = null;
-        object shortcut = null;
-        try
-        {
-            shell = Activator.CreateInstance(shellType);
-            shortcut = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { shortcutPath });
-            var value = shortcut.GetType().InvokeMember("TargetPath", BindingFlags.GetProperty, null, shortcut, null) as string;
-            return value ?? "";
-        }
-        catch
-        {
-            return "";
-        }
-        finally
-        {
-            ReleaseComObject(shortcut);
-            ReleaseComObject(shell);
-        }
-    }
-
-    public static bool IsShortcutTargetingDirectory(string shortcutPath, string directory)
-    {
-        if (!File.Exists(shortcutPath)) return false;
-        var target = GetShortcutTarget(shortcutPath);
-        return !string.IsNullOrEmpty(target) && WindowsIntegration.IsPathInsideDirectory(target, directory);
-    }
-
     public static void RemoveShortcuts()
+    {
+        TryDeleteFile(SetupConstants.DesktopShortcutPath);
+        TryDeleteFile(SetupConstants.UninstallShortcutPath);
+        RemoveLegacyShortcuts();
+    }
+
+    public static void RemoveLegacyShortcuts()
     {
         var startMenuDir = SetupConstants.StartMenuFolderPath;
         TryDeleteFile(Path.Combine(startMenuDir, SetupConstants.AppShortcutName));
@@ -122,7 +107,6 @@ internal static class ShortcutHelper
                 Directory.Delete(startMenuDir, false);
         }
         catch { }
-        TryDeleteFile(SetupConstants.DesktopShortcutPath);
     }
 
     private static void TryDeleteFile(string path)

@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
@@ -12,6 +14,7 @@ public partial class SetupWindow : Window
     private readonly bool _uninstallMode;
     private bool _isBusy;
     private bool _completed;
+    private string _packageFamilyName;
 
     internal SetupWindow(SetupArguments arguments)
     {
@@ -19,11 +22,11 @@ public partial class SetupWindow : Window
         _arguments = arguments;
         _uninstallMode = arguments.Uninstall;
         _installed = WindowsIntegration.ReadInstalledInfo();
-        var installDirectory = !string.IsNullOrWhiteSpace(arguments.InstallDirectory)
-            ? arguments.InstallDirectory
-            : _installed.Registered ? _installed.InstallDir : SetupConstants.DefaultInstallDir;
-        InstallDirectoryBox.Text = installDirectory;
         VersionText.Text = "VERSIÓN " + SetupConstants.CurrentVersion;
+
+        var architecture = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
+        PackageDetailsText.Text = "Editor: aarideev · " + architecture
+            + (_installed.Packaged ? " · Instalada v" + _installed.VersionText : " · Nueva instalación");
 
         if (_uninstallMode)
         {
@@ -34,13 +37,19 @@ public partial class SetupWindow : Window
             PrimaryActionButton.Content = "Desinstalar";
             StatusText.Text = "Se conservarán tus datos, a menos que marques la opción.";
         }
-        else if (_installed.Registered)
+        else if (_installed.Packaged)
         {
             TitleText.Text = "SunoSync está a punto de renovarse.";
-            SubtitleText.Text = "Tus preferencias y datos personales se conservarán durante la actualización.";
-            InstallDirectoryBox.IsReadOnly = true;
-            BrowseButton.IsEnabled = false;
-            StatusText.Text = "Se actualizará la instalación existente.";
+            SubtitleText.Text = "Tus preferencias y datos personales se conservarán durante la actualización del paquete MSIX.";
+            DesktopShortcutCheck.IsChecked = File.Exists(SetupConstants.DesktopShortcutPath);
+            StatusText.Text = "Se actualizará el paquete MSIX instalado.";
+        }
+        else if (_installed.ClassicRegistered)
+        {
+            TitleText.Text = "SunoSync está a punto de renovarse.";
+            SubtitleText.Text = "Tu instalación actual se migrará al paquete firmado de Windows y conservará tus preferencias y datos personales.";
+            DesktopShortcutCheck.IsChecked = File.Exists(SetupConstants.DesktopShortcutPath);
+            StatusText.Text = "Se migrará la instalación actual al paquete MSIX.";
         }
 
         DialogTransitions.Attach(this, WindowTranslation, WindowScale, () => !_isBusy);
@@ -50,12 +59,6 @@ public partial class SetupWindow : Window
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ButtonState == MouseButtonState.Pressed) DragMove();
-    }
-
-    private void Browse_Click(object sender, RoutedEventArgs e)
-    {
-        var selected = FolderPicker.PickFolder(this, InstallDirectoryBox.Text);
-        if (!string.IsNullOrWhiteSpace(selected)) InstallDirectoryBox.Text = selected;
     }
 
     private void Close_Click(object sender, RoutedEventArgs e)
@@ -70,7 +73,7 @@ public partial class SetupWindow : Window
         {
             if (!_uninstallMode)
             {
-                try { WindowsIntegration.LaunchApp(InstallDirectoryBox.Text, background: false); }
+                try { WindowsIntegration.LaunchPackagedApp(_packageFamilyName); }
                 catch (Exception ex)
                 {
                     StatusText.Text = ex.Message;
@@ -104,7 +107,6 @@ public partial class SetupWindow : Window
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
 
-        _arguments.InstallDirectory = InstallDirectoryBox.Text;
         _arguments.CreateDesktopShortcut = DesktopShortcutCheck.IsChecked == true;
         await RunOperationAsync(progress => SetupOperations.Install(_arguments, progress));
     }
@@ -114,7 +116,6 @@ public partial class SetupWindow : Window
         _isBusy = true;
         PrimaryActionButton.IsEnabled = false;
         SecondaryActionButton.IsEnabled = false;
-        BrowseButton.IsEnabled = false;
         InstallProgress.Value = 0;
         StatusText.Foreground = (System.Windows.Media.Brush)FindResource("TextSecondaryBrush");
         var progress = new Progress<SetupProgress>(state =>
@@ -137,8 +138,10 @@ public partial class SetupWindow : Window
             }
             else
             {
+                var package = WindowsIntegration.ReadInstalledPackage();
+                _packageFamilyName = package?.PackageFamilyName;
                 TitleText.Text = "¡Todo listo!";
-                SubtitleText.Text = "SunoSync está instalado y preparado para acompañar tu música.";
+                SubtitleText.Text = "SunoSync está instalado como paquete firmado y preparado para acompañar tu música.";
                 StatusText.Text = "Instalación completada. Ya puedes abrir la aplicación.";
                 PrimaryActionButton.Content = "Iniciar SunoSync";
                 SecondaryActionButton.Content = "Cerrar";
@@ -157,7 +160,6 @@ public partial class SetupWindow : Window
             _isBusy = false;
             PrimaryActionButton.IsEnabled = true;
             SecondaryActionButton.IsEnabled = true;
-            BrowseButton.IsEnabled = !_uninstallMode && !_installed.Registered && !_completed;
         }
     }
 }

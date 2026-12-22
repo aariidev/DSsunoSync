@@ -12,7 +12,7 @@ internal static class SetupConstants
     public const string Publisher = "aarideev";
     public const string AppExeName = "SunoSync.exe";
     public const string UninstallerExeName = "Uninstall.exe";
-    public const string UninstallerProcessName = "ArideevSunoUninstaller";
+    public const string UninstallerProcessName = "SunoSyncUninstaller";
     public const string AppProcessName = "SunoSync";
     public const string LegacyAppProcessName = "ArideevSunoPresence";
     public const string ProjectUrl = "https://github.com/aariidev/DSsunoSync";
@@ -31,13 +31,20 @@ internal static class SetupConstants
     public const string UninstallShortcutName = "Desinstalar SunoSync by aarideev.lnk";
     public const string DesktopShortcutName = "SunoSync by aarideev.lnk";
 
-    public const string PayloadResourceName = "payload.zip";
     public const string UninstallerResourceName = "uninstaller.exe";
     public const string SigningCertificateResourceName = "signing.cer";
+    public const string AppIconResourceName = "app.ico";
+    public const string MsixPackageResourceName = "package.msix";
+    public const string MsixPackageName = "Arideev.SunoSync";
+    public const string MsixAppId = "SunoSync";
+    public const string MsixExecutionAlias = "ArideevSunoSync.exe";
+    public const string MsixPackageTempName = "SunoSync.msix";
+    public const string AppIconFileName = "Arideev.ico";
 
     public static string CurrentVersion { get; } = ResolveVersion();
 
-    public static string DefaultInstallDir
+    /// <summary>Carpeta de la instalación clásica; solo se usa para migrarla y limpiarla.</summary>
+    public static string DefaultLegacyInstallDir
     {
         get
         {
@@ -77,9 +84,24 @@ internal static class SetupConstants
         get { return Path.Combine(LocalDataDir, "Logs", "setup.log"); }
     }
 
+    public static string UninstallerHelperPath
+    {
+        get { return Path.Combine(LocalDataDir, UninstallerExeName); }
+    }
+
+    public static string IconCachePath
+    {
+        get { return Path.Combine(LocalDataDir, AppIconFileName); }
+    }
+
     public static string StartMenuFolderPath
     {
         get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), StartMenuFolderName); }
+    }
+
+    public static string UninstallShortcutPath
+    {
+        get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), UninstallShortcutName); }
     }
 
     public static string DesktopShortcutPath

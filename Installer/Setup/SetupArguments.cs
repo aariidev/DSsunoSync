@@ -8,6 +8,8 @@ internal sealed class SetupArguments
     public bool Uninstall { get; set; }
     public bool RemoveUserData { get; set; }
     public bool NoLaunch { get; set; }
+    public bool TrustCertificate { get; set; }
+    public bool UntrustCertificate { get; set; }
     public bool CreateDesktopShortcut { get; set; }
     public string InstallDirectory { get; set; }
 
@@ -36,6 +38,16 @@ internal sealed class SetupArguments
             else if (argument.Equals("/NOAPPSTART", StringComparison.OrdinalIgnoreCase))
             {
                 options.NoLaunch = true;
+            }
+            else if (argument.Equals("/TRUSTCERT", StringComparison.OrdinalIgnoreCase)
+                     || argument.Equals("--trust-certificate", StringComparison.OrdinalIgnoreCase))
+            {
+                options.TrustCertificate = true;
+            }
+            else if (argument.Equals("/UNTRUSTCERT", StringComparison.OrdinalIgnoreCase)
+                     || argument.Equals("--untrust-certificate", StringComparison.OrdinalIgnoreCase))
+            {
+                options.UntrustCertificate = true;
             }
             else if (argument.Equals("/AFTERUPDATE=1", StringComparison.OrdinalIgnoreCase)
                      || argument.Equals("--afterupdate", StringComparison.OrdinalIgnoreCase))

@@ -68,5 +68,4 @@ if (-not [string]::IsNullOrWhiteSpace($SignToolPath)) {
     if ($LASTEXITCODE -ne 0) { throw "SignTool falló al firmar el MSIX (código $LASTEXITCODE)." }
 }
 
-Copy-Item -LiteralPath (Join-Path $Root "Scripts\Install-Msix.ps1") -Destination (Join-Path $Dist "Install-Msix.ps1") -Force
 Write-Host "MSIX creado: $packagePath" -ForegroundColor Green

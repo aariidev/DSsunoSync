@@ -13,11 +13,11 @@
     <ApplicationIcon>..\..\Assets\Arideev.ico</ApplicationIcon>
     <SyncVersion>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\..\syncversion').Trim())</SyncVersion>
     <Version>$(SyncVersion)</Version>
-    <AssemblyTitle>SunoSync by aarideev — Instalador</AssemblyTitle>
+    <AssemblyTitle>SunoSync by aarideev - Instalador</AssemblyTitle>
     <Company>aarideev</Company>
     <Product>SunoSync by aarideev</Product>
     <Authors>Arideev</Authors>
-    <Description>Instalador y actualizador de SunoSync by aarideev</Description>
+    <Description>Instalador y actualizador MSIX de SunoSync by aarideev</Description>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\Shared\**\*.cs" Link="Shared\%(RecursiveDir)%(Filename)%(Extension)" />
@@ -25,13 +25,14 @@
     <Page Include="..\Shared\Controls.xaml" Link="Shared\Controls.xaml" />
     <Resource Include="..\..\Assets\Arideev.png" Link="Assets\Arideev.png" />
     <EmbeddedResource Include="..\..\Assets\aarideev-codesigning.cer" LogicalName="signing.cer" />
-    <EmbeddedResource Include="$(PayloadArchive)" LogicalName="payload.zip"
-                      Condition="'$(UninstallerBuild)' != 'true' and '$(PayloadArchive)' != '' and Exists('$(PayloadArchive)')" />
+    <EmbeddedResource Include="..\..\Assets\Arideev.ico" LogicalName="app.ico" />
+    <EmbeddedResource Include="$(MsixPackage)" LogicalName="package.msix"
+                      Condition="'$(UninstallerBuild)' != 'true' and '$(MsixPackage)' != '' and Exists('$(MsixPackage)')" />
     <EmbeddedResource Include="$(UninstallerExecutable)" LogicalName="uninstaller.exe"
                       Condition="'$(UninstallerBuild)' != 'true' and '$(UninstallerExecutable)' != '' and Exists('$(UninstallerExecutable)')" />
   </ItemGroup>
   <Target Name="RequireInstallerPayload" BeforeTargets="PrepareForBuild" Condition="'$(UninstallerBuild)' != 'true'">
-    <Error Condition="'$(PayloadArchive)' == '' or !Exists('$(PayloadArchive)')" Text="Build the app first and set PayloadArchive to its ZIP file." />
+    <Error Condition="'$(MsixPackage)' == '' or !Exists('$(MsixPackage)')" Text="Build and sign the MSIX package first and set MsixPackage to its path." />
     <Error Condition="'$(UninstallerExecutable)' == '' or !Exists('$(UninstallerExecutable)')" Text="Build the uninstaller first and set UninstallerExecutable to its EXE file." />
   </Target>
 </Project>

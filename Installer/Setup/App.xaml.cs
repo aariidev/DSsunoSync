@@ -14,6 +14,35 @@ public partial class App : System.Windows.Application
                 SetupConstants.UninstallerExeName, StringComparison.OrdinalIgnoreCase))
             options.Uninstall = true;
 
+        if (options.TrustCertificate)
+        {
+            try
+            {
+                WindowsIntegration.InstallMachinePublisherTrust();
+                Shutdown(0);
+            }
+            catch (Exception ex)
+            {
+                SetupLog.Write("No se pudo confiar en el certificado del equipo: " + ex);
+                Shutdown(1);
+            }
+            return;
+        }
+        if (options.UntrustCertificate)
+        {
+            try
+            {
+                WindowsIntegration.RemoveMachinePublisherTrustDirect();
+                Shutdown(0);
+            }
+            catch (Exception ex)
+            {
+                SetupLog.Write("No se pudo quitar el certificado del equipo: " + ex);
+                Shutdown(1);
+            }
+            return;
+        }
+
         if (!WindowsIntegration.IsSupportedSystem())
         {
             const string message = "SunoSync requiere Windows 10 o superior de 64 bits.";

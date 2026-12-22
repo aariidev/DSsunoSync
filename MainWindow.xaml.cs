@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.IO;
 using System.Text.Json;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Globalization;
@@ -32,6 +33,7 @@ public partial class MainWindow : Window
 
     private const string StartupValueName = "Arideev Suno Presence";
     private const string StartInBackgroundArgument = "--background";
+    private const string PackagedExecutionAliasFileName = "ArideevSunoSync.exe";
     private const string StartupApprovedPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
     private static readonly byte[] EnabledStartupApproval = [0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     private const string CorsairRgbThemeName = "corsair-rgb";
@@ -2222,10 +2224,32 @@ public partial class MainWindow : Window
 
     private static bool IsInstalledBuild()
     {
+        if (IsRunningAsPackagedApp()) return true;
         var executablePath = Environment.ProcessPath;
-        return !string.IsNullOrWhiteSpace(executablePath)
-            && File.Exists(Path.Combine(Path.GetDirectoryName(executablePath)!, "unins000.exe"));
+        if (string.IsNullOrWhiteSpace(executablePath)) return false;
+        var directory = Path.GetDirectoryName(executablePath);
+        if (string.IsNullOrWhiteSpace(directory)) return false;
+        return File.Exists(Path.Combine(directory, "unins000.exe"))
+            || File.Exists(Path.Combine(directory, "Uninstall.exe"));
     }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetCurrentPackageFamilyName(ref int packageFamilyNameLength, StringBuilder? packageFamilyName);
+
+    private static bool IsRunningAsPackagedApp()
+    {
+        var length = 0;
+        var result = GetCurrentPackageFamilyName(ref length, null);
+        if (result == 0) return true;
+        const int ErrorInsufficientBuffer = 122;
+        if (result != ErrorInsufficientBuffer || length <= 0) return false;
+        var buffer = new StringBuilder(length);
+        return GetCurrentPackageFamilyName(ref length, buffer) == 0;
+    }
+
+    private static string PackagedExecutionAliasPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Microsoft", "WindowsApps", PackagedExecutionAliasFileName);
 
     private void SaveSettings()
     {
@@ -2299,6 +2323,13 @@ public partial class MainWindow : Window
 
     private static string ResolveStartupExecutablePath()
     {
+        if (IsRunningAsPackagedApp())
+        {
+            var aliasPath = PackagedExecutionAliasPath;
+            if (IsLaunchableExecutable(aliasPath))
+                return Path.GetFullPath(aliasPath);
+        }
+
         foreach (var candidate in EnumerateStartupExecutableCandidates())
         {
             if (IsLaunchableExecutable(candidate))

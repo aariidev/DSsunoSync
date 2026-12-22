@@ -2,7 +2,9 @@
 param(
     [ValidateSet("win-x64", "win-arm64")]
     [string]$Runtime = "win-x64",
-    [switch]$SkipInstaller
+    [switch]$SkipInstaller,
+    [string]$SignToolPath,
+    [string]$SigningThumbprint
 )
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -41,6 +43,15 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXIT
 Write-Host "EXE autónomo de SunoSync creado: $Publish\SunoSync.exe (v$appVersion)" -ForegroundColor Green
 Write-Host "La extensión está integrada en el EXE y se extrae en AppData al iniciar." -ForegroundColor Green
 
+if (-not [string]::IsNullOrWhiteSpace($SignToolPath)) {
+    if ([string]::IsNullOrWhiteSpace($SigningThumbprint)) {
+        throw "SignToolPath y SigningThumbprint deben especificarse juntos."
+    }
+    & $SignToolPath sign /sha1 $SigningThumbprint /s My /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 (Join-Path $Publish "SunoSync.exe")
+    if ($LASTEXITCODE -ne 0) { throw "SignTool falló al firmar la aplicación (código $LASTEXITCODE)." }
+}
+
 if (-not $SkipInstaller) {
-    & (Join-Path $PSScriptRoot "Build-Installer.ps1") -Runtime $Runtime
+    & (Join-Path $PSScriptRoot "Build-Msix.ps1") -Runtime $Runtime -SignToolPath $SignToolPath -SigningThumbprint $SigningThumbprint
+    & (Join-Path $PSScriptRoot "Build-Installer.ps1") -Runtime $Runtime -SignToolPath $SignToolPath -SigningThumbprint $SigningThumbprint
 }

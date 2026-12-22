@@ -31,7 +31,7 @@ jobs:
         shell: pwsh
         run: .\Scripts\Build-Windows.ps1 -SkipInstaller
 
-      - name: Build WPF installer, MSIX and sign binaries
+      - name: Build MSIX and WPF installer, then sign binaries
         shell: pwsh
         env:
           SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
@@ -46,6 +46,9 @@ jobs:
           $releaseVersion = (Get-Content -LiteralPath ".\syncversion" -Raw).Trim()
           $pfxPath = Join-Path $env:RUNNER_TEMP "sunosync-signing.pfx"
           $importedCerts = @()
+          $pfxBytes = $null
+          $securePassword = $null
+          $signingThumbprint = $null
           try {
             $signtoolPattern = Join-Path $programFilesX86 "Windows Kits\10\bin\*\x64\signtool.exe"
             $signtool = Get-ChildItem -Path $signtoolPattern -File -ErrorAction SilentlyContinue |
@@ -62,6 +65,10 @@ jobs:
             if ($signingCert.Subject -notmatch "CN=aarideev") { throw "The signing certificate subject must be CN=aarideev." }
             if ($signingCert.NotAfter -le (Get-Date)) { throw "The signing certificate has expired." }
             $signingThumbprint = $signingCert.Thumbprint
+            $publicCertificate = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2((Join-Path $env:GITHUB_WORKSPACE "Assets\aarideev-codesigning.cer"))
+            if ($publicCertificate.Thumbprint -ne $signingThumbprint) {
+              throw "The embedded public certificate does not match the signing certificate."
+            }
             $isSelfSigned = $signingCert.Subject -eq $signingCert.Issuer
             $validSignatureStatuses = if ($isSelfSigned) { @("Valid", "UnknownError", "NotTrusted") } else { @("Valid") }
 
@@ -75,26 +82,26 @@ jobs:
               throw "The application signature is not valid or is not issued to aarideev."
             }
 
-            .\Scripts\Build-Installer.ps1 -Runtime "win-x64" -SignToolPath $signtool.FullName -SigningThumbprint $signingThumbprint
-
-            $installer = Join-Path $env:GITHUB_WORKSPACE "dist\ArideevSunoPresence-Setup-x64-$releaseVersion.exe"
-            & $signtool.FullName sign /sha1 $signingThumbprint /s My /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $installer
-            if ($LASTEXITCODE -ne 0) { throw "SignTool failed to sign the installer (exit code $LASTEXITCODE)." }
-            $installerSignature = Get-AuthenticodeSignature -FilePath $installer
-            if ($installerSignature.Status -notin $validSignatureStatuses -or
-                $installerSignature.SignerCertificate.Thumbprint -ne $signingThumbprint -or
-                $installerSignature.SignerCertificate.Subject -notmatch "CN=aarideev") {
-              throw "The installer signature is not valid or is not issued to aarideev."
-            }
-
             .\Scripts\Build-Msix.ps1 -Runtime "win-x64" -SignToolPath $signtool.FullName -SigningThumbprint $signingThumbprint
 
             $msix = Join-Path $env:GITHUB_WORKSPACE "dist\ArideevSunoPresence-x64-$releaseVersion.msix"
+            if (-not (Test-Path -LiteralPath $msix)) { throw "The build did not produce the MSIX package." }
             $msixSignature = Get-AuthenticodeSignature -FilePath $msix
             if ($msixSignature.Status -notin $validSignatureStatuses -or
                 $msixSignature.SignerCertificate.Thumbprint -ne $signingThumbprint -or
                 $msixSignature.SignerCertificate.Subject -notmatch "CN=aarideev") {
               throw "The MSIX signature is not valid or is not issued to aarideev."
+            }
+
+            .\Scripts\Build-Installer.ps1 -Runtime "win-x64" -MsixPackage $msix -SignToolPath $signtool.FullName -SigningThumbprint $signingThumbprint
+
+            $installer = Join-Path $env:GITHUB_WORKSPACE "dist\ArideevSunoPresence-Setup-x64-$releaseVersion.exe"
+            if (-not (Test-Path -LiteralPath $installer)) { throw "The build did not produce the installer." }
+            $installerSignature = Get-AuthenticodeSignature -FilePath $installer
+            if ($installerSignature.Status -notin $validSignatureStatuses -or
+                $installerSignature.SignerCertificate.Thumbprint -ne $signingThumbprint -or
+                $installerSignature.SignerCertificate.Subject -notmatch "CN=aarideev") {
+              throw "The installer signature is not valid or is not issued to aarideev."
             }
           }
           finally {
@@ -112,24 +119,21 @@ jobs:
             $env:SIGNING_PFX_BASE64 = $null
           }
 
-      - name: Create SHA-256 sidecar
+      - name: Create installer SHA-256 sidecar
         shell: pwsh
         run: |
-          $installer = Get-ChildItem -LiteralPath ".\dist" -Filter "*.exe" | Select-Object -First 1
-          if (-not $installer) { throw "Build did not produce an installer." }
-          $msix = Get-ChildItem -LiteralPath ".\dist" -Filter "*.msix" | Select-Object -First 1
-          if (-not $msix) { throw "Build did not produce an MSIX package." }
-          foreach ($artifact in @($installer, $msix)) {
-            $hash = (Get-FileHash -LiteralPath $artifact.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            Set-Content -LiteralPath ($artifact.FullName + ".sha256") -Value "$hash  $($artifact.Name)" -Encoding ascii
-          }
+          $releaseVersion = (Get-Content -LiteralPath ".\syncversion" -Raw).Trim()
+          $installer = Join-Path $env:GITHUB_WORKSPACE "dist\ArideevSunoPresence-Setup-x64-$releaseVersion.exe"
+          if (-not (Test-Path -LiteralPath $installer)) { throw "Build did not produce the installer." }
+          $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath ($installer + ".sha256") -Value "$hash  $([IO.Path]::GetFileName($installer))" -Encoding ascii
 
       - name: Publish GitHub release
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $assets = Get-ChildItem -LiteralPath ".\dist" -File |
-            Where-Object { $_.Name -match "\.(exe|msix)(\.sha256)?$" -or $_.Name -eq "Install-Msix.ps1" } |
-            ForEach-Object { $_.FullName }
+          $releaseVersion = (Get-Content -LiteralPath ".\syncversion" -Raw).Trim()
+          $installer = Join-Path $env:GITHUB_WORKSPACE "dist\ArideevSunoPresence-Setup-x64-$releaseVersion.exe"
+          $assets = @($installer, ($installer + ".sha256"))
           gh release create $env:GITHUB_REF_NAME $assets --verify-tag --title $env:GITHUB_REF_NAME --generate-notes
