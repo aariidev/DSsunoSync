@@ -27,7 +27,9 @@ internal static class SetupOperations
             throw new SetupException("Ya hay una versión más reciente instalada (" + installed.VersionText + ").");
 
         SetupLog.Write("Instalando " + SetupConstants.AppName + " " + SetupConstants.CurrentVersion + " como MSIX.");
+        SetupLog.Write("Instalador en ejecución: " + SetupConstants.CurrentExecutablePath);
         Report(progress, 5, "Preparando la instalación…");
+        SetupLog.Write("Cerrando SunoSync si sigue abierto…");
         if (!WindowsIntegration.CloseApplicationProcesses(800))
             throw new SetupException("No se pudo cerrar SunoSync. Cierra la aplicación e inténtalo de nuevo.");
 
@@ -35,9 +37,11 @@ internal static class SetupOperations
         try
         {
             Directory.CreateDirectory(temporaryDirectory);
+            SetupLog.Write("Directorio temporal: " + temporaryDirectory);
             Report(progress, 15, "Extrayendo el paquete MSIX firmado…");
             var packagePath = Path.Combine(temporaryDirectory, SetupConstants.MsixPackageTempName);
             ExtractResource(SetupConstants.MsixPackageResourceName, packagePath);
+            SetupLog.Write("Paquete MSIX extraído en: " + packagePath);
 
             Report(progress, 30, "Verificando la firma de aarideev…");
             WindowsIntegration.VerifyMsixSignature(packagePath);
@@ -45,19 +49,28 @@ internal static class SetupOperations
             if (!WindowsIntegration.HasMachinePublisherTrust())
                 Report(progress, 45, "Solicitando permiso de administrador para confiar en la firma de aarideev…");
             WindowsIntegration.EnsureMachinePublisherTrust();
+            SetupLog.Write("Confianza del certificado de aarideev confirmada.");
 
             Report(progress, 60, "Instalando el paquete MSIX en Windows…");
+            SetupLog.Write("Instalando paquete MSIX desde: " + packagePath);
             WindowsIntegration.InstallMsixPackage(packagePath);
             var package = WindowsIntegration.ReadInstalledPackage()
                 ?? throw new SetupException("Windows no confirmó la instalación del paquete MSIX.");
+            SetupLog.Write("Paquete instalado: " + package.PackageFamilyName + " · v" + package.VersionText);
+            if (!string.IsNullOrWhiteSpace(package.InstallLocation))
+                SetupLog.Write("Ubicación de la aplicación: " + package.InstallLocation);
 
             Report(progress, 82, "Preparando accesos directos y el desinstalador…");
             WindowsIntegration.InstallUninstallerFiles();
+            SetupLog.Write("Desinstalador preparado en: " + SetupConstants.UninstallerHelperPath);
             ShortcutHelper.RemoveLegacyShortcuts();
             var createDesktopShortcut = options.Silent
                 ? File.Exists(SetupConstants.DesktopShortcutPath)
                 : options.CreateDesktopShortcut;
             ShortcutHelper.CreatePackagedShortcuts(package.PackageFamilyName, createDesktopShortcut);
+            SetupLog.Write("Accesos directos actualizados.");
+            SetupLog.Write("Datos locales: " + SetupConstants.LocalDataDir);
+            SetupLog.Write("Preferencias: " + SetupConstants.RoamingDataDir);
 
             WindowsIntegration.RemoveLegacyStartupRegistration();
             WindowsIntegration.RemoveLegacyRegistration();
@@ -71,6 +84,7 @@ internal static class SetupOperations
             {
                 try
                 {
+                    SetupLog.Write("Abriendo SunoSync en primer plano…");
                     WindowsIntegration.LaunchPackagedApp(package.PackageFamilyName, background: false);
                 }
                 catch (Exception ex)
@@ -377,6 +391,7 @@ internal static class SetupOperations
 
     private static void Report(IProgress<SetupProgress> progress, int percent, string message)
     {
+        SetupLog.Write(percent + "% · " + message);
         progress?.Report(new SetupProgress(percent, message));
     }
 

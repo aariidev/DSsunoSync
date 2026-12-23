@@ -53,6 +53,14 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        if (options.Silent && options.AfterUpdate && !options.Uninstall)
+        {
+            var updateWindow = new UpdateInstallWindow(options);
+            MainWindow = updateWindow;
+            updateWindow.Show();
+            return;
+        }
+
         if (options.Silent)
         {
             try
