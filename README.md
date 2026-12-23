@@ -33,7 +33,7 @@ Las letras palabra a palabra de [SunoAPI.org](https://sunoapi.org/) son opcional
 
 | | |
 |:---|:---|
-| **Reproducción** | Detecta la pista activa, sincroniza letras y sigue el progreso desde el navegador. Clic en la portada o el título abre la canción; un clic en la letra copia la línea actual. |
+| **Reproducción** | Detecta la pista activa, sincroniza letras y sigue el progreso desde el navegador. Hay mini reproductor, historial reciente y copia del enlace de la canción. |
 | **Discord** | Publica título, artista, portada y barra de progreso en tu Rich Presence. |
 | **Actualizaciones** | Mira GitHub Releases, descarga el instalador en segundo plano y valida el SHA-256 antes de instalar. |
 | **Temas** | Once paletas con atmósferas animadas propias, en un menú propio. La portada tiñe el resto de la UI. |

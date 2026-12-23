@@ -2,6 +2,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace ArideevSunoPresence;
 
@@ -12,15 +13,54 @@ public sealed record GitHubRepository(
     string VersionLabel,
     string RepositoryUrl,
     string ReadmeUrl,
-    string ReleasesUrl);
+    string ReleasesUrl,
+    string LanguageText = "Sin lenguaje indicado",
+    string StarsText = "★ 0",
+    string ForksText = "⑂ 0",
+    string UpdatedText = "Fecha no disponible");
 
 public sealed class GitHubRepositoryService
 {
     private static readonly Uri RepositoriesUri =
         new("https://api.github.com/users/aariidev/repos?type=owner&per_page=100&sort=updated");
+    private static readonly Uri RepositoriesPageUri =
+        new("https://github.com/aariidev?tab=repositories");
     private static readonly HttpClient Http = CreateHttpClient();
+    private static readonly string RepositoryCachePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Arideev", "SunoPresence", "repositories-cache.json");
 
     public async Task<IReadOnlyList<GitHubRepository>> GetRepositoriesAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var repositories = await LoadRepositoriesFromApiAsync(cancellationToken);
+            SaveRepositoryCache(repositories);
+            return repositories;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException)
+        {
+            try
+            {
+                var pageRepositories = await LoadRepositoriesFromProfilePageAsync(cancellationToken);
+                if (pageRepositories.Count > 0)
+                {
+                    SaveRepositoryCache(pageRepositories);
+                    return pageRepositories;
+                }
+            }
+            catch (Exception pageEx) when (pageEx is HttpRequestException or InvalidDataException or IOException)
+            {
+                // Si la página pública tampoco responde, se usa la caché local.
+            }
+
+            var cached = TryReadRepositoryCache();
+            if (cached.Count > 0) return cached;
+            throw;
+        }
+    }
+
+    private static async Task<IReadOnlyList<GitHubRepository>> LoadRepositoriesFromApiAsync(CancellationToken cancellationToken)
     {
         using var response = await Http.GetAsync(RepositoriesUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         response.EnsureSuccessStatusCode();
@@ -30,7 +70,7 @@ public sealed class GitHubRepositoryService
         if (document.RootElement.ValueKind != JsonValueKind.Array)
             throw new InvalidDataException("GitHub devolvió una lista de repositorios no válida.");
 
-        var pending = new List<(string Name, string Description, string Metadata, string RepositoryUrl, string ReadmeUrl, string ReleasesUrl)>();
+        var pending = new List<(string Name, string Description, string Metadata, string RepositoryUrl, string ReadmeUrl, string ReleasesUrl, string LanguageText, string StarsText, string ForksText, string UpdatedText)>();
         foreach (var item in document.RootElement.EnumerateArray())
         {
             var name = ReadString(item, "name");
@@ -64,7 +104,11 @@ public sealed class GitHubRepositoryService
                 metadata,
                 repositoryUri.AbsoluteUri,
                 readmeUri.AbsoluteUri,
-                releasesUri.AbsoluteUri));
+                releasesUri.AbsoluteUri,
+                string.IsNullOrWhiteSpace(language) ? "Sin lenguaje indicado" : language,
+                $"★ {stars}",
+                $"⑂ {forks}",
+                updatedAt is null ? "Fecha no disponible" : updatedAt.Value.ToLocalTime().ToString("dd/MM/yyyy")));
         }
 
         var repositories = new GitHubRepository[pending.Count];
@@ -82,7 +126,11 @@ public sealed class GitHubRepositoryService
                     versionLabel,
                     item.RepositoryUrl,
                     item.ReadmeUrl,
-                    item.ReleasesUrl);
+                    item.ReleasesUrl,
+                    item.LanguageText,
+                    item.StarsText,
+                    item.ForksText,
+                    item.UpdatedText);
             }
             finally
             {
@@ -93,10 +141,86 @@ public sealed class GitHubRepositoryService
         return repositories;
     }
 
+    private static async Task<IReadOnlyList<GitHubRepository>> LoadRepositoriesFromProfilePageAsync(CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, RepositoriesPageUri);
+        request.Headers.Accept.Clear();
+        request.Headers.Accept.ParseAdd("text/html");
+        using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var html = await response.Content.ReadAsStringAsync(cancellationToken);
+        var names = Regex.Matches(html, "href=\"/aariidev/([A-Za-z0-9._-]+)\"", RegexOptions.IgnoreCase)
+            .Select(match => match.Groups[1].Value)
+            .Where(name => !name.Equals("aariidev", StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (names.Count == 0)
+            throw new InvalidDataException("La página pública de GitHub no devolvió repositorios.");
+
+        var repositories = new GitHubRepository[names.Count];
+        using var gate = new SemaphoreSlim(4);
+        var tasks = names.Select(async (name, index) =>
+        {
+            await gate.WaitAsync(cancellationToken);
+            try
+            {
+                var repositoryUri = new Uri($"https://github.com/aariidev/{name}");
+                var versionLabel = await GetLatestReleaseLabelAsync(name, cancellationToken);
+                repositories[index] = new GitHubRepository(
+                    name,
+                    "Proyecto público de aarideev.",
+                    "Listado público de GitHub",
+                    versionLabel,
+                    repositoryUri.AbsoluteUri,
+                    new UriBuilder(repositoryUri) { Query = "tab=readme-ov-file" }.Uri.AbsoluteUri,
+                    new Uri(repositoryUri, "releases").AbsoluteUri,
+                    "Ver en GitHub",
+                    "★ —",
+                    "⑂ —",
+                    "Consulta la ficha");
+            }
+            finally
+            {
+                gate.Release();
+            }
+        });
+        await Task.WhenAll(tasks);
+        return repositories;
+    }
+
+    private static void SaveRepositoryCache(IReadOnlyList<GitHubRepository> repositories)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(RepositoryCachePath)!);
+            File.WriteAllText(RepositoryCachePath, JsonSerializer.Serialize(repositories));
+        }
+        catch
+        {
+            // La caché es opcional.
+        }
+    }
+
+    private static IReadOnlyList<GitHubRepository> TryReadRepositoryCache()
+    {
+        try
+        {
+            if (!File.Exists(RepositoryCachePath)) return [];
+            return JsonSerializer.Deserialize<List<GitHubRepository>>(File.ReadAllText(RepositoryCachePath)) ?? [];
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
     private static async Task<string> GetLatestReleaseLabelAsync(string repositoryName, CancellationToken cancellationToken)
     {
         try
         {
+            var pageLabel = await GetLatestReleaseLabelFromPageAsync(repositoryName, cancellationToken);
+            if (pageLabel is not null) return pageLabel;
+
             var uri = new Uri($"https://api.github.com/repos/aariidev/{Uri.EscapeDataString(repositoryName)}/releases/latest");
             using var response = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (response.StatusCode == HttpStatusCode.NotFound)
@@ -119,6 +243,35 @@ public sealed class GitHubRepositoryService
         {
             return "No se pudo leer la versión ahora";
         }
+    }
+
+    private static async Task<string?> GetLatestReleaseLabelFromPageAsync(string repositoryName, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"https://github.com/aariidev/{Uri.EscapeDataString(repositoryName)}/releases/latest");
+        request.Headers.Accept.Clear();
+        request.Headers.Accept.ParseAdd("text/html");
+        using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return "Esta no tiene una versión publicada, jo";
+
+        var finalUri = response.RequestMessage?.RequestUri;
+        if (finalUri is null) return null;
+        var path = finalUri.AbsolutePath.TrimEnd('/');
+        var marker = "/releases/tag/";
+        var index = path.LastIndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (index < 0)
+        {
+            return path.EndsWith("/releases", StringComparison.OrdinalIgnoreCase)
+                ? "Esta no tiene una versión publicada, jo"
+                : null;
+        }
+
+        var tag = Uri.UnescapeDataString(path[(index + marker.Length)..]).Trim();
+        if (string.IsNullOrWhiteSpace(tag))
+            return "Esta no tiene una versión publicada, jo";
+        return tag.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? tag : $"v{tag}";
     }
 
     private static string ReadString(JsonElement element, string propertyName) =>

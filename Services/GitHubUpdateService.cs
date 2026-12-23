@@ -3,7 +3,10 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.IO;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace ArideevSunoPresence;
 
@@ -25,14 +28,51 @@ public sealed class GitHubUpdateService
     private const string PendingMetadataFileName = "pending-update.json";
     private static readonly Uri LatestReleaseUri = new("https://api.github.com/repos/aariidev/DSsunoSync/releases/latest");
     private static readonly Uri LatestReleasePageUri = new("https://github.com/aariidev/DSsunoSync/releases/latest");
+    private static readonly Uri ReleasesAtomUri = new("https://github.com/aariidev/DSsunoSync/releases.atom");
     private static readonly HttpClient Http = CreateHttpClient();
+    private static readonly string ReleaseNotesCachePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Arideev", "SunoPresence", "release-notes-cache.json");
 
     public async Task<IReadOnlyList<GitHubReleaseNotes>> GetRecentReleaseNotesAsync(
         int count = 12, CancellationToken cancellationToken = default)
     {
         count = Math.Clamp(count, 1, 25);
+        try
+        {
+            var apiReleases = await GetRecentReleaseNotesFromApiAsync(count, cancellationToken);
+            SaveReleaseNotesCache(apiReleases);
+            return apiReleases;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException)
+        {
+            try
+            {
+                var atomReleases = await GetRecentReleaseNotesFromAtomAsync(count, cancellationToken);
+                if (atomReleases.Count > 0)
+                {
+                    SaveReleaseNotesCache(atomReleases);
+                    return atomReleases;
+                }
+            }
+            catch (Exception atomEx) when (atomEx is HttpRequestException or InvalidDataException or IOException or System.Xml.XmlException)
+            {
+                // Si el feed público también falla, se usa la caché local.
+            }
+
+            var cached = TryReadReleaseNotesCache(count);
+            if (cached.Count > 0) return cached;
+            throw;
+        }
+    }
+
+    private static async Task<IReadOnlyList<GitHubReleaseNotes>> GetRecentReleaseNotesFromApiAsync(
+        int count, CancellationToken cancellationToken)
+    {
         var uri = new Uri($"https://api.github.com/repos/aariidev/DSsunoSync/releases?per_page={count}");
         using var response = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        if (await IsRateLimitResponseAsync(response, cancellationToken))
+            throw new HttpRequestException("GitHub limitó las consultas de la API.");
         response.EnsureSuccessStatusCode();
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
@@ -60,6 +100,111 @@ public sealed class GitHubUpdateService
         }
         return releases;
     }
+
+    private static async Task<IReadOnlyList<GitHubReleaseNotes>> GetRecentReleaseNotesFromAtomAsync(
+        int count, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, ReleasesAtomUri);
+        request.Headers.Accept.Clear();
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/atom+xml"));
+        using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        var document = await XDocument.LoadAsync(stream, LoadOptions.None, cancellationToken);
+        XNamespace atom = "http://www.w3.org/2005/Atom";
+        var releases = new List<GitHubReleaseNotes>();
+        foreach (var entry in document.Root?.Elements(atom + "entry") ?? [])
+        {
+            var pageUrl = entry.Elements(atom + "link")
+                .Select(link => link.Attribute("href")?.Value)
+                .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
+            if (!Uri.TryCreate(pageUrl, UriKind.Absolute, out var pageUri)
+                || pageUri.Scheme != Uri.UriSchemeHttps
+                || !string.Equals(pageUri.Host, "github.com", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var tag = pageUri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? "";
+            if (string.IsNullOrWhiteSpace(tag)) continue;
+            var name = entry.Element(atom + "title")?.Value?.Trim() ?? tag;
+            var body = HtmlReleaseNotesToText(entry.Element(atom + "content")?.Value ?? "");
+            if (body.Length > 12000) body = body[..12000] + "\n…";
+            DateTimeOffset? publishedAt = null;
+            if (DateTimeOffset.TryParse(entry.Element(atom + "updated")?.Value, out var parsedDate))
+                publishedAt = parsedDate;
+            releases.Add(new GitHubReleaseNotes(tag, string.IsNullOrWhiteSpace(name) ? tag : name, body, publishedAt, pageUri));
+            if (releases.Count >= count) break;
+        }
+
+        if (releases.Count == 0)
+            throw new InvalidDataException("El feed público de Releases no devolvió notas.");
+        return releases;
+    }
+
+    private static string HtmlReleaseNotesToText(string html)
+    {
+        if (string.IsNullOrWhiteSpace(html)) return "";
+        var text = WebUtility.HtmlDecode(html).Replace("\r", "");
+        text = Regex.Replace(text, @"<h3[^>]*>", "\n### ", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"<h2[^>]*>", "\n## ", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"<h1[^>]*>", "\n# ", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"<li[^>]*>", "\n- ", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"<br\s*/?>", "\n", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"</(p|h1|h2|h3|li|ul|ol|div)>", "\n", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"<[^>]+>", "");
+        text = WebUtility.HtmlDecode(text);
+        return Regex.Replace(text, @"\n{3,}", "\n\n").Trim();
+    }
+
+    private static void SaveReleaseNotesCache(IReadOnlyList<GitHubReleaseNotes> releases)
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(ReleaseNotesCachePath)!;
+            Directory.CreateDirectory(directory);
+            var payload = releases.Select(release => new CachedReleaseNotes(
+                release.Tag,
+                release.Name,
+                release.Body,
+                release.PublishedAt,
+                release.PageUri.AbsoluteUri)).ToList();
+            File.WriteAllText(ReleaseNotesCachePath, JsonSerializer.Serialize(payload));
+        }
+        catch
+        {
+            // La caché es opcional; las notas siguen disponibles en red.
+        }
+    }
+
+    private static IReadOnlyList<GitHubReleaseNotes> TryReadReleaseNotesCache(int count)
+    {
+        try
+        {
+            if (!File.Exists(ReleaseNotesCachePath)) return [];
+            var payload = JsonSerializer.Deserialize<List<CachedReleaseNotes>>(File.ReadAllText(ReleaseNotesCachePath));
+            if (payload is null) return [];
+            return payload
+                .Where(item => Uri.TryCreate(item.PageUrl, UriKind.Absolute, out _))
+                .Take(count)
+                .Select(item => new GitHubReleaseNotes(
+                    item.Tag,
+                    item.Name,
+                    item.Body,
+                    item.PublishedAt,
+                    new Uri(item.PageUrl)))
+                .ToList();
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private sealed record CachedReleaseNotes(
+        string Tag,
+        string Name,
+        string Body,
+        DateTimeOffset? PublishedAt,
+        string PageUrl);
 
     private static string ReadString(JsonElement element, string propertyName)
     {
@@ -293,7 +438,7 @@ public sealed class GitHubUpdateService
     private static HttpClient CreateHttpClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ArideevSunoPresence", SyncVersion.syncV));
+        client.DefaultRequestHeaders.UserAgent.ParseAdd($"SunoSync/{SyncVersion.syncV} (https://github.com/aariidev/DSsunoSync)");
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         return client;
     }

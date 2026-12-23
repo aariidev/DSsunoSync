@@ -809,7 +809,12 @@
                                         <TextBlock Text="SUNO  /  SYNC" FontSize="9.5"  Foreground="#C8AFC0" HorizontalAlignment="Center" FontWeight="Bold"/>
                                     </StackPanel>
                                     <Image x:Name="CoverImage" Stretch="UniformToFill" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5">
-                                        <Image.RenderTransform><ScaleTransform x:Name="CoverImageScale" ScaleX="1" ScaleY="1"/></Image.RenderTransform>
+                                        <Image.RenderTransform>
+                                            <TransformGroup>
+                                                <ScaleTransform x:Name="CoverImageScale" ScaleX="1" ScaleY="1"/>
+                                                <TranslateTransform x:Name="CoverImageSlide" X="0"/>
+                                            </TransformGroup>
+                                        </Image.RenderTransform>
                                     </Image>
                                 </Grid>
                             </Border>
@@ -1518,6 +1523,31 @@
                                         </StackPanel>
                                     </Button>
                                 </Grid>
+                                <Grid Margin="0,7,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="7"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Button Style="{StaticResource DrawerSubtleButtonStyle}" Click="MenuCopyCurrentTrackLink_Click" Content="Copiar enlace"/>
+                                    <Button Grid.Column="2" Style="{StaticResource DrawerActionButtonStyle}" Click="ToggleMiniPlayer_Click" Content="Mini reproductor"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource DrawerCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="HISTORIAL RECIENTE" Style="{StaticResource DrawerEyebrowStyle}"/>
+                                <TextBlock Text="Las últimas canciones detectadas. Pulsa una para abrirla en Suno." Style="{StaticResource DrawerBodyStyle}" Margin="0,6,0,8"/>
+                                <TextBlock x:Name="SongHistoryEmptyText" Text="Todavía no hay canciones en el historial." Style="{StaticResource DrawerBodyStyle}"/>
+                                <ItemsControl x:Name="SongHistoryList">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Tag="{Binding PageUrl}" Click="OpenSongHistoryItem_Click" Style="{StaticResource DrawerSubtleButtonStyle}" Margin="0,6,0,0" HorizontalContentAlignment="Left">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding Artist}" Foreground="#AAA4B1" FontSize="10" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding PlayedText}" Foreground="#7E7A8C" FontSize="9"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource DrawerCardStyle}">
@@ -1645,6 +1675,8 @@
                                     </Border>
                                 </Grid>
                                 <TextBlock x:Name="SystemPlayerText" Text="Reproductor en espera" Style="{StaticResource DrawerBodyStyle}" Margin="0,10,0,0"/>
+                                <TextBlock x:Name="SystemExtensionWarningText" Text="" Foreground="#F0C36A" FontSize="10.5" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+                                <Button Style="{StaticResource DrawerPrimaryButtonStyle}" Click="RestartBridge_Click" Margin="0,12,0,0" Content="Reiniciar puente local"/>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource DrawerCardStyle}">
@@ -1824,6 +1856,26 @@
                                 <TextBlock Text="Notificaciones" Foreground="#F7F4FA" FontSize="15" FontWeight="SemiBold" Margin="0,10,0,0"/>
                                 <TextBlock Text="Aquí solo aparecen las canciones nuevas detectadas. La comprobación del perfil está en Aarideev About." Style="{StaticResource DrawerBodyStyle}" Margin="0,4,0,0"/>
                                 <Button x:Name="MarkAllNotificationsReadButton" Style="{StaticResource DrawerSubtleButtonStyle}" Content="Marcar todas como leídas" Click="MarkAllSunoNotificationsRead_Click" Margin="0,10,0,0" Visibility="Collapsed"/>
+                                <Button Style="{StaticResource DrawerSubtleButtonStyle}" Click="MuteNotifications_Click" Content="Silenciar avisos 30 min" Margin="0,7,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource DrawerCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="AVISOS RECIENTES" Style="{StaticResource DrawerEyebrowStyle}"/>
+                                <TextBlock x:Name="ToastHistoryEmptyText" Text="Todavía no hay avisos en esta sesión." Style="{StaticResource DrawerBodyStyle}" Margin="0,6,0,0"/>
+                                <ItemsControl x:Name="ToastHistoryList">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource ThemeControlFillBrush}" CornerRadius="10" Padding="10,8" Margin="0,7,0,0">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Title}" Foreground="#F7F4FA" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding Body}" Foreground="#AAA4B1" FontSize="10" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                    <TextBlock Text="{Binding TimeText}" Foreground="#7E7A8C" FontSize="9" Margin="0,3,0,0"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </StackPanel>
                         </Border>
                         <TextBlock x:Name="SunoFeedEmptyText" Text="Todavía no hay notificaciones. Cuando haya una canción nueva, aparecerá aquí." Style="{StaticResource DrawerBodyStyle}" Margin="4,4,4,8" Visibility="Collapsed"/>
@@ -2121,7 +2173,14 @@
                                                 <TextBlock Grid.Column="1" Text="{Binding VersionLabel}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9.5" FontWeight="Bold" Margin="8,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="150" TextAlignment="Right"/>
                                             </Grid>
                                             <TextBlock Text="{Binding Description}" Foreground="#AAA4B1" FontSize="10" TextWrapping="Wrap" MaxHeight="48" Margin="0,6,0,0"/>
-                                            <TextBlock Text="{Binding Metadata}" Foreground="#C9C2D4" FontSize="9.5" Margin="0,8,0,10" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                            <Grid Margin="0,8,0,10">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                                <TextBlock Text="{Binding LanguageText}" Foreground="#C9C2D4" FontSize="9.5" FontWeight="SemiBold"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding StarsText}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9.5" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                                <TextBlock Grid.Row="1" Text="{Binding ForksText}" Foreground="#C9C2D4" FontSize="9.5" Margin="0,3,0,0"/>
+                                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding UpdatedText}" Foreground="#9C96A4" FontSize="9.5" HorizontalAlignment="Right" Margin="0,3,0,0"/>
+                                            </Grid>
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="7"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                                 <Button Tag="{Binding RepositoryUrl}" Click="OpenAarideevRepositoryLink_Click" Style="{StaticResource DrawerSubtleButtonStyle}">
@@ -2302,13 +2361,16 @@
                                         <Button x:Name="SaveQrButton" Grid.Column="2" Content="Guardar PNG" Click="SaveQr_Click" Style="{StaticResource DrawerSubtleButtonStyle}" IsEnabled="False"/>
                                     </Grid>
                                     <Button x:Name="CopyQrButton" Content="Copiar imagen" Click="CopyQr_Click" Style="{StaticResource DrawerSubtleButtonStyle}" Margin="0,7,0,0" IsEnabled="False"/>
-                                    <Border Background="#120F18" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1.2" CornerRadius="18" Padding="12" Margin="0,11,0,0" HorizontalAlignment="Center">
+                                    <Border Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1.4" CornerRadius="20" Padding="14" Margin="0,11,0,0" HorizontalAlignment="Center">
                                         <Border.Effect>
-                                            <DropShadowEffect Color="#D178A0" BlurRadius="18" ShadowDepth="0" Opacity="0.28"/>
+                                            <DropShadowEffect Color="#D178A0" BlurRadius="22" ShadowDepth="0" Opacity="0.34"/>
                                         </Border.Effect>
-                                        <Border Background="#F7F1F6" CornerRadius="14" Padding="8">
-                                            <Image x:Name="QrPreviewImage" Width="210" Height="210" Stretch="Uniform"/>
-                                        </Border>
+                                        <StackPanel>
+                                            <TextBlock x:Name="QrThemeCaption" Text="Marco del tema actual" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+                                            <Border Background="#F7F1F6" CornerRadius="16" Padding="10">
+                                                <Image x:Name="QrPreviewImage" Width="260" Height="260" Stretch="Uniform"/>
+                                            </Border>
+                                        </StackPanel>
                                     </Border>
                                     <TextBlock x:Name="QrStatusText" Text="El QR se genera localmente en este equipo." Style="{StaticResource DrawerBodyStyle}" TextAlignment="Center" Margin="0,8,0,0"/>
                                 </StackPanel>

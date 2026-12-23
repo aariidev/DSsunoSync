@@ -56,7 +56,11 @@ public partial class ChangelogWindow : Window
         catch (Exception ex)
         {
             StatusText.Text = "No se pudieron cargar las notas de versión.";
-            var message = ex.Message.Length > 500 ? ex.Message[..500] : ex.Message;
+            var rateLimited = ex.Message.Contains("limit", StringComparison.OrdinalIgnoreCase)
+                || ex.Message.Contains("403", StringComparison.OrdinalIgnoreCase);
+            var message = rateLimited
+                ? "GitHub limitó las consultas de la API. SunoSync intentó el feed público y la caché local, pero ahora mismo no hay notas disponibles. Prueba de nuevo en un rato o abre las Releases en el navegador."
+                : (ex.Message.Length > 500 ? ex.Message[..500] : ex.Message);
             ReleaseCardsPanel.Children.Add(new Border
             {
                 Background = new SolidColorBrush(MediaColor.FromRgb(42, 22, 30)),
@@ -67,7 +71,7 @@ public partial class ChangelogWindow : Window
                 Margin = new Thickness(0, 4, 0, 12),
                 Child = new TextBlock
                 {
-                    Text = $"Error al consultar GitHub: {message}",
+                    Text = rateLimited ? message : $"Error al consultar GitHub: {message}",
                     Foreground = new SolidColorBrush(MediaColor.FromRgb(255, 165, 178)),
                     FontSize = 11,
                     TextWrapping = TextWrapping.Wrap
