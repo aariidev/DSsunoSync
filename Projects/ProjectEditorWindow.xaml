@@ -4,7 +4,111 @@
         Title="Proyecto" Width="560" Height="720" MinWidth="500" MinHeight="620"
         WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip"
         Background="{DynamicResource AppBackdrop}" Foreground="#F5F2F7"
-        FontFamily="Segoe UI" ShowInTaskbar="False">
+        FontFamily="Segoe UI" ShowInTaskbar="False"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <Window.Resources>
+        <Style TargetType="{x:Type TextBox}">
+            <Setter Property="Foreground" Value="#F5F2F7"/>
+            <Setter Property="Background" Value="{DynamicResource ThemeControlFillBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource ThemeAccentStrongBrush}"/>
+            <Setter Property="Padding" Value="10,9"/>
+            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type TextBox}">
+                        <Border x:Name="Surface" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="9">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="{x:Type ComboBoxItem}">
+            <Setter Property="Foreground" Value="#F5F2F7"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ComboBoxItem}">
+                        <Border x:Name="ItemSurface" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="ItemSurface" Property="Background" Value="{DynamicResource ThemeControlFillBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ItemSurface" Property="Background" Value="{DynamicResource ThemeAccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ItemSurface" Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="{x:Type ComboBox}">
+            <Setter Property="Foreground" Value="#F5F2F7"/>
+            <Setter Property="Background" Value="{DynamicResource ThemeControlFillBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}"/>
+            <Setter Property="Padding" Value="10,9"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ComboBox}">
+                        <Grid>
+                            <Border x:Name="ComboSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="9">
+                                <Grid>
+                                    <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                                      Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                                      IsHitTestVisible="False"/>
+                                    <ToggleButton HorizontalAlignment="Stretch" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" Focusable="False" Background="Transparent" BorderThickness="0">
+                                        <ToggleButton.Template>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border Background="Transparent" CornerRadius="8">
+                                                    <TextBlock Text="⌄" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0"/>
+                                                </Border>
+                                            </ControlTemplate>
+                                        </ToggleButton.Template>
+                                    </ToggleButton>
+                                </Grid>
+                            </Border>
+                            <Popup x:Name="Popup" Placement="Bottom" AllowsTransparency="True" Focusable="False"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}" PopupAnimation="Fade">
+                                <Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                        Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}"
+                                        BorderThickness="1" CornerRadius="9" Margin="0,4,0,0" Padding="4">
+                                    <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto">
+                                        <ItemsPresenter/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="ComboSurface" Property="BorderBrush" Value="{DynamicResource ThemeAccentStrongBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ComboSurface" Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
     <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -21,23 +125,23 @@
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
                 <TextBlock Text="NOMBRE DEL PROYECTO" Foreground="#C5BECC" FontSize="9" FontWeight="Bold" Margin="1,0,0,6"/>
-                <TextBox x:Name="NameBox" MaxLength="64" Padding="10,9" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#F5F2F7" BorderBrush="{DynamicResource CardBorderBrush}" CaretBrush="{DynamicResource ThemeAccentStrongBrush}" ToolTip="Nombre corto y fácil de reconocer"/>
+                <TextBox x:Name="NameBox" MaxLength="64" ToolTip="Nombre corto y fácil de reconocer"/>
 
                 <TextBlock Text="ESTADO" Foreground="#C5BECC" FontSize="9" FontWeight="Bold" Margin="1,17,0,6"/>
-                <ComboBox x:Name="StatusBox" SelectedIndex="0" Padding="9,7" ToolTip="Idea, en curso o listo">
+                <ComboBox x:Name="StatusBox" SelectedIndex="0" ToolTip="Idea, en curso o listo">
                     <ComboBoxItem Content="Idea"/>
                     <ComboBoxItem Content="En curso"/>
                     <ComboBoxItem Content="Listo"/>
                 </ComboBox>
 
                 <TextBlock Text="DESCRIPCIÓN" Foreground="#C5BECC" FontSize="9" FontWeight="Bold" Margin="1,17,0,6"/>
-                <TextBox x:Name="DescriptionBox" MaxLength="280" Height="76" Padding="10,9" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#F5F2F7" BorderBrush="{DynamicResource CardBorderBrush}" CaretBrush="{DynamicResource ThemeAccentStrongBrush}"/>
+                <TextBox x:Name="DescriptionBox" MaxLength="280" Height="76" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/>
 
                 <TextBlock Text="ENLACE PRINCIPAL (OPCIONAL)" Foreground="#C5BECC" FontSize="9" FontWeight="Bold" Margin="1,17,0,6"/>
-                <TextBox x:Name="LinkBox" MaxLength="2048" Padding="10,9" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#F5F2F7" BorderBrush="{DynamicResource CardBorderBrush}" CaretBrush="{DynamicResource ThemeAccentStrongBrush}" ToolTip="Solo se abrirán enlaces web HTTP o HTTPS"/>
+                <TextBox x:Name="LinkBox" MaxLength="2048" ToolTip="Solo se abrirán enlaces web HTTP o HTTPS"/>
 
                 <TextBlock Text="NOTAS" Foreground="#C5BECC" FontSize="9" FontWeight="Bold" Margin="1,17,0,6"/>
-                <TextBox x:Name="NotesBox" MaxLength="4000" MinHeight="150" Padding="10,9" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#F5F2F7" BorderBrush="{DynamicResource CardBorderBrush}" CaretBrush="{DynamicResource ThemeAccentStrongBrush}"/>
+                <TextBox x:Name="NotesBox" MaxLength="4000" MinHeight="150" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/>
                 <TextBlock x:Name="ValidationMessage" Foreground="#FF9EB4" FontSize="10" TextWrapping="Wrap" Margin="1,9,1,0" Visibility="Collapsed"/>
             </StackPanel>
         </ScrollViewer>

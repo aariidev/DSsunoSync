@@ -115,8 +115,8 @@ public partial class ChangelogWindow : Window
                 VerticalAlignment = VerticalAlignment.Center
             });
         }
-        if (isLatest) titleStack.Children.Add(CreateBadge("ÚLTIMA", MediaColor.FromRgb(24, 42, 36), MediaColor.FromRgb(52, 128, 98), MediaColor.FromRgb(142, 232, 194)));
-        if (isInstalled) titleStack.Children.Add(CreateBadge("INSTALADA", MediaColor.FromRgb(32, 28, 48), MediaColor.FromRgb(92, 82, 140), MediaColor.FromRgb(200, 192, 245)));
+        if (isLatest) titleStack.Children.Add(CreateBadge("ÚLTIMA", MediaColor.FromRgb(142, 232, 194)));
+        if (isInstalled) titleStack.Children.Add(CreateBadge("INSTALADA", MediaColor.FromRgb(200, 192, 245)));
         heading.Children.Add(titleStack);
 
         var dateText = release.PublishedAt?.ToLocalTime().ToString("dd MMM yyyy", CultureInfo.GetCultureInfo("es-ES")) ?? "";
@@ -174,22 +174,14 @@ public partial class ChangelogWindow : Window
         };
     }
 
-    private static Border CreateBadge(string text, MediaColor bg, MediaColor border, MediaColor fg) => new()
+    private static TextBlock CreateBadge(string text, MediaColor fg) => new()
     {
-        Background = new SolidColorBrush(bg),
-        BorderBrush = new SolidColorBrush(border),
-        BorderThickness = new Thickness(1),
-        CornerRadius = new CornerRadius(999),
-        Padding = new Thickness(8, 2, 8, 2),
+        Text = text,
+        Foreground = new SolidColorBrush(fg),
+        FontSize = 9.5,
+        FontWeight = FontWeights.Bold,
         Margin = new Thickness(9, 0, 0, 0),
-        VerticalAlignment = VerticalAlignment.Center,
-        Child = new TextBlock
-        {
-            Text = text,
-            Foreground = new SolidColorBrush(fg),
-            FontSize = 9.5,
-            FontWeight = FontWeights.Bold
-        }
+        VerticalAlignment = VerticalAlignment.Center
     };
 
     private static string FormatNotes(string body)

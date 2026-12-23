@@ -37,9 +37,7 @@
                                     <TextBlock x:Name="CurrentTrackTitle" Text="Esperando una canción de Suno" Foreground="#F5F2F7" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,6,12,0"/>
                                     <TextBlock x:Name="CurrentTrackArtist" Text="Abre Suno y reproduce una pista para activar los atajos." Foreground="#AAA4B1" FontSize="10" TextTrimming="CharacterEllipsis" Margin="0,3,12,0"/>
                                 </StackPanel>
-                                <Border Grid.Column="1" Background="#30243A" CornerRadius="10" Padding="10,6" VerticalAlignment="Center">
-                                    <TextBlock x:Name="CurrentTrackState" Text="SIN PISTA" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontFamily="Consolas"/>
-                                </Border>
+                                <TextBlock Grid.Column="1" x:Name="CurrentTrackState" Text="SIN PISTA" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontFamily="Consolas" FontWeight="Bold" VerticalAlignment="Center"/>
                             </Grid>
                         </Border>
 

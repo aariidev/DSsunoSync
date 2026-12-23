@@ -61,7 +61,7 @@
                                 <StackPanel Grid.Column="2" HorizontalAlignment="Right">
                                     <TextBlock Text="NUEVA VERSIÓN" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9.5" HorizontalAlignment="Right" FontWeight="Bold"/>
                                     <TextBlock x:Name="VersionText" Text="v…" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="17" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Right"/>
-                                    <TextBlock Text="Lista para instalar" Foreground="#9FB5A8" FontSize="9.5" Margin="0,4,0,0" HorizontalAlignment="Right"/>
+                                    <TextBlock Text="Lista para instalar" Foreground="#9CE8C8" FontSize="9.5" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Right"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -87,18 +87,9 @@
                                 </Grid>
                             </Border>
                             <WrapPanel Grid.Row="1" Margin="2,14,0,0">
-                                <Border Background="#182722" BorderBrush="#2E6B56" BorderThickness="1" CornerRadius="999" Padding="10,5" Margin="0,0,8,6">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Ellipse Width="6" Height="6" Fill="#78E0B4" Margin="0,0,7,0" VerticalAlignment="Center"/>
-                                        <TextBlock Text="SHA-256 verificado" Foreground="#9CE8C8" FontSize="9.5" FontWeight="Bold"/>
-                                    </StackPanel>
-                                </Border>
-                                <Border Background="#1E1C2A" BorderBrush="#3B3750" BorderThickness="1" CornerRadius="999" Padding="10,5" Margin="0,0,8,6">
-                                    <TextBlock Text="Descargada en segundo plano" Foreground="#B5B8CA" FontSize="9.5" FontWeight="SemiBold"/>
-                                </Border>
-                                <Border Background="#1E1C2A" BorderBrush="#3B3750" BorderThickness="1" CornerRadius="999" Padding="10,5" Margin="0,0,0,6">
-                                    <TextBlock Text="Instalación silenciosa + reinicio" Foreground="#B5B8CA" FontSize="9.5" FontWeight="SemiBold"/>
-                                </Border>
+                                <TextBlock Text="SHA-256 verificado" Foreground="#9CE8C8" FontSize="9.5" FontWeight="Bold" Margin="0,0,14,6"/>
+                                <TextBlock Text="Descargada en segundo plano" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9.5" FontWeight="Bold" Margin="0,0,14,6"/>
+                                <TextBlock Text="Instalación silenciosa + reinicio" Foreground="#D8D2DE" FontSize="9.5" FontWeight="Bold" Margin="0,0,0,6"/>
                             </WrapPanel>
                         </Grid>
 

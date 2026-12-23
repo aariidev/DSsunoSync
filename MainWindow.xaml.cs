@@ -2813,7 +2813,7 @@ public partial class MainWindow : Window
     {
         var hasUnread = unreadCount > 0;
         MenuNavNotificationsDot.Visibility = hasUnread ? Visibility.Visible : Visibility.Collapsed;
-        SunoFeedUnreadPill.Visibility = hasUnread ? Visibility.Visible : Visibility.Collapsed;
+        SunoFeedUnreadText.Visibility = hasUnread ? Visibility.Visible : Visibility.Collapsed;
         SunoFeedUnreadText.Text = unreadCount == 1 ? "1 nueva" : $"{unreadCount} nuevas";
         MarkAllNotificationsReadButton.Visibility = hasUnread ? Visibility.Visible : Visibility.Collapsed;
     }
