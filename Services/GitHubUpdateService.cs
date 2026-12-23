@@ -15,7 +15,7 @@ public enum UpdateCheckStatus
 }
 
 public sealed record UpdateCheckResult(UpdateCheckStatus Status, Version? Version, string? InstallerPath, string? ReleaseNotes = null);
-public sealed record UpdateDownloadProgress(long DownloadedBytes, long? TotalBytes);
+public sealed record UpdateDownloadProgress(long DownloadedBytes, long? TotalBytes, Version? AvailableVersion = null);
 public sealed record GitHubReleaseNotes(string Tag, string Name, string Body, DateTimeOffset? PublishedAt, Uri PageUri);
 
 public sealed class GitHubUpdateService
@@ -88,6 +88,7 @@ public sealed class GitHubUpdateService
         var latestVersion = ParseReleaseVersion(tag);
         if (IsUpToDate(currentVersion, latestVersion))
             return new UpdateCheckResult(UpdateCheckStatus.UpToDate, latestVersion, null);
+        progress?.Report(new UpdateDownloadProgress(0, null, latestVersion));
         var releaseNotes = root.TryGetProperty("body", out var bodyElement) && bodyElement.ValueKind == JsonValueKind.String
             ? bodyElement.GetString()
             : null;
@@ -136,6 +137,7 @@ public sealed class GitHubUpdateService
         var latestVersion = ParseReleaseVersion(tag);
         if (IsUpToDate(currentVersion, latestVersion))
             return new UpdateCheckResult(UpdateCheckStatus.UpToDate, latestVersion, null);
+        progress?.Report(new UpdateDownloadProgress(0, null, latestVersion));
 
         var installerName = $"ArideevSunoPresence-Setup-x64-{latestVersion}.exe";
         return await DownloadAndVerifyAsync(
@@ -181,6 +183,7 @@ public sealed class GitHubUpdateService
             "Arideev", "SunoPresence", "Updates");
         Directory.CreateDirectory(updateDirectory);
         var installerPath = Path.Combine(updateDirectory, InstallerFileName);
+        progress?.Report(new UpdateDownloadProgress(0, null, version));
         if (await IsVerifiedCachedInstallerAsync(updateDirectory, installerPath, version, expectedHash, cancellationToken))
             return new UpdateCheckResult(UpdateCheckStatus.Downloaded, version, installerPath, releaseNotes);
 

@@ -2465,7 +2465,17 @@ public partial class MainWindow : Window
             SetUpdateBadge("PORTABLE", MediaColor.FromRgb(201, 169, 96));
             return;
         }
-        if (!_updateCheckGate.Wait(0)) return;
+        if (automatic)
+        {
+            if (!await _updateCheckGate.WaitAsync(0, cancellationToken)) return;
+        }
+        else if (!await _updateCheckGate.WaitAsync(0, cancellationToken))
+        {
+            UpdateStatus.Text = "Terminando la comprobación en curso…";
+            UpdateDetailsText.Text = "En cuanto acabe, se buscará otra vez la versión disponible.";
+            SetUpdateBadge("BUSCANDO", MediaColor.FromRgb(168, 152, 240));
+            await _updateCheckGate.WaitAsync(cancellationToken);
+        }
 
         var checkAttempted = false;
         string? readyVersion = null;
@@ -2487,13 +2497,22 @@ public partial class MainWindow : Window
                 SetPendingUpdateVisual(false);
                 UpdateStatus.Text = automatic ? "Comprobando actualizaciones en segundo plano…" : "Buscando una nueva versión…";
                 UpdateDetailsText.Text = "Consultando GitHub Releases…";
+                UpdateAvailableVersionText.Text = "…";
                 SetUpdateBadge("BUSCANDO", MediaColor.FromRgb(168, 152, 240));
                 UpdateProgress.Value = 0;
                 UpdateProgress.IsIndeterminate = false;
                 UpdateProgress.Visibility = Visibility.Collapsed;
                 var currentVersion = GetCurrentAppVersion();
+                string? downloadingVersion = null;
                 var progress = new Progress<UpdateDownloadProgress>(download =>
                 {
+                    if (download.AvailableVersion is { } availableVersion)
+                    {
+                        downloadingVersion = availableVersion.ToString();
+                        UpdateAvailableVersionText.Text = $"v{downloadingVersion}";
+                    }
+
+                    var availableLabel = downloadingVersion is null ? "actualización" : $"v{downloadingVersion}";
                     UpdateProgress.Visibility = Visibility.Visible;
                     SetUpdateBadge("DESCARGANDO", MediaColor.FromRgb(102, 204, 255));
                     if (download.TotalBytes is > 0)
@@ -2501,15 +2520,19 @@ public partial class MainWindow : Window
                         UpdateProgress.IsIndeterminate = false;
                         UpdateProgress.Value = Math.Clamp(download.DownloadedBytes * 100d / download.TotalBytes.Value, 0, 100);
                         UpdateStatus.Text = automatic
-                            ? $"Descargando actualización en segundo plano ({UpdateProgress.Value:0}%)"
-                            : $"Descargando actualización ({UpdateProgress.Value:0}%)";
+                            ? $"Descargando {availableLabel} en segundo plano ({UpdateProgress.Value:0}%)"
+                            : $"Descargando {availableLabel} ({UpdateProgress.Value:0}%)";
                         UpdateDetailsText.Text = $"Descargados {FormatBytes(download.DownloadedBytes)} de {FormatBytes(download.TotalBytes.Value)}";
                     }
                     else
                     {
-                        UpdateProgress.IsIndeterminate = true;
-                        UpdateStatus.Text = automatic ? "Descargando actualización en segundo plano…" : "Descargando actualización…";
-                        UpdateDetailsText.Text = $"Descargados {FormatBytes(download.DownloadedBytes)}";
+                        UpdateProgress.IsIndeterminate = download.DownloadedBytes > 0;
+                        UpdateStatus.Text = automatic
+                            ? $"Descargando {availableLabel} en segundo plano…"
+                            : $"Descargando {availableLabel}…";
+                        UpdateDetailsText.Text = download.DownloadedBytes > 0
+                            ? $"Descargados {FormatBytes(download.DownloadedBytes)}"
+                            : $"Preparando la descarga de {availableLabel}…";
                     }
                 });
                 checkAttempted = true;
