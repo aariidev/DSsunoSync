@@ -297,7 +297,11 @@ public partial class MainWindow : Window
                 ShowInTaskbar = false;
                 Hide();
             }
-            else AnimateMainWindowIn();
+            else
+            {
+                AnimateMainWindowIn();
+                BringMainWindowToForeground();
+            }
             RenderCachedSunoNotifications();
             _ = CheckForUpdatesAsync(_updateCheckCancellation.Token, automatic: true);
             _ = CheckSunoFeedAsync(_updateCheckCancellation.Token, automatic: true);
@@ -1043,9 +1047,27 @@ public partial class MainWindow : Window
         Show();
         ShowInTaskbar = true;
         WindowState = WindowState.Normal;
-        Activate();
+        BringMainWindowToForeground();
         AnimateMainWindowIn();
     }
+
+    private void BringMainWindowToForeground()
+    {
+        if (!IsVisible) Show();
+        ShowInTaskbar = true;
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+        Activate();
+        Topmost = true;
+        Topmost = false;
+        Focus();
+        var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if (handle != IntPtr.Zero)
+            SetForegroundWindow(handle);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr handle);
 
     private void AnimateMainWindowIn()
     {

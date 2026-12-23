@@ -10,6 +10,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace SunoSync.Setup;
@@ -327,7 +328,45 @@ internal static class WindowsIntegration
         };
         if (Process.Start(startInfo) == null)
             throw new SetupException("Windows no pudo iniciar SunoSync.");
+        if (!background)
+            TryBringPackagedAppToForeground();
     }
+
+    private static void TryBringPackagedAppToForeground()
+    {
+        for (var attempt = 0; attempt < 40; attempt++)
+        {
+            foreach (var process in Process.GetProcessesByName(SetupConstants.AppProcessName))
+            {
+                try
+                {
+                    process.Refresh();
+                    var handle = process.MainWindowHandle;
+                    if (handle == IntPtr.Zero) continue;
+                    ShowWindow(handle, SwRestore);
+                    SetForegroundWindow(handle);
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    SetupLog.Write("No se pudo traer SunoSync al primer plano: " + ex.Message);
+                }
+                finally
+                {
+                    process.Dispose();
+                }
+            }
+            Thread.Sleep(150);
+        }
+    }
+
+    private const int SwRestore = 9;
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
     public static bool IsAdministrator()
     {

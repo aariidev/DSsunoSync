@@ -71,7 +71,7 @@ internal static class SetupOperations
             {
                 try
                 {
-                    WindowsIntegration.LaunchPackagedApp(package.PackageFamilyName, background: options.AfterUpdate);
+                    WindowsIntegration.LaunchPackagedApp(package.PackageFamilyName, background: false);
                 }
                 catch (Exception ex)
                 {
