@@ -788,7 +788,8 @@
                                 <DropShadowEffect Color="#000000" BlurRadius="24" ShadowDepth="8" Opacity="0.38"/>
                             </Grid.Effect>
                             <Border x:Name="CoverFrame" Width="184" Height="184" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                    CornerRadius="17" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" ClipToBounds="True">
+                                    CornerRadius="17" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" ClipToBounds="True"
+                                    Cursor="Hand" ToolTip="Abrir la canción en Suno" MouseLeftButtonUp="CoverFrame_Click">
                                 <Grid>
                                     <Border>
                                         <Border.Background>
@@ -824,7 +825,8 @@
                                 </StackPanel>
                                 <TextBlock x:Name="PlaybackText" Text="Pon una canción y la detecto" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold"/>
                             </StackPanel>
-                            <TextBlock x:Name="TrackTitle" Text="Ponle banda sonora a tu perfil." FontSize="27" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,15,0,6"/>
+                            <TextBlock x:Name="TrackTitle" Text="Ponle banda sonora a tu perfil." FontSize="27" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,15,0,6"
+                                       Cursor="Hand" ToolTip="Abrir la canción en Suno" MouseLeftButtonUp="TrackTitle_Click"/>
                             <TextBlock x:Name="TrackArtist" Text="Abre Suno en Brave, Chrome o Edge" Foreground="#D3CED8" FontSize="14" TextWrapping="Wrap"/>
                             <TextBlock x:Name="TrackAlbum" Text="La canción aparecerá aquí en cuanto empiece a sonar." Foreground="#827E8B" FontSize="11" TextWrapping="Wrap" Margin="0,10,0,0"/>
                             <StackPanel Orientation="Horizontal" Margin="0,21,0,0">
@@ -833,7 +835,8 @@
                             </StackPanel>
                             <Border x:Name="LyricsBox" Visibility="Collapsed" MinHeight="136" MaxHeight="198" Margin="0,16,0,0"
                                     Background="{DynamicResource CardFillBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
-                                    CornerRadius="16" ClipToBounds="True">
+                                    CornerRadius="16" ClipToBounds="True" Cursor="Hand" ToolTip="Copiar la línea actual"
+                                    MouseLeftButtonUp="LyricsBox_Click">
                                 <Grid>
                                     <Ellipse Width="250" Height="170" HorizontalAlignment="Right" VerticalAlignment="Top"
                                              Margin="0,-86,-62,0" Fill="{DynamicResource ThemeAccentBrush}" Opacity="0.10" IsHitTestVisible="False"/>

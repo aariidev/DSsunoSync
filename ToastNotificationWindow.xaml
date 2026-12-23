@@ -5,17 +5,20 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
         WindowStartupLocation="Manual" Opacity="0"
-        MouseEnter="Window_MouseEnter" MouseLeave="Window_MouseLeave"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType">
     <Grid x:Name="AnimatedRoot" RenderTransformOrigin="1,0.5" Opacity="0">
         <Grid.RenderTransform>
             <TranslateTransform x:Name="EntryTransform" X="42"/>
         </Grid.RenderTransform>
-        <Border Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1.2" CornerRadius="18" ClipToBounds="True">
+        <Border Background="{DynamicResource PanelFill}" CornerRadius="18" IsHitTestVisible="False">
             <Border.Effect>
                 <DropShadowEffect Color="#000000" BlurRadius="26" ShadowDepth="5" Opacity="0.48"/>
             </Border.Effect>
+        </Border>
+        <Border x:Name="ToastShell" Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource ThemeAccentBrush}"
+                BorderThickness="1.2" CornerRadius="18" ClipToBounds="True" SizeChanged="ToastShell_SizeChanged"
+                MouseLeftButtonUp="ToastShell_MouseLeftButtonUp">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
@@ -48,8 +51,13 @@
                     </StackPanel>
                     <Button Grid.Column="2" Content="×" Click="Dismiss_Click" Width="26" Height="26" Padding="0" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="15" VerticalAlignment="Top" ToolTip="Cerrar aviso"/>
                 </Grid>
-                <Border Grid.Row="1" Background="#1E1C28">
-                    <Border x:Name="CountdownBar" HorizontalAlignment="Left" Width="392" Background="{DynamicResource ProgressFill}"/>
+                <Border x:Name="CountdownTrack" Grid.Row="1" Background="#1E1C28" ClipToBounds="True" SnapsToDevicePixels="True">
+                    <Border x:Name="CountdownBar" HorizontalAlignment="Stretch" Background="{DynamicResource ProgressFill}"
+                            RenderTransformOrigin="0,0.5" SnapsToDevicePixels="True">
+                        <Border.RenderTransform>
+                            <ScaleTransform x:Name="CountdownScale" ScaleX="1" ScaleY="1"/>
+                        </Border.RenderTransform>
+                    </Border>
                 </Border>
             </Grid>
         </Border>

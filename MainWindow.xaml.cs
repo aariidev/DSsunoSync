@@ -42,6 +42,7 @@ public partial class MainWindow : Window
     private readonly bool _startInBackground = Environment.GetCommandLineArgs()
         .Skip(1).Any(argument => string.Equals(argument, StartInBackgroundArgument, StringComparison.OrdinalIgnoreCase));
     private readonly DispatcherTimer _uiTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _playbackUiTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private readonly DispatcherTimer _lyricsTimer = new() { Interval = TimeSpan.FromMilliseconds(33) };
     private readonly DispatcherTimer _retryTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly DispatcherTimer _updateCheckTimer = new() { Interval = TimeSpan.FromMinutes(5) };
@@ -258,6 +259,30 @@ public partial class MainWindow : Window
             {
                 args.Handled = true;
                 OpenMenuScreen(DrawerSection.Themes, toggle: false);
+                return;
+            }
+
+            if (System.Windows.Input.Keyboard.Modifiers == (System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift)
+                && args.Key == System.Windows.Input.Key.C)
+            {
+                args.Handled = true;
+                CopyCurrentTrackFromMenu();
+                return;
+            }
+
+            if (System.Windows.Input.Keyboard.Modifiers == (System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift)
+                && args.Key == System.Windows.Input.Key.O)
+            {
+                args.Handled = true;
+                OpenCurrentTrackFromMenu();
+                return;
+            }
+
+            if (System.Windows.Input.Keyboard.Modifiers == (System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift)
+                && args.Key == System.Windows.Input.Key.L)
+            {
+                args.Handled = true;
+                CopyCurrentLyric();
             }
         };
         SizeChanged += (_, _) =>
@@ -272,6 +297,7 @@ public partial class MainWindow : Window
         VersionText.Text = GetCurrentAppVersionText();
         MenuNavVersionText.Text = $"v{GetCurrentAppVersionText()} · by aarideev";
         LoadSettings();
+        RestoreWindowPlacement();
         RefreshProjectsPage();
         EnsureBridgeToken();
         _loadingSettings = false;
@@ -300,12 +326,14 @@ public partial class MainWindow : Window
             if (isError) NotifyError("Discord necesita atención", message);
         }));
         _uiTimer.Tick += (_, _) => RefreshPlaybackUi();
+        _playbackUiTimer.Tick += (_, _) => RefreshPlaybackClockUi();
         _developerDaemonTimer.Tick += async (_, _) => await ProbeDeveloperDaemonAsync();
         _lyricsTimer.Tick += (_, _) => UpdateLyricsPosition();
         _retryTimer.Tick += async (_, _) => await RetryDiscordAsync();
         _updateCheckTimer.Tick += async (_, _) => await CheckForUpdatesAsync(_updateCheckCancellation.Token, automatic: true);
         _sunoFeedCheckTimer.Tick += async (_, _) => await CheckSunoFeedAsync(_updateCheckCancellation.Token, automatic: true);
         _uiTimer.Start();
+        _playbackUiTimer.Start();
         _lyricsTimer.Start();
         _retryTimer.Start();
         Loaded += async (_, _) =>
@@ -986,6 +1014,8 @@ public partial class MainWindow : Window
         };
         trayMenu.Items.Add(_trayPresenceItem);
         AddItem("Abrir reproductor", "IconMusicNote", ReturnToPlayerFromTray);
+        AddItem("Abrir canción actual", "IconExternalLink", OpenCurrentTrackFromMenu);
+        AddItem("Copiar canción", "IconCopy", CopyCurrentTrackFromMenu);
         AddItem("Abrir Suno", "IconBrowser", OpenSuno);
         AddItem("Probar conexión con Discord", "IconDiscord", () => _ = TestDiscordFromTrayAsync());
         AddItem("Temas", "IconPalette", () => OpenTraySection(DrawerSection.Themes));
@@ -1054,9 +1084,11 @@ public partial class MainWindow : Window
         if (_track is { HasTrack: true } track)
         {
             _trayTooltipTrack.Text = track.Title;
-            _trayTooltipMeta.Text = track.IsPlaying
-                ? $"Reproduciendo · {track.Artist}"
-                : $"En pausa · {track.Artist}";
+            var playback = track.IsPlaying ? "Reproduciendo" : "En pausa";
+            var elapsed = FormatPlaybackTime(TimeSpan.FromSeconds(GetElapsedTrackSeconds()));
+            _trayTooltipMeta.Text = track.DurationSeconds > 0
+                ? $"{playback} · {track.Artist} · {elapsed}"
+                : $"{playback} · {track.Artist}";
         }
         else
         {
@@ -1156,6 +1188,7 @@ public partial class MainWindow : Window
             if (!_closingToTray)
             {
                 _closingToTray = true;
+                SaveWindowPlacement();
                 if (!SystemParameters.ClientAreaAnimation)
                 {
                     Hide();
@@ -1474,7 +1507,7 @@ public partial class MainWindow : Window
             ? new SolidColorBrush(MediaColor.FromRgb(115, 224, 176))
             : new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
         if (changed && track.IsPlaying && _settings.NotifyOnTrackChanges)
-            _ = ShowTrackToastAsync(track);
+            _ = ShowTrackToastAndOpenAsync(track);
 
         // Publish metadata immediately; loading an artwork URL must never delay a song switch.
         var coverTask = UpdateCoverAsync(track.CoverUrl);
@@ -1830,6 +1863,11 @@ public partial class MainWindow : Window
             (entry.Value.StopRequestedAt.HasValue && now - entry.Value.StopRequestedAt.Value > TimeSpan.FromSeconds(4))
             || now - entry.Value.LastSeen > TimeSpan.FromSeconds(8));
         if (hasExpiredSources) _ = RefreshSelectedTrackAsync();
+        RefreshPlaybackClockUi();
+    }
+
+    private void RefreshPlaybackClockUi()
+    {
         if (_track is null) return;
         var elapsed = TimeSpan.FromSeconds(GetElapsedTrackSeconds());
         var elapsedSeconds = elapsed.TotalSeconds;
@@ -1841,9 +1879,12 @@ public partial class MainWindow : Window
             RemainingText.Text = "-" + FormatPlaybackTime(remaining);
         }
         else RemainingText.Text = "";
-        AnimateProgressTo(_track.DurationSeconds > 0
+        var progress = _track.DurationSeconds > 0
             ? Math.Clamp(elapsed.TotalSeconds / _track.DurationSeconds * 100, 0, 100)
-            : 0);
+            : 0;
+        TrackProgress.BeginAnimation(System.Windows.Controls.Primitives.RangeBase.ValueProperty, null);
+        TrackProgress.Value = progress;
+        UpdateTrayTooltip();
     }
 
     private void RenderCurrentLyric()
@@ -2520,6 +2561,61 @@ public partial class MainWindow : Window
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Microsoft", "WindowsApps", PackagedExecutionAliasFileName);
 
+    private void RestoreWindowPlacement()
+    {
+        if (_settings.WindowWidth is double width && width >= MinWidth)
+            Width = width;
+        if (_settings.WindowHeight is double height && height >= MinHeight)
+            Height = height;
+
+        if (_settings.WindowLeft is double left
+            && _settings.WindowTop is double top
+            && IsWindowPlacementVisible(left, top, Width, Height))
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = left;
+            Top = top;
+        }
+
+        if (_settings.WindowMaximized)
+            WindowState = WindowState.Maximized;
+    }
+
+    private void SaveWindowPlacement()
+    {
+        try
+        {
+            if (!IsLoaded) return;
+            var bounds = WindowState == WindowState.Normal
+                ? new Rect(Left, Top, Width, Height)
+                : RestoreBounds;
+            if (bounds.Width < MinWidth || bounds.Height < MinHeight) return;
+
+            _settings.WindowLeft = bounds.Left;
+            _settings.WindowTop = bounds.Top;
+            _settings.WindowWidth = bounds.Width;
+            _settings.WindowHeight = bounds.Height;
+            _settings.WindowMaximized = WindowState == WindowState.Maximized;
+            SaveSettings();
+        }
+        catch
+        {
+            // La posición de la ventana es opcional y no debe impedir el cierre.
+        }
+    }
+
+    private static bool IsWindowPlacementVisible(double left, double top, double width, double height)
+    {
+        var screen = new Rect(
+            SystemParameters.VirtualScreenLeft,
+            SystemParameters.VirtualScreenTop,
+            SystemParameters.VirtualScreenWidth,
+            SystemParameters.VirtualScreenHeight);
+        var window = new Rect(left, top, Math.Max(width, 100), Math.Max(height, 100));
+        window.Intersect(screen);
+        return window.Width >= 80 && window.Height >= 80;
+    }
+
     private void SaveSettings()
     {
         var directory = Path.GetDirectoryName(SettingsPath)!;
@@ -3020,8 +3116,16 @@ public partial class MainWindow : Window
         Title = track.Title,
         Body = track.Artist,
         ImageUrl = track.CoverUrl,
-        AutoCloseSeconds = 7
+        PrimaryText = "Abrir en Suno",
+        AutoCloseSeconds = 8
     });
+
+    private async Task ShowTrackToastAndOpenAsync(TrackInfo track)
+    {
+        var action = await ShowTrackToastAsync(track);
+        if (action == ToastAction.Primary)
+            OpenTrackUrl(track.PageUrl);
+    }
 
     private void PrivateDeveloperPreviewSunoPopup_Click(object sender, RoutedEventArgs e)
     {
@@ -3044,7 +3148,7 @@ public partial class MainWindow : Window
     private void PrivateDeveloperPreviewUpdateToast_Click(object sender, RoutedEventArgs e)
     {
         if (!IsExclusiveDeveloper) return;
-        _ = ShowUpdateToastAsync("1.4.3");
+        _ = ShowUpdateToastAsync("1.4.4");
     }
 
     private void PrivateDeveloperPreviewTrackToast_Click(object sender, RoutedEventArgs e)
@@ -3057,7 +3161,7 @@ public partial class MainWindow : Window
             CoverUrl = null,
             IsPlaying = true
         };
-        _ = ShowTrackToastAsync(sample);
+        _ = ShowTrackToastAndOpenAsync(sample);
     }
 
     private void PrivateDeveloperPreviewDiscordToast_Click(object sender, RoutedEventArgs e)
@@ -3365,14 +3469,40 @@ public partial class MainWindow : Window
     private void OpenCurrentTrackFromMenu()
     {
         if (_track is not { HasTrack: true } track) return;
+        OpenTrackUrl(track.PageUrl);
+    }
 
+    private void OpenTrackUrl(string? pageUrl)
+    {
         try
         {
-            Process.Start(new ProcessStartInfo(track.PageUrl ?? "https://suno.com") { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(pageUrl ?? "https://suno.com") { UseShellExecute = true });
         }
         catch (Exception ex)
         {
             SetAnimatedText(LogText, $"No se pudo abrir la pista en Suno: {ex.Message}");
+        }
+    }
+
+    private void CoverFrame_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => OpenCurrentTrackFromMenu();
+
+    private void TrackTitle_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => OpenCurrentTrackFromMenu();
+
+    private void LyricsBox_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => CopyCurrentLyric();
+
+    private void CopyCurrentLyric()
+    {
+        var line = _lyricsViewModel.CurrentLine?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(line)) return;
+
+        try
+        {
+            System.Windows.Clipboard.SetText(line);
+            SetAnimatedText(LogText, "Línea de la letra copiada al portapapeles.");
+        }
+        catch (Exception ex)
+        {
+            SetAnimatedText(LogText, $"No se pudo copiar la letra: {ex.Message}");
         }
     }
 
@@ -4388,7 +4518,9 @@ public partial class MainWindow : Window
         _updateCheckTimer.Stop();
         _sunoFeedCheckTimer.Stop();
         _developerDaemonTimer.Stop();
+        SaveWindowPlacement();
         _uiTimer.Stop();
+        _playbackUiTimer.Stop();
         _lyricsTimer.Stop();
         _retryTimer.Stop();
         _bridge?.Dispose();
@@ -4438,6 +4570,11 @@ public sealed class AppSettings
     public bool NotifyOnErrors { get; set; } = true;
     public bool NotifyOnTrackChanges { get; set; }
     public bool NotifyOnSunoUploads { get; set; } = true;
+    public double? WindowLeft { get; set; }
+    public double? WindowTop { get; set; }
+    public double? WindowWidth { get; set; }
+    public double? WindowHeight { get; set; }
+    public bool WindowMaximized { get; set; }
     public List<PrivateProject> Projects { get; set; } = new();
 
     public PresenceTemplates GetPresenceTemplates() => new()

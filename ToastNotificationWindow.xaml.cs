@@ -1,6 +1,8 @@
 using System.IO;
 using System.Net.Http;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
@@ -29,25 +31,37 @@ public sealed class ToastRequest
 
 public partial class ToastNotificationWindow : Window
 {
+    private const double ToastCornerRadius = 18;
     private static readonly HttpClient CoverClient = new() { Timeout = TimeSpan.FromSeconds(8) };
     private readonly ToastRequest _request;
     private readonly TaskCompletionSource<ToastAction> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly DispatcherTimer _countdownTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
+    private readonly DispatcherTimer _countdownTimer = new(DispatcherPriority.Render)
+    {
+        Interval = TimeSpan.FromMilliseconds(33)
+    };
+    private readonly double _totalSeconds;
     private double _remainingSeconds;
-    private bool _paused;
+    private DateTime _lastCountdownUtc;
+    private DispatcherTimer? _closeFallbackTimer;
     private bool _closing;
 
     public ToastNotificationWindow(ToastRequest request)
     {
         InitializeComponent();
         _request = request;
-        _remainingSeconds = Math.Max(3, request.AutoCloseSeconds);
+        _totalSeconds = Math.Max(3, request.AutoCloseSeconds);
+        _remainingSeconds = _totalSeconds;
         EyebrowText.Text = request.Eyebrow;
         TitleText.Text = request.Title;
         BodyText.Text = request.Body;
         BodyText.Visibility = string.IsNullOrWhiteSpace(request.Body) ? Visibility.Collapsed : Visibility.Visible;
         KindIcon.Data = (Geometry)FindResource(IconKeyFor(request.Kind));
         ApplyKindAccent(request.Kind);
+        if (!string.IsNullOrWhiteSpace(request.PrimaryText))
+        {
+            ToastShell.Cursor = Cursors.Hand;
+            ToastShell.ToolTip = request.PrimaryText;
+        }
 
         if (!string.IsNullOrWhiteSpace(request.PrimaryText) || !string.IsNullOrWhiteSpace(request.SecondaryText))
         {
@@ -59,23 +73,21 @@ public partial class ToastNotificationWindow : Window
             SecondaryButton.Visibility = string.IsNullOrWhiteSpace(request.SecondaryText) ? Visibility.Collapsed : Visibility.Visible;
         }
 
-        _countdownTimer.Tick += (_, _) =>
-        {
-            if (_paused || _closing) return;
-            _remainingSeconds = Math.Max(0, _remainingSeconds - 0.05);
-            CountdownBar.Width = Math.Max(0, Width * (_remainingSeconds / Math.Max(3, _request.AutoCloseSeconds)));
-            if (_remainingSeconds <= 0) _ = CloseAnimatedAsync(ToastAction.Dismissed);
-        };
+        _countdownTimer.Tick += (_, _) => AdvanceCountdown();
 
         Loaded += async (_, _) =>
         {
+            ApplyToastClip();
+            UpdateCountdownBar();
             PlayEnterAnimation();
+            _lastCountdownUtc = DateTime.UtcNow;
             _countdownTimer.Start();
             await LoadCoverAsync();
         };
         Closed += (_, _) =>
         {
             _countdownTimer.Stop();
+            _closeFallbackTimer?.Stop();
             _completion.TrySetResult(ToastAction.Dismissed);
         };
     }
@@ -95,7 +107,7 @@ public partial class ToastNotificationWindow : Window
 
         if (!SystemParameters.ClientAreaAnimation)
         {
-            Close();
+            FinishClose();
             return _completion.Task;
         }
 
@@ -107,10 +119,68 @@ public partial class ToastNotificationWindow : Window
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
         };
-        fade.Completed += (_, _) => Close();
+        fade.Completed += (_, _) => FinishClose();
         AnimatedRoot.BeginAnimation(OpacityProperty, fade);
         EntryTransform.BeginAnimation(TranslateTransform.XProperty, slide);
+
+        _closeFallbackTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _closeFallbackTimer.Tick += (_, _) => FinishClose();
+        _closeFallbackTimer.Start();
         return _completion.Task;
+    }
+
+    private void AdvanceCountdown()
+    {
+        if (_closing) return;
+
+        var now = DateTime.UtcNow;
+        var delta = (now - _lastCountdownUtc).TotalSeconds;
+        _lastCountdownUtc = now;
+        if (delta < 0) delta = 0;
+
+        // Pause only while the pointer is actually over the toast.
+        // Checking IsMouseOver on every tick recovers if MouseLeave never fires.
+        if (IsMouseOver) return;
+
+        _remainingSeconds = Math.Max(0, _remainingSeconds - delta);
+        UpdateCountdownBar();
+        if (_remainingSeconds <= 0)
+            _ = CloseAnimatedAsync(ToastAction.Dismissed);
+    }
+
+    private void UpdateCountdownBar()
+    {
+        var progress = _totalSeconds <= 0 ? 0 : Math.Clamp(_remainingSeconds / _totalSeconds, 0, 1);
+        CountdownScale.ScaleX = progress;
+    }
+
+    private void ApplyToastClip()
+    {
+        var width = ToastShell.ActualWidth;
+        var height = ToastShell.ActualHeight;
+        if (width <= 0 || height <= 0) return;
+
+        ToastShell.Clip = new RectangleGeometry(
+            new Rect(0, 0, width, height),
+            ToastCornerRadius,
+            ToastCornerRadius);
+    }
+
+    private void ToastShell_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyToastClip();
+
+    private void FinishClose()
+    {
+        _closeFallbackTimer?.Stop();
+        _closeFallbackTimer = null;
+        if (!_closing) return;
+        try
+        {
+            Close();
+        }
+        catch (InvalidOperationException)
+        {
+            // The window may already be closed by the fade animation.
+        }
     }
 
     private void PlayEnterAnimation()
@@ -184,9 +254,25 @@ public partial class ToastNotificationWindow : Window
         }
     }
 
+    private void ToastShell_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_closing || string.IsNullOrWhiteSpace(_request.PrimaryText)) return;
+        if (e.OriginalSource is DependencyObject source && FindAncestor<Button>(source) is not null) return;
+        _ = CloseAnimatedAsync(ToastAction.Primary);
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
+    {
+        while (current is not null)
+        {
+            if (current is T match) return match;
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return null;
+    }
+
     private void Primary_Click(object sender, RoutedEventArgs e) => _ = CloseAnimatedAsync(ToastAction.Primary);
     private void Secondary_Click(object sender, RoutedEventArgs e) => _ = CloseAnimatedAsync(ToastAction.Secondary);
     private void Dismiss_Click(object sender, RoutedEventArgs e) => _ = CloseAnimatedAsync(ToastAction.Dismissed);
-    private void Window_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e) => _paused = true;
-    private void Window_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e) => _paused = false;
 }

@@ -7,9 +7,17 @@ internal static class ToastCenter
     private static readonly List<ToastNotificationWindow> OpenToasts = [];
     private const double Gap = 10;
     private const double MarginEdge = 18;
+    private const int MaxVisibleToasts = 3;
 
     public static async Task<ToastAction> ShowAsync(Window owner, ToastRequest request)
     {
+        while (OpenToasts.Count >= MaxVisibleToasts)
+        {
+            var oldest = OpenToasts[0];
+            OpenToasts.RemoveAt(0);
+            _ = oldest.CloseAnimatedAsync(ToastAction.Dismissed);
+        }
+
         var toast = new ToastNotificationWindow(request);
         CopyTheme(owner, toast);
         OpenToasts.Add(toast);
