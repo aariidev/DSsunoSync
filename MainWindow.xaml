@@ -2251,12 +2251,7 @@
                 </Border>
                 <Grid Margin="38,9,38,10">
                     <TextBlock Text="SunoSync · Tu música en directo en Discord." Foreground="#A59DAA" FontSize="10"/>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <Ellipse Width="5" Height="5" Fill="{DynamicResource ThemeAccentBrush}" Margin="0,0,7,0"/>
-                        <TextBlock Text="HECHO PARA LOS QUE CREAN" Foreground="#77737F" FontSize="9.5" FontWeight="Bold"/>
-                        <TextBlock Text=" ✦" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="11"/>
-                        <TextBlock x:Name="LogText" Text="Preparado." Foreground="#696673" FontSize="9" Margin="15,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="250"/>
-                    </StackPanel>
+                    <TextBlock x:Name="LogText" Text="" Visibility="Collapsed"/>
                 </Grid>
             </Grid>
         </Border>
