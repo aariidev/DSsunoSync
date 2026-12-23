@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using MediaColor = System.Windows.Media.Color;
 
 namespace ArideevSunoPresence;
@@ -42,17 +43,17 @@ public partial class SettingsWindow : Window
 
     private void UpdateSelection()
     {
-        UpdateCard(ThemeRoseCard, SelectedTheme == "rose", "#B56C91");
-        UpdateCard(ThemeLavenderCard, SelectedTheme == "lavender", "#9A83E8");
-        UpdateCard(ThemeOceanCard, SelectedTheme == "ocean", "#55B8C6");
-        UpdateCard(ThemeSunsetCard, SelectedTheme == "sunset", "#D99679");
-        UpdateCard(ThemeForestCard, SelectedTheme == "forest", "#67B996");
-        UpdateCard(ThemeMidnightCard, SelectedTheme == "midnight", "#7C91D4");
-        UpdateCard(ThemeAuroraCard, SelectedTheme == "aurora", "#72CFC1");
-        UpdateCard(ThemeCyberCard, SelectedTheme == "cyber", "#7E88F6");
-        UpdateCard(ThemeEmberCard, SelectedTheme == "ember", "#E39A63");
-        UpdateCard(ThemeNeonCard, SelectedTheme == "neon", "#6488FF");
-        UpdateCard(ThemeSynthwaveCard, SelectedTheme == "synthwave", "#A978E8");
+        UpdateCard(ThemeRoseCard, SelectedTheme == "rose", "#FF6F9E");
+        UpdateCard(ThemeLavenderCard, SelectedTheme == "lavender", "#B49CFF");
+        UpdateCard(ThemeOceanCard, SelectedTheme == "ocean", "#32D4D8");
+        UpdateCard(ThemeSunsetCard, SelectedTheme == "sunset", "#FF8A72");
+        UpdateCard(ThemeForestCard, SelectedTheme == "forest", "#4BD69F");
+        UpdateCard(ThemeMidnightCard, SelectedTheme == "midnight", "#6E9BFF");
+        UpdateCard(ThemeAuroraCard, SelectedTheme == "aurora", "#44F0D1");
+        UpdateCard(ThemeCyberCard, SelectedTheme == "cyber", "#35E7FF");
+        UpdateCard(ThemeEmberCard, SelectedTheme == "ember", "#FF8A4C");
+        UpdateCard(ThemeNeonCard, SelectedTheme == "neon", "#22E6FF");
+        UpdateCard(ThemeSynthwaveCard, SelectedTheme == "synthwave", "#FF5CC8");
         UpdateCard(ThemeCorsairRgbCard, SelectedTheme == "corsair-rgb", "#FF244C");
     }
 
@@ -61,8 +62,50 @@ public partial class SettingsWindow : Window
         var accent = (MediaColor)System.Windows.Media.ColorConverter.ConvertFromString(accentHex);
         AnimateBrush(card, true, selected ? accent : MediaColor.FromRgb(48, 45, 56));
         AnimateBrush(card, false, selected
-            ? MediaColor.FromArgb(42, accent.R, accent.G, accent.B)
+            ? MediaColor.FromArgb(52, accent.R, accent.G, accent.B)
             : MediaColor.FromRgb(23, 21, 29));
+
+        if (card.RenderTransform is not ScaleTransform scale)
+        {
+            scale = new ScaleTransform(1, 1);
+            card.RenderTransformOrigin = new Point(0.5, 0.5);
+            card.RenderTransform = scale;
+        }
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        scale.ScaleX = selected ? 1.028 : 1;
+        scale.ScaleY = selected ? 1.028 : 1;
+        if (selected && SystemParameters.ClientAreaAnimation)
+        {
+            var pop = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(340) };
+            pop.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromPercent(0), new CubicEase { EasingMode = EasingMode.EaseOut }));
+            pop.KeyFrames.Add(new EasingDoubleKeyFrame(1.075, KeyTime.FromPercent(0.42), new CubicEase { EasingMode = EasingMode.EaseOut }));
+            pop.KeyFrames.Add(new EasingDoubleKeyFrame(1.028, KeyTime.FromPercent(1), new CubicEase { EasingMode = EasingMode.EaseInOut }));
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, pop.Clone());
+        }
+
+        if (selected)
+        {
+            if (card.Effect is not DropShadowEffect shadow)
+            {
+                shadow = new DropShadowEffect
+                {
+                    BlurRadius = 22,
+                    ShadowDepth = 0,
+                    Opacity = 0.38,
+                    RenderingBias = RenderingBias.Performance
+                };
+                card.Effect = shadow;
+            }
+            shadow.BeginAnimation(DropShadowEffect.ColorProperty, null);
+            shadow.Color = accent;
+        }
+        else if (card.Effect is DropShadowEffect effect)
+        {
+            effect.BeginAnimation(DropShadowEffect.ColorProperty, null);
+            card.Effect = null;
+        }
     }
 
     private static void AnimateBrush(System.Windows.Controls.Border card, bool isBorder, MediaColor color)

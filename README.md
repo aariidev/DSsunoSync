@@ -36,7 +36,7 @@ Opcionalmente puedes activar letras palabra a palabra con [SunoAPI.org](https://
 | **Reproducción** | Detecta la pista activa, sincroniza letras y sigue el progreso desde el navegador. |
 | **Discord** | Publica título, artista, portada y barra de progreso en tu Rich Presence. |
 | **Actualizaciones** | Mira GitHub Releases, descarga el instalador en segundo plano y valida el SHA-256 antes de instalar. |
-| **Temas** | Once paletas. Algunas con fondos animados. La portada tiñe el resto de la UI. |
+| **Temas** | Once paletas con atmósferas animadas propias. La portada tiñe el resto de la UI. |
 | **Bandeja** | Icono WPF con menú contextual y tooltip de la canción actual. Una sola instancia. |
 | **Privacidad** | El HTTP solo escucha en loopback. Token por instalación. Sin servidores propios. |
 
@@ -93,7 +93,7 @@ Plantillas de texto para las líneas de Discord:
 Hay límite de longitud y limpieza automática (nada de saltos de línea ni cadenas vacías).
 
 **Temas:** Rosa noche, Lavanda, Océano, Atardecer, Bosque, Medianoche, Aurora, Cyberpunk, Brasas, Neón Tokio y Synthwave.  
-Aurora, Cyberpunk, Neón Tokio y Synthwave llevan fondos animados. La portada de la canción aporta matices al resto.
+Cada tema lleva su propia atmósfera animada: pétalos, burbujas, rayos de sol, hojas y luciérnagas, estrellas fugaces, auroras, rejillas de neón, brasas, sol synthwave o barrido RGB (Corsair RGB es exclusivo de desarrollador). La portada de la canción aporta matices al resto y todas las animaciones respetan la preferencia de Windows para reducir el movimiento.
 
 **Letras palabra a palabra:** en Configuración → Letras sincronizadas pega tu clave de SunoAPI.org. Se guarda cifrada con DPAPI. Si no hay clave o Suno no expone el ID de tarea, usa LRCLIB.
 
@@ -145,6 +145,12 @@ ArideevSunoPresence-Setup-x64-<versión>.exe.sha256
 ## Changelog & Bugfixes
 
 Notas resumidas de las últimas versiones. El detalle completo está en cada [release](https://github.com/aariidev/DSsunoSync/releases).
+
+### v1.3.5 — Temas vivos y atmósferas animadas
+- Se renovaron las once paletas (fondos, paneles, bordes, acentos y brillos) con colores más ricos y coherentes en toda la app, incluido Corsair RGB.
+- Cada tema estrena su propia atmósfera animada sobre el fondo: pétalos, burbujas, rayos de sol, hojas y luciérnagas, estrellas fugaces, auroras, rejillas de neón, brasas, sol synthwave y barrido RGB.
+- Nuevas animaciones en el ecualizador, la entrada de la ventana, los diálogos y las transiciones de tema; los brillos ambientales y la sombra del panel siguen el color de cada tema y todo respeta `SystemParameters.ClientAreaAnimation`.
+- El selector de temas muestra vistas previas con degradados, reacciona al hover y resalta la tarjeta activa con brillo y escala animada. Se corrigió el recurso de la animación Lottie que impedía abrir Ajustes en compilaciones locales.
 
 ### v1.3.4 — Instalador WPF con MSIX integrado
 - El instalador WPF oficial incorpora el paquete MSIX firmado y lo instala con identidad `Arideev.SunoSync` y editor `aarideev`. Es el único instalador publicado en la release.

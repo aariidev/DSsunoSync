@@ -109,16 +109,32 @@ public partial class MainWindow : Window
     private string _projectStatusFilter = "Todos";
     private AppSettings _settings = new();
     private static readonly byte[] SunoApiKeyEntropy = Encoding.UTF8.GetBytes("ArideevSunoPresence.SunoAPI.org.v1");
+    private enum ThemeAtmosphereKind
+    {
+        Petals,
+        Bubbles,
+        SunRays,
+        Leaves,
+        Stars,
+        Aurora,
+        NeonGrid,
+        Embers,
+        Synthwave,
+        RgbSweep
+    }
+
     private sealed record ThemePalette(
         string BackgroundStart, string BackgroundMid, string BackgroundEnd,
         string PanelStart, string PanelEnd,
         string PrimaryStart, string PrimaryEnd,
         string ProgressStart, string ProgressEnd,
-        string Accent, string AccentStrong, string ControlFill);
+        string Accent, string AccentStrong, string ControlFill,
+        string GlowPrimary, string GlowSecondary, string GlowTertiary);
     private sealed record ThemeBackdropMotion(
         string FirstPulse, string MiddlePulse, string LastPulse,
         double CycleSeconds, double DriftX, double DriftY,
-        double SecondaryDriftX, double SecondaryDriftY);
+        double SecondaryDriftX, double SecondaryDriftY,
+        ThemeAtmosphereKind Atmosphere);
     private static readonly MediaColor[] CorsairRainbowColors =
     {
         MediaColor.FromRgb(255, 36, 76),
@@ -133,34 +149,34 @@ public partial class MainWindow : Window
 
     private static readonly IReadOnlyDictionary<string, ThemePalette> ThemePalettes = new Dictionary<string, ThemePalette>(StringComparer.OrdinalIgnoreCase)
     {
-        ["rose"] = new("#211728", "#0B0B10", "#11101B", "#17161F", "#111118", "#A84F74", "#855AA5", "#FF647D", "#C183FF", "#B56C91", "#D985A6", "#211B26"),
-        ["lavender"] = new("#211938", "#0B0A13", "#151126", "#1B1928", "#12111C", "#7659D8", "#A45AA7", "#927CFF", "#D278D5", "#9A83E8", "#C1A9FF", "#211D31"),
-        ["ocean"] = new("#10242A", "#090E14", "#101A23", "#14212A", "#10161E", "#247D8D", "#5660B8", "#47C4CC", "#7983FF", "#55B8C6", "#8BDFE5", "#17262E"),
-        ["sunset"] = new("#2D1722", "#140B12", "#25151D", "#241720", "#171117", "#C05A68", "#C58A57", "#FF7A77", "#FFC36A", "#D99679", "#F2B45D", "#351F24"),
-        ["forest"] = new("#10251E", "#091210", "#101D18", "#14251E", "#101815", "#3D8668", "#77A871", "#64CFA0", "#B2D98A", "#67B996", "#9CCB86", "#172B22"),
-        ["midnight"] = new("#11172C", "#090B16", "#151A32", "#171C31", "#111423", "#4D63A8", "#7464B7", "#67A7FF", "#A58AFF", "#7C91D4", "#A7A0E8", "#1D2440"),
-        ["aurora"] = new("#102128", "#081114", "#171124", "#152126", "#11161C", "#348A96", "#9A5EB5", "#55D8C8", "#D26CCB", "#72CFC1", "#D2A0E8", "#1A2A31"),
-        ["cyber"] = new("#16162C", "#090914", "#1C1028", "#1B1930", "#11111E", "#6B63D8", "#C24A99", "#4CE3FF", "#FF5CC8", "#7E88F6", "#FF74B8", "#24243A"),
-        ["ember"] = new("#2A1712", "#100907", "#21100C", "#281A16", "#17100E", "#B75A3C", "#D87B43", "#FF8A4C", "#FFD166", "#E39A63", "#FFC78B", "#382116"),
-        ["neon"] = new("#151226", "#090A12", "#21102A", "#1B1830", "#11111D", "#4169D8", "#B83F91", "#35E7FF", "#FF48C4", "#6488FF", "#FF78D2", "#23253D"),
-        ["synthwave"] = new("#291638", "#100B1E", "#35162A", "#261A35", "#15111F", "#8252C8", "#D35378", "#C77DFF", "#FF8C6B", "#A978E8", "#FF9B9B", "#30203F"),
-        [CorsairRgbThemeName] = new("#17111B", "#090A10", "#15101C", "#1B1721", "#111019", "#FF244C", "#A64CFF", "#FF244C", "#2EDEE6", "#FF244C", "#2EDEE6", "#211924")
+        ["rose"] = new("#271228", "#0C0710", "#1A0C1E", "#211724", "#150E19", "#C95C86", "#8A4FBF", "#FF6B8A", "#D18AFF", "#D178A0", "#F4A7C4", "#2A1E2E", "#FF6F9E", "#B46CFF", "#FFB27A"),
+        ["lavender"] = new("#261A45", "#0C0917", "#19122F", "#1D1832", "#141021", "#7C63E6", "#B15ED0", "#A08CFF", "#F08AE8", "#A691F2", "#D4C4FF", "#28203F", "#8A70FF", "#E08CFF", "#6FC7FF"),
+        ["ocean"] = new("#0C2A36", "#061018", "#0C2131", "#10232D", "#0A151E", "#1F8FA3", "#3E63C8", "#32D4D8", "#6E8CFF", "#5CCBD8", "#A2EFF2", "#16303B", "#22C7D6", "#3F7CFF", "#6CFFD2"),
+        ["sunset"] = new("#3A1826", "#150A12", "#2B141B", "#2A1820", "#191016", "#D6616E", "#D88C4E", "#FF7A72", "#FFD06B", "#F08B73", "#FFD08A", "#3A2228", "#FF6F7D", "#FFB24D", "#B458D6"),
+        ["forest"] = new("#0D2B22", "#06110D", "#0C1F18", "#10261E", "#0B1712", "#2F9E78", "#7AA85A", "#4BD69F", "#C4E36F", "#6FD3A8", "#B8EFA0", "#183428", "#2CD08F", "#A4D85C", "#4CC7D8"),
+        ["midnight"] = new("#0E1835", "#060916", "#101533", "#101A33", "#0C1124", "#3E62BF", "#735CCB", "#5E9BFF", "#B48BFF", "#819BEA", "#B8C7FF", "#182546", "#3D7BFF", "#8C6CFF", "#35D6D0"),
+        ["aurora"] = new("#0C2730", "#071118", "#1D1130", "#11252D", "#121020", "#2AA6A0", "#9958C9", "#44F0D1", "#F27CE0", "#6FE6D5", "#F0B4FF", "#17313A", "#2DF5C4", "#B066FF", "#FF6EC7"),
+        ["cyber"] = new("#14143A", "#070710", "#211040", "#171632", "#0F0F21", "#5D6BFF", "#D944B5", "#35E7FF", "#FF4FCB", "#4FE8FF", "#FF8ADB", "#22224C", "#35E7FF", "#FF3DBE", "#7B5CFF"),
+        ["ember"] = new("#3B140E", "#120806", "#2A1009", "#2A1914", "#180E0B", "#C4482C", "#E58C3A", "#FF6A3D", "#FFD166", "#F08C5B", "#FFD08F", "#3A2218", "#FF5A2A", "#FFB03A", "#E04E7A"),
+        ["neon"] = new("#15123A", "#070712", "#24103E", "#1A1836", "#111023", "#2F87FF", "#DC3CC0", "#32F0FF", "#FF45D0", "#4CE7FF", "#FF8CE2", "#24224E", "#22E6FF", "#FF3CCB", "#7A5CFF"),
+        ["synthwave"] = new("#321443", "#0C0718", "#43183A", "#261734", "#181022", "#8A4CFF", "#E94C8A", "#FF5CC8", "#FFB86B", "#C77DFF", "#FF9EC4", "#31203F", "#B55CFF", "#FF4F9A", "#FF9A4D"),
+        [CorsairRgbThemeName] = new("#17111B", "#090A10", "#15101C", "#1B1721", "#111019", "#FF244C", "#A64CFF", "#FF244C", "#2EDEE6", "#FF244C", "#2EDEE6", "#211924", "#FF244C", "#A64CFF", "#2EDEE6")
     };
 
     private static readonly IReadOnlyDictionary<string, ThemeBackdropMotion> ThemeBackdropMotions = new Dictionary<string, ThemeBackdropMotion>(StringComparer.OrdinalIgnoreCase)
     {
-        ["rose"] = new("#412437", "#211322", "#35203F", 13, 22, 14, -24, -18),
-        ["lavender"] = new("#36245C", "#17132B", "#3A2455", 11, -20, 26, 28, -16),
-        ["ocean"] = new("#15525B", "#0A1B2A", "#1B3860", 17, 38, -12, -33, 23),
-        ["sunset"] = new("#552731", "#1B1119", "#503020", 12, 25, 22, -30, -18),
-        ["forest"] = new("#1D4B35", "#0C1A13", "#263C27", 19, -26, 18, 32, -20),
-        ["midnight"] = new("#22386A", "#0B1020", "#2C2852", 21, 19, -28, -30, 20),
-        ["aurora"] = new("#17615C", "#101B2A", "#472950", 15, -35, -18, 28, 29),
-        ["cyber"] = new("#37246E", "#12112D", "#501B50", 9, 30, -22, -25, 20),
-        ["ember"] = new("#682C1D", "#20100B", "#5B260F", 10, -24, 17, 34, -16),
-        ["neon"] = new("#243B73", "#14132A", "#5A1C54", 8, 34, 20, -32, -22),
-        ["synthwave"] = new("#54266E", "#201336", "#672D4B", 14, -32, 24, 26, -28),
-        [CorsairRgbThemeName] = new("#321323", "#10111C", "#241236", 12, 24, -18, -28, 21)
+        ["rose"] = new("#4C2547", "#28142A", "#3D214F", 13, 24, 16, -26, -20, ThemeAtmosphereKind.Petals),
+        ["lavender"] = new("#3D2B68", "#1B1532", "#42275F", 11, -22, 28, 30, -18, ThemeAtmosphereKind.Petals),
+        ["ocean"] = new("#15525B", "#0A1B2A", "#1B3860", 17, 40, -14, -35, 25, ThemeAtmosphereKind.Bubbles),
+        ["sunset"] = new("#552731", "#1B1119", "#503020", 12, 27, 24, -32, -20, ThemeAtmosphereKind.SunRays),
+        ["forest"] = new("#1D4B35", "#0C1A13", "#263C27", 19, -28, 20, 34, -22, ThemeAtmosphereKind.Leaves),
+        ["midnight"] = new("#22386A", "#0B1020", "#2C2852", 21, 21, -30, -32, 22, ThemeAtmosphereKind.Stars),
+        ["aurora"] = new("#17615C", "#101B2A", "#472950", 15, -37, -20, 30, 31, ThemeAtmosphereKind.Aurora),
+        ["cyber"] = new("#37246E", "#12112D", "#501B50", 9, 32, -24, -27, 22, ThemeAtmosphereKind.NeonGrid),
+        ["ember"] = new("#682C1D", "#20100B", "#5B260F", 10, -26, 19, 36, -18, ThemeAtmosphereKind.Embers),
+        ["neon"] = new("#243B73", "#14132A", "#5A1C54", 8, 36, 22, -34, -24, ThemeAtmosphereKind.NeonGrid),
+        ["synthwave"] = new("#54266E", "#201336", "#672D4B", 14, -34, 26, 28, -30, ThemeAtmosphereKind.Synthwave),
+        [CorsairRgbThemeName] = new("#321323", "#10111C", "#241236", 12, 26, -20, -30, 23, ThemeAtmosphereKind.RgbSweep)
     };
 
     private static HttpClient CreateCoverHttpClient()
@@ -213,6 +229,7 @@ public partial class MainWindow : Window
         };
         SizeChanged += (_, _) =>
         {
+            RefreshThemeAtmosphere();
             if (!_menuScreenOpen || _menuScreenAnimating) return;
             var center = GetMenuGearCenter();
             MenuScreenRevealClip.Center = center;
@@ -486,6 +503,7 @@ public partial class MainWindow : Window
         AmbientGlowTertiaryTransform.Y = 0;
         AmbientGlow.Opacity = 0.8;
         AmbientGlowSecondary.Opacity = 0.48;
+        AmbientGlowTertiary.Opacity = 0.5;
         if (!SystemParameters.ClientAreaAnimation) return;
 
         var easing = new SineEase { EasingMode = EasingMode.EaseInOut };
@@ -502,6 +520,12 @@ public partial class MainWindow : Window
             EasingFunction = easing
         });
         AmbientGlowSecondary.BeginAnimation(OpacityProperty, new DoubleAnimation(0.34, 0.56, TimeSpan.FromSeconds(motion.CycleSeconds * 1.6))
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = easing
+        });
+        AmbientGlowTertiary.BeginAnimation(OpacityProperty, new DoubleAnimation(0.28, 0.58, TimeSpan.FromSeconds(motion.CycleSeconds * 1.85))
         {
             AutoReverse = true,
             RepeatBehavior = RepeatBehavior.Forever,
@@ -654,17 +678,34 @@ public partial class MainWindow : Window
             CorsairRainbowColors[6]);
         var accent = new SolidColorBrush(accentColor);
         var accentStrong = new SolidColorBrush(accentStrongColor);
-        var controlFill = new SolidColorBrush(ParseThemeColor(theme.ControlFill));
-        var panelBorder = new SolidColorBrush(isCorsairRgb ? MediaColor.FromArgb(145, 255, 36, 76) : MediaColor.FromArgb(24, 255, 255, 255));
-        var headerBorder = new SolidColorBrush(isCorsairRgb ? MediaColor.FromArgb(170, 46, 222, 230) : MediaColor.FromArgb(36, 255, 255, 255));
-        var cardFill = new SolidColorBrush(isCorsairRgb ? MediaColor.FromRgb(22, 18, 30) : MediaColor.FromRgb(23, 21, 30));
-        var cardBorder = new SolidColorBrush(isCorsairRgb ? MediaColor.FromArgb(135, 166, 76, 255) : MediaColor.FromRgb(48, 43, 56));
+        var controlFillColor = ParseThemeColor(theme.ControlFill);
+        var controlFill = new SolidColorBrush(controlFillColor);
+        var panelBase = BlendColors(controlFillColor, MediaColor.FromRgb(22, 17, 30), 0.42);
+        var panelBorderColor = BlendColors(panelBase, accentColor, 0.34);
+        var headerBorderColor = BlendColors(panelBase, accentStrongColor, 0.30);
+        var cardFillColor = BlendColors(controlFillColor, MediaColor.FromRgb(15, 12, 21), 0.30);
+        var cardBorderColor = BlendColors(cardFillColor, accentStrongColor, 0.42);
+        var panelBorder = new SolidColorBrush(isCorsairRgb ? MediaColor.FromArgb(145, 255, 36, 76) : MediaColor.FromArgb(152, panelBorderColor.R, panelBorderColor.G, panelBorderColor.B));
+        var headerBorder = new SolidColorBrush(isCorsairRgb ? MediaColor.FromArgb(170, 46, 222, 230) : MediaColor.FromArgb(108, headerBorderColor.R, headerBorderColor.G, headerBorderColor.B));
+        var cardFill = new SolidColorBrush(isCorsairRgb ? MediaColor.FromRgb(22, 18, 30) : cardFillColor);
+        var cardBorder = new SolidColorBrush(isCorsairRgb ? MediaColor.FromArgb(135, 166, 76, 255) : MediaColor.FromArgb(155, cardBorderColor.R, cardBorderColor.G, cardBorderColor.B));
 
-        AmbientGlow.Fill = CreateAmbientGlow(isCorsairRgb ? CorsairRainbowColors[0] : artworkColor ?? accentColor, isCorsairRgb ? (byte)96 : (byte)72);
-        AmbientGlowSecondary.Fill = CreateAmbientGlow(isCorsairRgb ? CorsairRainbowColors[4] : accentStrongColor, isCorsairRgb ? (byte)82 : (byte)42);
-        AmbientGlowTertiary.Fill = CreateAmbientGlow(isCorsairRgb ? CorsairRainbowColors[6] : accentColor, isCorsairRgb ? (byte)78 : (byte)0);
-        AmbientGlowTertiary.Opacity = isCorsairRgb ? 0.62 : 0;
+        var glowPrimaryColor = ParseThemeColor(theme.GlowPrimary);
+        var glowSecondaryColor = ParseThemeColor(theme.GlowSecondary);
+        var glowTertiaryColor = ParseThemeColor(theme.GlowTertiary);
+        if (!isCorsairRgb && artworkColor is { } tintColor)
+        {
+            glowPrimaryColor = BlendColors(glowPrimaryColor, tintColor, 0.22);
+            glowSecondaryColor = BlendColors(glowSecondaryColor, tintColor, 0.18);
+            glowTertiaryColor = BlendColors(glowTertiaryColor, tintColor, 0.16);
+        }
+
+        AmbientGlow.Fill = CreateAmbientGlow(isCorsairRgb ? CorsairRainbowColors[0] : glowPrimaryColor, isCorsairRgb ? (byte)96 : (byte)78);
+        AmbientGlowSecondary.Fill = CreateAmbientGlow(isCorsairRgb ? CorsairRainbowColors[4] : glowSecondaryColor, isCorsairRgb ? (byte)82 : (byte)54);
+        AmbientGlowTertiary.Fill = CreateAmbientGlow(isCorsairRgb ? CorsairRainbowColors[6] : glowTertiaryColor, isCorsairRgb ? (byte)78 : (byte)60);
+        AmbientGlowTertiary.Opacity = isCorsairRgb ? 0.62 : 0.46;
         StartAmbientGlowAnimation(backdropMotion);
+        BuildThemeAtmosphere(selectedTheme, theme, backdropMotion);
 
         RgbHeaderStrip.Visibility = isCorsairRgb ? Visibility.Visible : Visibility.Collapsed;
         RgbFooterStrip.Visibility = isCorsairRgb ? Visibility.Visible : Visibility.Collapsed;
@@ -684,18 +725,17 @@ public partial class MainWindow : Window
         };
         CoverFrame.Effect = coverShadow;
 
-        DropShadowEffect? panelShadow = null;
+        var panelShadow = new DropShadowEffect
+        {
+            Color = isCorsairRgb ? CorsairRainbowColors[6] : BlendColors(accentColor, MediaColor.FromRgb(0, 0, 0), 0.22),
+            BlurRadius = isCorsairRgb ? 26 : 34,
+            ShadowDepth = 0,
+            Opacity = isCorsairRgb ? 0.22 : 0.20,
+            RenderingBias = RenderingBias.Performance
+        };
+        PlayerPanel.Effect = panelShadow;
         if (isCorsairRgb)
         {
-            panelShadow = new DropShadowEffect
-            {
-                Color = CorsairRainbowColors[6],
-                BlurRadius = 26,
-                ShadowDepth = 0,
-                Opacity = 0.22,
-                RenderingBias = RenderingBias.Performance
-            };
-            PlayerPanel.Effect = panelShadow;
             StartCorsairRgbTheme(
                 appBackdrop, panelFill, primaryFill, progressFill, rgbStrip,
                 accent, accentStrong, controlFill,
@@ -704,10 +744,6 @@ public partial class MainWindow : Window
                 (RadialGradientBrush)AmbientGlowSecondary.Fill,
                 (RadialGradientBrush)AmbientGlowTertiary.Fill,
                 coverShadow, panelShadow);
-        }
-        else
-        {
-            PlayerPanel.Effect = null;
         }
 
         if (_coverPulseAnimating)
@@ -1014,29 +1050,29 @@ public partial class MainWindow : Window
         }
 
         AnimatedRoot.Opacity = 0;
-        WindowEnterTransform.Y = 16;
-        WindowEnterScale.ScaleX = WindowEnterScale.ScaleY = 0.975;
-        var fadeDuration = TimeSpan.FromMilliseconds(250);
-        var movementDuration = TimeSpan.FromMilliseconds(340);
-        var scaleDuration = TimeSpan.FromMilliseconds(330);
+        WindowEnterTransform.Y = 22;
+        WindowEnterScale.ScaleX = WindowEnterScale.ScaleY = 0.965;
+        var fadeDuration = TimeSpan.FromMilliseconds(280);
+        var movementDuration = TimeSpan.FromMilliseconds(400);
+        var scaleDuration = TimeSpan.FromMilliseconds(380);
         var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
         AnimatedRoot.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, fadeDuration) { EasingFunction = easing });
         WindowEnterTransform.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(16, 0, movementDuration) { EasingFunction = easing });
+            new DoubleAnimation(22, 0, movementDuration) { EasingFunction = easing });
         WindowEnterScale.BeginAnimation(ScaleTransform.ScaleXProperty,
-            new DoubleAnimation(0.975, 1, scaleDuration) { EasingFunction = easing });
+            new DoubleAnimation(0.965, 1, scaleDuration) { EasingFunction = easing });
         WindowEnterScale.BeginAnimation(ScaleTransform.ScaleYProperty,
-            new DoubleAnimation(0.975, 1, scaleDuration) { EasingFunction = easing });
+            new DoubleAnimation(0.965, 1, scaleDuration) { EasingFunction = easing });
         AnimateMainWindowSectionsIn();
     }
 
     private void AnimateMainWindowSectionsIn()
     {
-        DialogTransitions.AnimateSectionIn(MainHeader, TimeSpan.FromMilliseconds(25), offset: 8);
-        DialogTransitions.AnimateSectionIn(PlayerPanel, TimeSpan.FromMilliseconds(75), offset: 14);
-        DialogTransitions.AnimateSectionIn(AlbumArtworkStage, TimeSpan.FromMilliseconds(145), offset: 11);
-        DialogTransitions.AnimateSectionIn(TrackDetails, TimeSpan.FromMilliseconds(190), offset: 9);
-        DialogTransitions.AnimateSectionIn(PlaybackTimeline, TimeSpan.FromMilliseconds(245), offset: 7);
+        DialogTransitions.AnimateSectionIn(MainHeader, TimeSpan.FromMilliseconds(25), offset: 10);
+        DialogTransitions.AnimateSectionIn(PlayerPanel, TimeSpan.FromMilliseconds(75), offset: 18);
+        DialogTransitions.AnimateSectionIn(AlbumArtworkStage, TimeSpan.FromMilliseconds(145), offset: 14);
+        DialogTransitions.AnimateSectionIn(TrackDetails, TimeSpan.FromMilliseconds(190), offset: 11);
+        DialogTransitions.AnimateSectionIn(PlaybackTimeline, TimeSpan.FromMilliseconds(245), offset: 9);
     }
 
     protected override void OnClosing(CancelEventArgs e)
@@ -1886,14 +1922,19 @@ public partial class MainWindow : Window
                 continue;
             }
 
-            bar.BeginAnimation(ScaleTransform.ScaleYProperty,
-                new DoubleAnimation(0.45, 1, TimeSpan.FromMilliseconds(300))
-                {
-                    AutoReverse = true,
-                    BeginTime = TimeSpan.FromMilliseconds(index * 90),
-                    RepeatBehavior = RepeatBehavior.Forever,
-                    EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
-                });
+            var bounceEase = new SineEase { EasingMode = EasingMode.EaseInOut };
+            var bounce = new DoubleAnimationUsingKeyFrames
+            {
+                Duration = TimeSpan.FromMilliseconds(520 + index * 85),
+                BeginTime = TimeSpan.FromMilliseconds(index * 65),
+                RepeatBehavior = RepeatBehavior.Forever
+            };
+            bounce.KeyFrames.Add(new EasingDoubleKeyFrame(0.4, KeyTime.FromPercent(0), bounceEase));
+            bounce.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromPercent(0.28), bounceEase));
+            bounce.KeyFrames.Add(new EasingDoubleKeyFrame(0.55, KeyTime.FromPercent(0.55), bounceEase));
+            bounce.KeyFrames.Add(new EasingDoubleKeyFrame(0.88, KeyTime.FromPercent(0.78), bounceEase));
+            bounce.KeyFrames.Add(new EasingDoubleKeyFrame(0.4, KeyTime.FromPercent(1), bounceEase));
+            bar.BeginAnimation(ScaleTransform.ScaleYProperty, bounce);
         }
     }
 

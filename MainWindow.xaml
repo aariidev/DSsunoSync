@@ -264,8 +264,8 @@
                                 <Trigger.EnterActions>
                                     <BeginStoryboard><Storyboard>
                                         <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="Opacity" To="0.94" Duration="0:0:0.12"/>
-                                        <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.012" Duration="0:0:0.12"/>
-                                        <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.012" Duration="0:0:0.12"/>
+                                        <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.02" Duration="0:0:0.14"/>
+                                        <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.02" Duration="0:0:0.14"/>
                                     </Storyboard></BeginStoryboard>
                                 </Trigger.EnterActions>
                                 <Trigger.ExitActions>
@@ -302,7 +302,7 @@
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Trigger.EnterActions><BeginStoryboard><Storyboard>
-                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="-1.5" Duration="0:0:0.16">
+                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="-2" Duration="0:0:0.16">
                             <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
                         </DoubleAnimation>
                     </Storyboard></BeginStoryboard></Trigger.EnterActions>
@@ -415,14 +415,14 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="TileSurface" Property="Background" Value="#1D1926"/>
+                                <Setter TargetName="TileSurface" Property="Background" Value="{DynamicResource ThemeControlFillBrush}"/>
                                 <Setter TargetName="TileSurface" Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}"/>
                                 <Trigger.EnterActions>
                                     <BeginStoryboard><Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleX" To="1.018" Duration="0:0:0.16">
+                                        <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleX" To="1.028" Duration="0:0:0.16">
                                             <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
                                         </DoubleAnimation>
-                                        <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleY" To="1.018" Duration="0:0:0.16">
+                                        <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleY" To="1.028" Duration="0:0:0.16">
                                             <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
                                         </DoubleAnimation>
                                     </Storyboard></BeginStoryboard>
@@ -744,6 +744,7 @@
             </Ellipse.Fill>
             <Ellipse.RenderTransform><TranslateTransform x:Name="AmbientGlowTransform"/></Ellipse.RenderTransform>
         </Ellipse>
+        <Canvas x:Name="AtmosphereLayer" Grid.RowSpan="3" IsHitTestVisible="False" ClipToBounds="True" Opacity="0.9"/>
         <Border x:Name="MainHeader" Grid.Row="0" BorderBrush="{DynamicResource HeaderBorderBrush}" BorderThickness="0,0,0,1">
             <Grid>
                 <Border x:Name="RgbHeaderStrip" Height="2" VerticalAlignment="Bottom" Background="{DynamicResource RgbStripBrush}" Visibility="Collapsed" IsHitTestVisible="False">

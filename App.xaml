@@ -7,24 +7,24 @@
    <ResourceDictionary.MergedDictionaries>
     <ResourceDictionary Source="Assets/IconSet.xaml"/>
    </ResourceDictionary.MergedDictionaries>
-  <SolidColorBrush x:Key="Accent" Color="#A84F74"/>
-  <SolidColorBrush x:Key="Panel" Color="#17161F"/>
-  <SolidColorBrush x:Key="Background" Color="#0B0B10"/>
-  <SolidColorBrush x:Key="ThemeAccentBrush" Color="#B56C91"/>
-  <SolidColorBrush x:Key="ThemeAccentStrongBrush" Color="#D985A6"/>
-  <SolidColorBrush x:Key="ThemeControlFillBrush" Color="#211B26"/>
-  <SolidColorBrush x:Key="PanelBorderBrush" Color="#18FFFFFF"/>
-  <SolidColorBrush x:Key="HeaderBorderBrush" Color="#24FFFFFF"/>
-  <SolidColorBrush x:Key="CardFillBrush" Color="#17151E"/>
-  <SolidColorBrush x:Key="CardBorderBrush" Color="#302B38"/>
+  <SolidColorBrush x:Key="Accent" Color="#D178A0"/>
+  <SolidColorBrush x:Key="Panel" Color="#211724"/>
+  <SolidColorBrush x:Key="Background" Color="#0C0710"/>
+  <SolidColorBrush x:Key="ThemeAccentBrush" Color="#D178A0"/>
+  <SolidColorBrush x:Key="ThemeAccentStrongBrush" Color="#F4A7C4"/>
+  <SolidColorBrush x:Key="ThemeControlFillBrush" Color="#2A1E2E"/>
+  <SolidColorBrush x:Key="PanelBorderBrush" Color="#8A5D3E4D"/>
+  <SolidColorBrush x:Key="HeaderBorderBrush" Color="#6AA77C95"/>
+  <SolidColorBrush x:Key="CardFillBrush" Color="#241A27"/>
+  <SolidColorBrush x:Key="CardBorderBrush" Color="#9B7C5B74"/>
   <LinearGradientBrush x:Key="RgbStripBrush" StartPoint="0,0" EndPoint="1,0">
    <GradientStop Color="#00FFFFFF" Offset="0"/>
    <GradientStop Color="#00FFFFFF" Offset="1"/>
   </LinearGradientBrush>
-  <LinearGradientBrush x:Key="AppBackdrop" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#211728" Offset="0"/><GradientStop Color="#0B0B10" Offset="0.5"/><GradientStop Color="#11101B" Offset="1"/></LinearGradientBrush>
-  <LinearGradientBrush x:Key="PanelFill" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#17161F" Offset="0"/><GradientStop Color="#111118" Offset="1"/></LinearGradientBrush>
-  <LinearGradientBrush x:Key="PrimaryFill" StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#A84F74" Offset="0"/><GradientStop Color="#855AA5" Offset="1"/></LinearGradientBrush>
-  <LinearGradientBrush x:Key="ProgressFill" StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#FF647D" Offset="0"/><GradientStop Color="#C183FF" Offset="1"/></LinearGradientBrush>
+  <LinearGradientBrush x:Key="AppBackdrop" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#271228" Offset="0"/><GradientStop Color="#0C0710" Offset="0.5"/><GradientStop Color="#1A0C1E" Offset="1"/></LinearGradientBrush>
+  <LinearGradientBrush x:Key="PanelFill" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#211724" Offset="0"/><GradientStop Color="#150E19" Offset="1"/></LinearGradientBrush>
+  <LinearGradientBrush x:Key="PrimaryFill" StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#C95C86" Offset="0"/><GradientStop Color="#8A4FBF" Offset="1"/></LinearGradientBrush>
+  <LinearGradientBrush x:Key="ProgressFill" StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#FF6B8A" Offset="0"/><GradientStop Color="#D18AFF" Offset="1"/></LinearGradientBrush>
   <Style TargetType="Button">
    <Setter Property="Cursor" Value="Hand"/>
    <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
@@ -44,9 +44,9 @@
         <Trigger.EnterActions>
          <BeginStoryboard>
           <Storyboard>
-           <DoubleAnimation Storyboard.TargetName="ButtonSurface" Storyboard.TargetProperty="Opacity" To="0.92" Duration="0:0:0.12"/>
-           <DoubleAnimation Storyboard.TargetName="ButtonSurface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.015" Duration="0:0:0.12"/>
-           <DoubleAnimation Storyboard.TargetName="ButtonSurface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.015" Duration="0:0:0.12"/>
+           <DoubleAnimation Storyboard.TargetName="ButtonSurface" Storyboard.TargetProperty="Opacity" To="0.94" Duration="0:0:0.12"/>
+           <DoubleAnimation Storyboard.TargetName="ButtonSurface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.024" Duration="0:0:0.14"/>
+           <DoubleAnimation Storyboard.TargetName="ButtonSurface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.024" Duration="0:0:0.14"/>
           </Storyboard>
          </BeginStoryboard>
         </Trigger.EnterActions>
@@ -88,7 +88,7 @@
    <Style.Triggers>
     <Trigger Property="IsMouseOver" Value="True">
      <Trigger.EnterActions><BeginStoryboard><Storyboard>
-      <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="-1.5" Duration="0:0:0.16">
+      <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="-2" Duration="0:0:0.16">
        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
       </DoubleAnimation>
      </Storyboard></BeginStoryboard></Trigger.EnterActions>

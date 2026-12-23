@@ -54,21 +54,21 @@ public static class DialogTransitions
             return;
         }
 
-        var fadeDuration = TimeSpan.FromMilliseconds(225);
-        var movementDuration = TimeSpan.FromMilliseconds(310);
-        var scaleDuration = TimeSpan.FromMilliseconds(300);
-        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var fadeDuration = TimeSpan.FromMilliseconds(240);
+        var movementDuration = TimeSpan.FromMilliseconds(340);
+        var scaleDuration = TimeSpan.FromMilliseconds(330);
+        var easing = new QuinticEase { EasingMode = EasingMode.EaseOut };
         window.BeginAnimation(UIElement.OpacityProperty,
-            new DoubleAnimation(0, 1, fadeDuration) { EasingFunction = easing });
+            new DoubleAnimation(0, 1, fadeDuration) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
         translate.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(18, 0, movementDuration) { EasingFunction = easing });
+            new DoubleAnimation(22, 0, movementDuration) { EasingFunction = easing });
         scale.BeginAnimation(ScaleTransform.ScaleXProperty,
-            new DoubleAnimation(0.972, 1, scaleDuration) { EasingFunction = easing });
+            new DoubleAnimation(0.964, 1, scaleDuration) { EasingFunction = easing });
         scale.BeginAnimation(ScaleTransform.ScaleYProperty,
-            new DoubleAnimation(0.972, 1, scaleDuration) { EasingFunction = easing });
+            new DoubleAnimation(0.964, 1, scaleDuration) { EasingFunction = easing });
 
         for (var index = 0; index < sections.Length; index++)
-            AnimateSectionIn(sections[index], TimeSpan.FromMilliseconds(36 * index));
+            AnimateSectionIn(sections[index], TimeSpan.FromMilliseconds(34 * index), 14);
     }
 
     public static void AnimateSectionIn(UIElement element, TimeSpan delay, double offset = 12)
@@ -165,9 +165,9 @@ public static class DialogTransitions
             return;
         }
 
-        const double exitOffset = -7;
-        const double exitScale = 0.985;
-        var duration = TimeSpan.FromMilliseconds(175);
+        const double exitOffset = -9;
+        const double exitScale = 0.98;
+        var duration = TimeSpan.FromMilliseconds(190);
         var easing = new CubicEase { EasingMode = EasingMode.EaseIn };
         var fade = new DoubleAnimation(window.Opacity, 0, duration) { EasingFunction = easing };
         fade.Completed += (_, _) => CompleteClose();
