@@ -818,7 +818,14 @@ public partial class MainWindow : Window
         var body = details.Replace('\r', ' ').Replace('\n', ' ').Trim();
         if (string.IsNullOrWhiteSpace(body)) body = "Revisa la configuración o los registros.";
         if (body.Length > 240) body = body[..237] + "…";
-        ShowTrayNotification(title, body, BalloonIcon.Error);
+        _ = ShowToastAsync(new ToastRequest
+        {
+            Kind = "error",
+            Eyebrow = "SUNOSYNC  ·  ERROR",
+            Title = title,
+            Body = body,
+            AutoCloseSeconds = 9
+        });
     }
 
     private static bool IsErrorMessage(string message)
@@ -1060,8 +1067,17 @@ public partial class MainWindow : Window
 
     private void ShowTrayNotification(string title, string body, BalloonIcon icon = BalloonIcon.Info)
     {
-        _tray?.ShowBalloonTip(title, body, icon);
+        _ = ShowToastAsync(new ToastRequest
+        {
+            Kind = icon == BalloonIcon.Error ? "error" : "info",
+            Eyebrow = icon == BalloonIcon.Error ? "SUNOSYNC  ·  ERROR" : "SUNOSYNC  ·  AVISO",
+            Title = title,
+            Body = body,
+            AutoCloseSeconds = 8
+        });
     }
+
+    private Task<ToastAction> ShowToastAsync(ToastRequest request) => ToastCenter.ShowAsync(this, request);
 
     private void ShowFromTray()
     {
@@ -1458,7 +1474,7 @@ public partial class MainWindow : Window
             ? new SolidColorBrush(MediaColor.FromRgb(115, 224, 176))
             : new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
         if (changed && track.IsPlaying && _settings.NotifyOnTrackChanges)
-            ShowTrayNotification("Canción detectada", $"{track.Title} · {track.Artist}");
+            _ = ShowTrackToastAsync(track);
 
         // Publish metadata immediately; loading an artwork URL must never delay a song switch.
         var coverTask = UpdateCoverAsync(track.CoverUrl);
@@ -2206,7 +2222,14 @@ public partial class MainWindow : Window
         try
         {
             await _presence.TestDiscordAsync(_settings.DiscordApplicationId, _settings.Enabled);
-            ShowTrayNotification("Discord conectado", "La prueba de Rich Presence se completó correctamente.");
+            _ = ShowToastAsync(new ToastRequest
+            {
+                Kind = "discord",
+                Eyebrow = "SUNOSYNC  ·  DISCORD",
+                Title = "Discord conectado",
+                Body = "La prueba de Rich Presence se completó correctamente.",
+                AutoCloseSeconds = 7
+            });
         }
         catch (Exception ex)
         {
@@ -2384,8 +2407,8 @@ public partial class MainWindow : Window
         if (string.Equals(_settings.LastDeclinedUpdateVersion, version, StringComparison.OrdinalIgnoreCase)) return;
 
         _lastUpdateNotificationVersion = version;
-        var notification = new UpdateNotificationWindow(version, GetCurrentAppVersionText());
-        if (!await notification.ShowAsync()) return;
+        var action = await ShowUpdateToastAsync(version);
+        if (action != ToastAction.Primary) return;
         if (!IsVisible) ShowFromTray();
         await PromptToInstallReadyUpdateAsync(version, releaseNotes);
     }
@@ -2949,14 +2972,56 @@ public partial class MainWindow : Window
 
     private async Task ShowSunoUploadPopupAsync(SunoProfileTrack track, bool isPreview)
     {
-        var popup = new SunoUploadNotificationWindow(track, isPreview);
-        var action = await popup.ShowAsync();
-        if (action == SunoPopupAction.OpenNotifications)
+        var details = new List<string> { $"@{track.Handle}" };
+        if (track.DurationSeconds > 0)
+            details.Add(TimeSpan.FromSeconds(track.DurationSeconds).ToString(@"m\:ss"));
+        if (!string.IsNullOrWhiteSpace(track.Tags))
+            details.Add(track.Tags.Length > 42 ? track.Tags[..39] + "…" : track.Tags);
+
+        var action = await ShowToastAsync(new ToastRequest
+        {
+            Kind = "upload",
+            Eyebrow = isPreview ? "VISTA PREVIA  ·  @AARIDEEV" : "NUEVA SUBIDA  ·  @AARIDEEV",
+            Title = track.Title,
+            Body = string.Join("  ·  ", details),
+            ImageUrl = track.ImageUrl,
+            PrimaryText = "Escuchar",
+            SecondaryText = "Ver feed",
+            AutoCloseSeconds = 12
+        });
+
+        if (action == ToastAction.Primary)
+        {
+            try { Process.Start(new ProcessStartInfo(track.SongUri.AbsoluteUri) { UseShellExecute = true }); }
+            catch { }
+        }
+        else if (action == ToastAction.Secondary)
         {
             if (!IsVisible) ShowFromTray();
             OpenMenuScreen(DrawerSection.Notifications, toggle: false);
         }
     }
+
+    private Task<ToastAction> ShowUpdateToastAsync(string version) => ShowToastAsync(new ToastRequest
+    {
+        Kind = "update",
+        Eyebrow = "SUNOSYNC  ·  ACTUALIZACIÓN",
+        Title = "Lista para instalar",
+        Body = $"v{GetCurrentAppVersionText()}  →  v{version}  ·  SHA-256 verificado",
+        PrimaryText = "Ver e instalar",
+        SecondaryText = "Más tarde",
+        AutoCloseSeconds = 12
+    });
+
+    private Task<ToastAction> ShowTrackToastAsync(TrackInfo track) => ShowToastAsync(new ToastRequest
+    {
+        Kind = "track",
+        Eyebrow = "SUNOSYNC  ·  AHORA SUENA",
+        Title = track.Title,
+        Body = track.Artist,
+        ImageUrl = track.CoverUrl,
+        AutoCloseSeconds = 7
+    });
 
     private void PrivateDeveloperPreviewSunoPopup_Click(object sender, RoutedEventArgs e)
     {
@@ -2973,8 +3038,65 @@ public partial class MainWindow : Window
             24,
             DateTimeOffset.Now,
             new Uri(SunoProfileFeedService.DefaultProfileUrl));
-        SetAnimatedText(LogText, "Ari, aquí tienes la vista previa del popup de nueva canción.");
         _ = ShowSunoUploadPopupAsync(sample, isPreview: true);
+    }
+
+    private void PrivateDeveloperPreviewUpdateToast_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsExclusiveDeveloper) return;
+        _ = ShowUpdateToastAsync("1.4.3");
+    }
+
+    private void PrivateDeveloperPreviewTrackToast_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsExclusiveDeveloper) return;
+        var sample = _track ?? new TrackInfo
+        {
+            Title = "Midnight Neon Pulse",
+            Artist = "aarideev",
+            CoverUrl = null,
+            IsPlaying = true
+        };
+        _ = ShowTrackToastAsync(sample);
+    }
+
+    private void PrivateDeveloperPreviewDiscordToast_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsExclusiveDeveloper) return;
+        _ = ShowToastAsync(new ToastRequest
+        {
+            Kind = "discord",
+            Eyebrow = "SUNOSYNC  ·  DISCORD",
+            Title = "Discord conectado",
+            Body = "Vista previa de la prueba de Rich Presence.",
+            AutoCloseSeconds = 7
+        });
+    }
+
+    private void PrivateDeveloperPreviewErrorToast_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsExclusiveDeveloper) return;
+        _ = ShowToastAsync(new ToastRequest
+        {
+            Kind = "error",
+            Eyebrow = "SUNOSYNC  ·  ERROR",
+            Title = "No se pudo completar la acción",
+            Body = "Vista previa de un aviso de error de SunoSync.",
+            AutoCloseSeconds = 8
+        });
+    }
+
+    private void PrivateDeveloperPreviewInfoToast_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsExclusiveDeveloper) return;
+        _ = ShowToastAsync(new ToastRequest
+        {
+            Kind = "info",
+            Eyebrow = "SUNOSYNC  ·  AVISO",
+            Title = "SunoSync sigue activo",
+            Body = "Vista previa de un aviso general de la aplicación.",
+            AutoCloseSeconds = 7
+        });
     }
 
     private void MenuOpenCurrentTrack_Click(object sender, RoutedEventArgs e) => OpenCurrentTrackFromMenu();

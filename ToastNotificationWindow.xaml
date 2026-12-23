@@ -1,0 +1,57 @@
+<Window x:Class="ArideevSunoPresence.ToastNotificationWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Aviso de SunoSync" Width="392" Height="148"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
+        WindowStartupLocation="Manual" Opacity="0"
+        MouseEnter="Window_MouseEnter" MouseLeave="Window_MouseLeave"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType">
+    <Grid x:Name="AnimatedRoot" RenderTransformOrigin="1,0.5" Opacity="0">
+        <Grid.RenderTransform>
+            <TranslateTransform x:Name="EntryTransform" X="42"/>
+        </Grid.RenderTransform>
+        <Border Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1.2" CornerRadius="18" ClipToBounds="True">
+            <Border.Effect>
+                <DropShadowEffect Color="#000000" BlurRadius="26" ShadowDepth="5" Opacity="0.48"/>
+            </Border.Effect>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="3"/>
+                </Grid.RowDefinitions>
+                <Ellipse Width="180" Height="140" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-70,-50,0"
+                         Fill="{DynamicResource ThemeAccentBrush}" Opacity="0.16" IsHitTestVisible="False"/>
+                <Grid Margin="14,13,12,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="52"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="IconFrame" Width="48" Height="48" CornerRadius="14" Background="{DynamicResource ThemeControlFillBrush}"
+                            BorderBrush="{DynamicResource ThemeAccentStrongBrush}" BorderThickness="1" VerticalAlignment="Top" ClipToBounds="True">
+                        <Grid>
+                            <Path x:Name="KindIcon" Style="{StaticResource IconPathStyle}" Width="22" Height="22"
+                                  Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Image x:Name="CoverImage" Stretch="UniformToFill" Visibility="Collapsed"/>
+                        </Grid>
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="12,0,8,0">
+                        <TextBlock x:Name="EyebrowText" Text="SUNOSYNC" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold"/>
+                        <TextBlock x:Name="TitleText" Text="Aviso" Foreground="#F7F4FA" FontSize="14.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
+                        <TextBlock x:Name="BodyText" Text="" Foreground="#B7BACB" FontSize="10.5" TextWrapping="Wrap" MaxHeight="34" Margin="0,3,0,0"/>
+                        <StackPanel x:Name="ActionsPanel" Orientation="Horizontal" Margin="0,10,0,0" Visibility="Collapsed">
+                            <Button x:Name="PrimaryButton" Click="Primary_Click" Background="{DynamicResource PrimaryFill}" Foreground="White" FontSize="10" Padding="11,6" Margin="0,0,8,0"/>
+                            <Button x:Name="SecondaryButton" Click="Secondary_Click" Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Foreground="#C7CAD8" FontSize="10" Padding="11,6"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <Button Grid.Column="2" Content="×" Click="Dismiss_Click" Width="26" Height="26" Padding="0" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="15" VerticalAlignment="Top" ToolTip="Cerrar aviso"/>
+                </Grid>
+                <Border Grid.Row="1" Background="#1E1C28">
+                    <Border x:Name="CountdownBar" HorizontalAlignment="Left" Width="392" Background="{DynamicResource ProgressFill}"/>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

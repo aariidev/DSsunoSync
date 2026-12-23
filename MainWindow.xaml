@@ -1953,7 +1953,37 @@
                                 <Button Style="{StaticResource DrawerActionButtonStyle}" Click="PrivateDeveloperPreviewSunoPopup_Click" Margin="0,7,0,0">
                                     <StackPanel Orientation="Horizontal">
                                         <Path Data="{StaticResource IconBell}" Style="{StaticResource IconPathStyle}" Width="15" Height="15" Stroke="#FF9EB4" Margin="0,0,8,0"/>
-                                        <TextBlock Text="Probar popup de subida (@aarideev)"/>
+                                        <TextBlock Text="Probar aviso de subida (@aarideev)"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource DrawerActionButtonStyle}" Click="PrivateDeveloperPreviewUpdateToast_Click" Margin="0,7,0,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="{StaticResource IconUpdate}" Style="{StaticResource IconPathStyle}" Width="15" Height="15" Stroke="#78E0B4" Margin="0,0,8,0"/>
+                                        <TextBlock Text="Probar aviso de actualización"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource DrawerActionButtonStyle}" Click="PrivateDeveloperPreviewTrackToast_Click" Margin="0,7,0,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="{StaticResource IconMusicNote}" Style="{StaticResource IconPathStyle}" Width="15" Height="15" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,8,0"/>
+                                        <TextBlock Text="Probar aviso de canción detectada"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource DrawerActionButtonStyle}" Click="PrivateDeveloperPreviewDiscordToast_Click" Margin="0,7,0,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="{StaticResource IconDiscord}" Style="{StaticResource IconPathStyle}" Width="15" Height="15" Stroke="#AAA0FF" Margin="0,0,8,0"/>
+                                        <TextBlock Text="Probar aviso de Discord"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource DrawerActionButtonStyle}" Click="PrivateDeveloperPreviewErrorToast_Click" Margin="0,7,0,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="{StaticResource IconShield}" Style="{StaticResource IconPathStyle}" Width="15" Height="15" Stroke="#FF9EB4" Margin="0,0,8,0"/>
+                                        <TextBlock Text="Probar aviso de error"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource DrawerActionButtonStyle}" Click="PrivateDeveloperPreviewInfoToast_Click" Margin="0,7,0,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="{StaticResource IconInfo}" Style="{StaticResource IconPathStyle}" Width="15" Height="15" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,8,0"/>
+                                        <TextBlock Text="Probar aviso general"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Style="{StaticResource DrawerActionButtonStyle}" Click="PrivateDeveloperOpenRepository_Click" Margin="0,7,0,0">
