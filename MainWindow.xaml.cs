@@ -9,7 +9,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Globalization;
 using Microsoft.Win32;
-using QRCoder;
 using ArideevSunoPresence.Projects;
 using Hardcodet.Wpf.TaskbarNotification;
 using System.Windows;
@@ -114,6 +113,9 @@ public partial class MainWindow : Window
     private string? _lastErrorNotification;
     private DateTimeOffset _lastErrorNotificationAt = DateTimeOffset.MinValue;
     private byte[]? _generatedQrBytes;
+    private readonly DateTimeOffset _sessionStartedAt = DateTimeOffset.Now;
+    private readonly System.Text.StringBuilder _startupConsole = new();
+    private bool _startupSequencePlayed;
     private string _projectStatusFilter = "Todos";
     private AppSettings _settings = new();
     private static readonly byte[] SunoApiKeyEntropy = Encoding.UTF8.GetBytes("ArideevSunoPresence.SunoAPI.org.v1");
@@ -313,7 +315,7 @@ public partial class MainWindow : Window
             SetAnimatedText(DiscordStatus, message);
             var normalized = message.ToLowerInvariant();
             var isError = IsErrorMessage(message);
-            DiscordDot.Fill = isError
+            var discordBrush = isError
                 ? new SolidColorBrush(MediaColor.FromRgb(255, 112, 133))
                 : normalized.Contains("actualizado", StringComparison.Ordinal)
                     || normalized.Contains("conectado", StringComparison.Ordinal)
@@ -322,6 +324,8 @@ public partial class MainWindow : Window
                     || normalized.Contains("correctamente", StringComparison.Ordinal)
                     ? new SolidColorBrush(MediaColor.FromRgb(115, 224, 176))
                     : new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
+            DiscordDot.Fill = discordBrush;
+            if (MenuDiscordDot is not null) MenuDiscordDot.Fill = discordBrush;
             SetAnimatedText(LogText, message);
             if (isError) NotifyError("Discord necesita atención", message);
         }));
@@ -345,18 +349,22 @@ public partial class MainWindow : Window
                 WindowState = WindowState.Normal;
                 ShowInTaskbar = false;
                 Hide();
+                StartupOverlay.Visibility = Visibility.Collapsed;
             }
             else
             {
+                await PlayStartupSequenceAsync();
                 AnimateMainWindowIn();
                 BringMainWindowToForeground();
             }
             RenderCachedSunoNotifications();
+            RefreshSystemStatusUi();
             _ = CheckForUpdatesAsync(_updateCheckCancellation.Token, automatic: true);
             _ = CheckSunoFeedAsync(_updateCheckCancellation.Token, automatic: true);
             _updateCheckTimer.Start();
             _sunoFeedCheckTimer.Start();
-            await StartBridgeAsync();
+            if (_startInBackground)
+                await StartBridgeAsync();
         };
     }
 
@@ -1138,6 +1146,127 @@ public partial class MainWindow : Window
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr handle);
 
+    private async Task PlayStartupSequenceAsync()
+    {
+        if (_startupSequencePlayed)
+        {
+            StartupOverlay.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _startupSequencePlayed = true;
+        StartupOverlay.Visibility = Visibility.Visible;
+        StartupOverlay.Opacity = 1;
+        AnimatedRoot.Opacity = 1;
+        try
+        {
+        StartupVersionText.Text = $"Versión {GetCurrentAppVersionText()} · enlace local";
+        _startupConsole.Clear();
+        StartupConsoleText.Text = "";
+        SetStartupProgress(4, "Iniciando el enlace de arranque…");
+        AppendStartupLog("Enlace de arranque iniciado.");
+        await Task.Delay(180);
+
+        SetStartupProgress(16, "Cargando preferencias y tema…");
+        AppendStartupLog($"Tema activo: {_settings.Theme}.");
+        AppendStartupLog("Ajustes leídos desde el perfil local.");
+        await Task.Delay(160);
+
+        SetStartupProgress(34, "Abriendo el puente local…");
+        AppendStartupLog("Puente local en 127.0.0.1.");
+        var bridgeReady = await StartBridgeAsync();
+        AppendStartupLog(bridgeReady ? "Puente local activo." : "El puente local no pudo iniciarse.");
+        await Task.Delay(140);
+
+        SetStartupProgress(58, "Preparando la extensión del navegador…");
+        AppendStartupLog($"Extensión integrada: {GetExtensionVersion()}.");
+        AppendStartupLog($"Carpeta de la extensión: {ExtensionPath}");
+        await Task.Delay(160);
+
+        SetStartupProgress(78, "Conectando Discord Rich Presence…");
+        AppendStartupLog(_settings.Enabled ? "Rich Presence activado." : "Rich Presence en pausa.");
+        AppendStartupLog(string.IsNullOrWhiteSpace(_settings.DiscordApplicationId)
+            ? "Application ID de Discord pendiente."
+            : "Application ID de Discord cargado.");
+        await Task.Delay(160);
+
+        SetStartupProgress(92, "Preparando reproductor y avisos…");
+        AppendStartupLog("Reproductor, letras y notificaciones listos.");
+        await Task.Delay(160);
+
+        SetStartupProgress(100, "SunoSync listo.");
+        AppendStartupLog("Arranque completado.");
+        await Task.Delay(280);
+
+        if (SystemParameters.ClientAreaAnimation)
+        {
+            var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(220))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+            };
+            var completed = new TaskCompletionSource();
+            fade.Completed += (_, _) => completed.TrySetResult();
+            StartupOverlay.BeginAnimation(OpacityProperty, fade);
+            await completed.Task;
+        }
+
+        }
+        finally
+        {
+            StartupOverlay.BeginAnimation(OpacityProperty, null);
+            StartupOverlay.Visibility = Visibility.Collapsed;
+            StartupOverlay.Opacity = 1;
+        }
+    }
+
+    private void SetStartupProgress(int percent, string status)
+    {
+        StartupProgress.Value = percent;
+        StartupPercentText.Text = $"{percent}%";
+        StartupStatusText.Text = status;
+    }
+
+    private void AppendStartupLog(string message)
+    {
+        if (_startupConsole.Length > 0) _startupConsole.AppendLine();
+        _startupConsole.Append('[').Append(DateTime.Now.ToString("HH:mm:ss")).Append("] ").Append(message);
+        StartupConsoleText.Text = _startupConsole.ToString();
+        StartupConsoleScroll.ScrollToEnd();
+    }
+
+    private void SetBrowserDot(MediaColor color)
+    {
+        var brush = new SolidColorBrush(color);
+        BrowserDot.Fill = brush;
+        if (MenuBrowserDot is not null) MenuBrowserDot.Fill = brush;
+    }
+
+    private void RefreshSystemStatusUi()
+    {
+        if (SystemVersionText is null) return;
+
+        SystemVersionText.Text = $"v{GetCurrentAppVersionText()}";
+        SystemBridgeText.Text = _bridge is null ? "Detenido" : "Activo en 127.0.0.1";
+        SystemExtensionText.Text = string.IsNullOrWhiteSpace(_lastExtensionVersion) ? "Sin señal" : _lastExtensionVersion;
+        SystemLastReportText.Text = _lastExtensionReport.HasValue
+            ? $"hace {Math.Max(0, (int)(DateTimeOffset.UtcNow - _lastExtensionReport.Value).TotalSeconds)} s"
+            : "Nunca";
+        SystemPresenceText.Text = _settings.Enabled ? "Activado" : "En pausa";
+        SystemThemeText.Text = string.IsNullOrWhiteSpace(CurrentThemeText.Text) ? _settings.Theme : CurrentThemeText.Text;
+        SystemLyricsText.Text = !_lyricsViewModel.HasActiveTrack
+            ? "En espera"
+            : _lyricsViewModel.HasLyrics
+                ? (string.IsNullOrWhiteSpace(_lyricsViewModel.LyricsMeta) ? "Sincronizadas" : _lyricsViewModel.LyricsMeta)
+                : "Buscando letra";
+        var uptime = DateTimeOffset.Now - _sessionStartedAt;
+        SystemUptimeText.Text = uptime.TotalHours >= 1
+            ? $"{(int)uptime.TotalHours} h {uptime.Minutes} min"
+            : $"{Math.Max(0, (int)uptime.TotalMinutes)} min";
+        SystemPlayerText.Text = _track is { HasTrack: true } track
+            ? $"{(track.IsPlaying ? "Reproduciendo" : "En pausa")} · {track.Title}"
+            : "Reproductor en espera";
+    }
+
     private void AnimateMainWindowIn()
     {
         if (AnimatedRoot is null || WindowEnterTransform is null) return;
@@ -1250,7 +1379,7 @@ public partial class MainWindow : Window
             SetAnimatedText(ConnectionText, "Puente local activo");
             StatusDot.Fill = new SolidColorBrush(MediaColor.FromRgb(115, 224, 176));
             SetAnimatedText(BrowserStatus, "Escuchando en Brave, Chrome y Edge");
-            BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
+            SetBrowserDot(MediaColor.FromRgb(201, 169, 96));
             SetAnimatedText(LogText, "Esperando el primer mensaje de la extensión");
             SetAnimatedText(BrowserStatus, "Abre el popup de la extensión y pulsa «Conectar con SunoSync».");
             SetAnimatedText(BrowserDiagnostics, "Abre Suno, conecta la extensión desde su popup y recarga la pestaña con Ctrl+R.");
@@ -1264,7 +1393,7 @@ public partial class MainWindow : Window
             _bridge = null;
             SetAnimatedText(ConnectionText, "Error en el puente local");
             StatusDot.Fill = new SolidColorBrush(MediaColor.FromRgb(255, 112, 133));
-            BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(255, 112, 133));
+            SetBrowserDot(MediaColor.FromRgb(255, 112, 133));
             SetAnimatedText(BrowserStatus, "Conector no disponible");
             SetAnimatedText(LogText, $"Error: {ex.Message}");
             if (notifyOnFailure) NotifyError("No se pudo iniciar el conector", ex.Message);
@@ -1311,9 +1440,9 @@ public partial class MainWindow : Window
             }
 
             SetAnimatedText(BrowserStatus, extensionVersionNotice ?? $"Suno detectado en la pestaña {sourceId}");
-            BrowserDot.Fill = extensionVersionNotice is null
-                ? new SolidColorBrush(MediaColor.FromRgb(115, 224, 176))
-                : new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
+            SetBrowserDot(extensionVersionNotice is null
+                ? MediaColor.FromRgb(115, 224, 176)
+                : MediaColor.FromRgb(201, 169, 96));
             SetAnimatedText(LogText, next.IsPlaying ? "Canción recibida desde Suno" : "Canción recibida (en pausa)");
         }
         else
@@ -1326,9 +1455,9 @@ public partial class MainWindow : Window
             }
 
             SetAnimatedText(BrowserStatus, extensionVersionNotice ?? "Conector listo; esperando una canción");
-            BrowserDot.Fill = extensionVersionNotice is null
-                ? new SolidColorBrush(MediaColor.FromRgb(115, 224, 176))
-                : new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
+            SetBrowserDot(extensionVersionNotice is null
+                ? MediaColor.FromRgb(115, 224, 176)
+                : MediaColor.FromRgb(201, 169, 96));
             if (_track is null)
             {
                 SourceText.Text = "EXTENSIÓN";
@@ -1503,9 +1632,9 @@ public partial class MainWindow : Window
             track.ExtensionVersion,
             track.Source.Equals("suno", StringComparison.OrdinalIgnoreCase));
         SetAnimatedText(BrowserStatus, extensionVersionNotice ?? "Suno está conectado");
-        BrowserDot.Fill = extensionVersionNotice is null
-            ? new SolidColorBrush(MediaColor.FromRgb(115, 224, 176))
-            : new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
+        SetBrowserDot(extensionVersionNotice is null
+            ? MediaColor.FromRgb(115, 224, 176)
+            : MediaColor.FromRgb(201, 169, 96));
         if (changed && track.IsPlaying && _settings.NotifyOnTrackChanges)
             _ = ShowTrackToastAndOpenAsync(track);
 
@@ -1857,7 +1986,7 @@ public partial class MainWindow : Window
             SetAnimatedText(BrowserDiagnostics, hasNeverReported
                 ? "Abre el icono de la extensión, pulsa Conectar y luego recarga Suno con Ctrl+R."
                 : "La extensión dejó de enviar datos. Comprueba que Suno siga abierto y recarga la pestaña.");
-            BrowserDot.Fill = new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
+            SetBrowserDot(MediaColor.FromRgb(201, 169, 96));
         }
         var hasExpiredSources = _tracksBySource.Any(entry =>
             (entry.Value.StopRequestedAt.HasValue && now - entry.Value.StopRequestedAt.Value > TimeSpan.FromSeconds(4))
@@ -1885,6 +2014,7 @@ public partial class MainWindow : Window
         TrackProgress.BeginAnimation(System.Windows.Controls.Primitives.RangeBase.ValueProperty, null);
         TrackProgress.Value = progress;
         UpdateTrayTooltip();
+        RefreshSystemStatusUi();
     }
 
     private void RenderCurrentLyric()
@@ -4046,14 +4176,19 @@ public partial class MainWindow : Window
         {
             QrStatusText.Text = "Escribe algo para generar el código QR.";
             SaveQrButton.IsEnabled = false;
+            CopyQrButton.IsEnabled = false;
             return;
         }
 
         try
         {
-            using var generator = new QRCodeGenerator();
-            using var data = generator.CreateQrCode(payload, QRCodeGenerator.ECCLevel.M);
-            _generatedQrBytes = new PngByteQRCode(data).GetGraphic(10);
+            var accent = FindResource("ThemeAccentBrush") is SolidColorBrush accentBrush
+                ? accentBrush.Color
+                : MediaColor.FromRgb(209, 120, 160);
+            var accentStrong = FindResource("ThemeAccentStrongBrush") is SolidColorBrush strongBrush
+                ? strongBrush.Color
+                : MediaColor.FromRgb(244, 167, 196);
+            _generatedQrBytes = QrArtRenderer.RenderPng(payload, accent, accentStrong);
             using var stream = new MemoryStream(_generatedQrBytes);
             var image = new BitmapImage();
             image.BeginInit();
@@ -4063,13 +4198,15 @@ public partial class MainWindow : Window
             image.Freeze();
             QrPreviewImage.Source = image;
             SaveQrButton.IsEnabled = true;
-            QrStatusText.Text = "QR generado localmente. Puedes guardarlo como PNG.";
+            CopyQrButton.IsEnabled = true;
+            QrStatusText.Text = "QR generado con el estilo de SunoSync. Puedes guardarlo o copiarlo.";
         }
         catch (Exception ex)
         {
             _generatedQrBytes = null;
             QrPreviewImage.Source = null;
             SaveQrButton.IsEnabled = false;
+            CopyQrButton.IsEnabled = false;
             QrStatusText.Text = $"No se pudo generar el QR: {ex.Message}";
         }
     }
@@ -4093,6 +4230,20 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             System.Windows.MessageBox.Show($"No se pudo guardar el QR: {ex.Message}", "Caja de herramientas", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void CopyQr_Click(object sender, RoutedEventArgs e)
+    {
+        if (_generatedQrBytes is null || QrPreviewImage.Source is not BitmapSource image) return;
+        try
+        {
+            System.Windows.Clipboard.SetImage(image);
+            QrStatusText.Text = "QR copiado al portapapeles.";
+        }
+        catch (Exception ex)
+        {
+            QrStatusText.Text = $"No se pudo copiar el QR: {ex.Message}";
         }
     }
 
@@ -4320,11 +4471,11 @@ public partial class MainWindow : Window
             DrawerSection.Home => ("Centro de menús", "SUNOSYNC  /  MENÚS", "Todos los menús de SunoSync.", "IconSparkles", false),
             DrawerSection.Themes => ("Temas", "SUNOSYNC  /  APARIENCIA", "Elige la paleta y la atmósfera de la app.", "IconPalette", false),
             DrawerSection.Player => ("Reproductor", "TU ESCUCHA  /  ATAJOS", "Pista actual, Suno y navegación rápida.", "IconMusicNote", false),
-            DrawerSection.System => ("Estado del sistema", "SISTEMA  /  CONEXIONES", "Conexiones, estado y diagnóstico.", "IconWaveform", false),
+            DrawerSection.System => ("Estado del sistema", "SISTEMA  /  CONEXIONES", "Conexiones, sesión, letras y diagnóstico.", "IconWaveform", false),
             DrawerSection.Updates => ("Actualizaciones", "SUNOSYNC  /  VERSIONES", "Descargas verificadas y novedades.", "IconUpdate", false),
-            DrawerSection.Notifications => ("Notificaciones", "SUNO  /  AARIDEEV", "Nuevas canciones publicadas en el perfil.", "IconBell", false),
+            DrawerSection.Notifications => ("Notificaciones", "SUNO  /  AVISOS", "Solo las canciones nuevas detectadas.", "IconBell", false),
             DrawerSection.Functions => ("Más funciones", "SUNOSYNC  /  ATAJOS", "Accesos útiles y herramientas rápidas.", "IconGrid", false),
-            DrawerSection.About => ("Aarideev About", "AARIDEEV  /  PROYECTOS", "Repositorios y documentación.", "IconAarideev", false),
+            DrawerSection.About => ("Aarideev About", "AARIDEEV  /  PROYECTOS", "Repositorios, versiones y canciones del perfil.", "IconAarideev", false),
             DrawerSection.Developer => ("Ari Dev Tools", "ARI DEVELOPER  /  PRIVADO", "Herramientas exclusivas de desarrollador.", "IconTerminal", true),
             DrawerSection.Projects => ("Proyectos", "MI ESPACIO PRIVADO", "Busca, ordena y fija tus ideas en este equipo.", "IconFolder", false),
             DrawerSection.Tools => ("Caja de herramientas", "MI ESPACIO PRIVADO", "Texto, JSON, hash, códigos QR y plantillas de código.", "IconGrid", false),
@@ -4344,6 +4495,7 @@ public partial class MainWindow : Window
         }
         if (section == DrawerSection.About) _ = LoadAarideevRepositoriesAsync();
         if (section == DrawerSection.Notifications) RenderCachedSunoNotifications();
+        if (section == DrawerSection.System) RefreshSystemStatusUi();
         if (section == DrawerSection.Developer) RefreshDeveloperStatus();
         if (section == DrawerSection.Projects) RefreshProjectsPage();
         if (section == DrawerSection.Themes)

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 
@@ -8,8 +9,10 @@ public sealed record GitHubRepository(
     string Name,
     string Description,
     string Metadata,
+    string VersionLabel,
     string RepositoryUrl,
-    string ReadmeUrl);
+    string ReadmeUrl,
+    string ReleasesUrl);
 
 public sealed class GitHubRepositoryService
 {
@@ -27,7 +30,7 @@ public sealed class GitHubRepositoryService
         if (document.RootElement.ValueKind != JsonValueKind.Array)
             throw new InvalidDataException("GitHub devolvió una lista de repositorios no válida.");
 
-        var repositories = new List<GitHubRepository>();
+        var pending = new List<(string Name, string Description, string Metadata, string RepositoryUrl, string ReadmeUrl, string ReleasesUrl)>();
         foreach (var item in document.RootElement.EnumerateArray())
         {
             var name = ReadString(item, "name");
@@ -47,22 +50,75 @@ public sealed class GitHubRepositoryService
             var updatedAt = ReadDateTimeOffset(item, "updated_at");
             var metadata = string.Join("  ·  ", new[]
             {
-                string.IsNullOrWhiteSpace(language) ? null : language,
-                $"★ {stars}",
-                $"⑂ {forks}",
+                string.IsNullOrWhiteSpace(language) ? "Sin lenguaje indicado" : language,
+                $"★ {stars} estrellas",
+                $"⑂ {forks} forks",
                 updatedAt is null ? null : $"Actualizado {updatedAt.Value.ToLocalTime():dd/MM/yyyy}"
             }.Where(value => value is not null));
             var readmeUri = new UriBuilder(repositoryUri) { Query = "tab=readme-ov-file" }.Uri;
+            var releasesUri = new Uri(repositoryUri, "releases");
 
-            repositories.Add(new GitHubRepository(
+            pending.Add((
                 name,
                 string.IsNullOrWhiteSpace(description) ? "Proyecto público de aarideev." : description,
                 metadata,
                 repositoryUri.AbsoluteUri,
-                readmeUri.AbsoluteUri));
+                readmeUri.AbsoluteUri,
+                releasesUri.AbsoluteUri));
         }
 
+        var repositories = new GitHubRepository[pending.Count];
+        using var gate = new SemaphoreSlim(4);
+        var tasks = pending.Select(async (item, index) =>
+        {
+            await gate.WaitAsync(cancellationToken);
+            try
+            {
+                var versionLabel = await GetLatestReleaseLabelAsync(item.Name, cancellationToken);
+                repositories[index] = new GitHubRepository(
+                    item.Name,
+                    item.Description,
+                    item.Metadata,
+                    versionLabel,
+                    item.RepositoryUrl,
+                    item.ReadmeUrl,
+                    item.ReleasesUrl);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        });
+        await Task.WhenAll(tasks);
         return repositories;
+    }
+
+    private static async Task<string> GetLatestReleaseLabelAsync(string repositoryName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var uri = new Uri($"https://api.github.com/repos/aariidev/{Uri.EscapeDataString(repositoryName)}/releases/latest");
+            using var response = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return "Esta no tiene una versión publicada, jo";
+            if (!response.IsSuccessStatusCode)
+                return "No se pudo leer la versión ahora";
+
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            var tag = ReadString(document.RootElement, "tag_name").Trim();
+            if (string.IsNullOrWhiteSpace(tag))
+                return "Esta no tiene una versión publicada, jo";
+            return tag.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? tag : $"v{tag}";
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return "No se pudo leer la versión ahora";
+        }
     }
 
     private static string ReadString(JsonElement element, string propertyName) =>
