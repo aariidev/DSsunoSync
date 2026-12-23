@@ -42,7 +42,7 @@ public partial class MainWindow : Window
     private readonly bool _startInBackground = Environment.GetCommandLineArgs()
         .Skip(1).Any(argument => string.Equals(argument, StartInBackgroundArgument, StringComparison.OrdinalIgnoreCase));
     private readonly DispatcherTimer _uiTimer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private readonly DispatcherTimer _lyricsTimer = new() { Interval = TimeSpan.FromMilliseconds(40) };
+    private readonly DispatcherTimer _lyricsTimer = new() { Interval = TimeSpan.FromMilliseconds(33) };
     private readonly DispatcherTimer _retryTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly DispatcherTimer _updateCheckTimer = new() { Interval = TimeSpan.FromMinutes(5) };
     private readonly DispatcherTimer _sunoFeedCheckTimer = new() { Interval = TimeSpan.FromMinutes(5) };
@@ -73,10 +73,17 @@ public partial class MainWindow : Window
         public DateTimeOffset LastSeen { get; set; }
         public DateTimeOffset? StopRequestedAt { get; set; }
     }
+    private sealed class LyricWordVisual
+    {
+        public required TextBlock TextBlock { get; init; }
+        public required ScaleTransform Scale { get; init; }
+        public required SolidColorBrush Brush { get; init; }
+    }
     private readonly Dictionary<string, BrowserTrackState> _tracksBySource = new();
     private TrackInfo? _track;
     private readonly LyricsViewModel _lyricsViewModel = new();
-    private readonly List<Run> _lyricWordRuns = new();
+    private readonly List<LyricWordVisual> _lyricWords = new();
+    private DropShadowEffect? _lyricWordGlow;
     private string? _sunoApiKey;
     private string? _selectedSourceId;
     private readonly PlaybackClock _playbackClock = new();
@@ -206,6 +213,10 @@ public partial class MainWindow : Window
                     RenderCurrentLyric();
                     if (!string.IsNullOrEmpty(_lyricsViewModel.CurrentLine)) AnimateLyricIn();
                 }
+                else if (args.PropertyName == nameof(LyricsViewModel.LineProgress))
+                {
+                    UpdateLyricProgressVisual();
+                }
                 else if (args.PropertyName == nameof(LyricsViewModel.CurrentWords)
                     || args.PropertyName == nameof(LyricsViewModel.ActiveWordIndex))
                 {
@@ -214,7 +225,9 @@ public partial class MainWindow : Window
                 else if (args.PropertyName is nameof(LyricsViewModel.HasLyrics) or nameof(LyricsViewModel.HasActiveTrack))
                 {
                     LyricsBox.Visibility = _lyricsViewModel.HasLyrics ? Visibility.Visible : Visibility.Collapsed;
-                    LyricsStatus.Visibility = _lyricsViewModel.HasActiveTrack ? Visibility.Visible : Visibility.Collapsed;
+                    LyricsStatus.Visibility = _lyricsViewModel.HasActiveTrack && !_lyricsViewModel.HasLyrics
+                        ? Visibility.Visible
+                        : Visibility.Collapsed;
                 }
             }
 
@@ -766,6 +779,7 @@ public partial class MainWindow : Window
             resources["Panel"] = panelFill;
             resources["Background"] = appBackdrop;
         }
+        UpdateLyricsTheme(accentStrongColor, isCorsairRgb);
     }
 
     private void NotifyError(string title, string details)
@@ -1670,19 +1684,54 @@ public partial class MainWindow : Window
     }
     private void AnimateLyricIn()
     {
-        LyricCurrent.BeginAnimation(UIElement.OpacityProperty, null);
+        LyricCurrentHost.BeginAnimation(OpacityProperty, null);
         LyricCurrentTransform.BeginAnimation(TranslateTransform.YProperty, null);
-        LyricCurrent.Opacity = 1;
+        LyricPrev.BeginAnimation(OpacityProperty, null);
+        LyricPrevTransform.BeginAnimation(TranslateTransform.YProperty, null);
+        LyricNext.BeginAnimation(OpacityProperty, null);
+        LyricNextTransform.BeginAnimation(TranslateTransform.YProperty, null);
+
+        LyricCurrentHost.Opacity = 1;
         LyricCurrentTransform.Y = 0;
+        LyricPrev.Opacity = 1;
+        LyricPrevTransform.Y = 0;
+        LyricNext.Opacity = 1;
+        LyricNextTransform.Y = 0;
+        if (!SystemParameters.ClientAreaAnimation) return;
+
         var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
-        LyricCurrent.BeginAnimation(UIElement.OpacityProperty,
-            new DoubleAnimation(0.35, 1, TimeSpan.FromMilliseconds(200))
+        LyricCurrentHost.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0.25, 1, TimeSpan.FromMilliseconds(180))
             {
                 EasingFunction = easing,
                 FillBehavior = FillBehavior.Stop
             });
         LyricCurrentTransform.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(200))
+            new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(210))
+            {
+                EasingFunction = easing,
+                FillBehavior = FillBehavior.Stop
+            });
+        LyricPrev.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0.25, 1, TimeSpan.FromMilliseconds(220))
+            {
+                EasingFunction = easing,
+                FillBehavior = FillBehavior.Stop
+            });
+        LyricPrevTransform.BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(-5, 0, TimeSpan.FromMilliseconds(230))
+            {
+                EasingFunction = easing,
+                FillBehavior = FillBehavior.Stop
+            });
+        LyricNext.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0.25, 1, TimeSpan.FromMilliseconds(220))
+            {
+                EasingFunction = easing,
+                FillBehavior = FillBehavior.Stop
+            });
+        LyricNextTransform.BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(6, 0, TimeSpan.FromMilliseconds(230))
             {
                 EasingFunction = easing,
                 FillBehavior = FillBehavior.Stop
@@ -1735,49 +1784,157 @@ public partial class MainWindow : Window
 
     private void RenderCurrentLyric()
     {
-        LyricCurrent.Inlines.Clear();
-        _lyricWordRuns.Clear();
-        if (_lyricsViewModel.CurrentWords.Count == 0)
+        LyricWordPanel.Children.Clear();
+        _lyricWords.Clear();
+        var words = _lyricsViewModel.CurrentWords;
+        if (words.Count == 0)
         {
-            LyricCurrent.Inlines.Add(new Run(_lyricsViewModel.CurrentLine));
+            LyricWordPanel.Visibility = Visibility.Collapsed;
+            LyricCurrentLine.Visibility = Visibility.Visible;
+            LyricCurrentLine.Text = _lyricsViewModel.CurrentLine;
             return;
         }
 
-        foreach (var word in _lyricsViewModel.CurrentWords)
+        LyricCurrentLine.Visibility = Visibility.Collapsed;
+        LyricWordPanel.Visibility = Visibility.Visible;
+        foreach (var word in words)
         {
-            var run = new Run(word.Text);
-            _lyricWordRuns.Add(run);
-            LyricCurrent.Inlines.Add(run);
-            LyricCurrent.Inlines.Add(new Run(" "));
+            var brush = new SolidColorBrush(MediaColor.FromRgb(165, 159, 180));
+            var scale = new ScaleTransform(1, 1);
+            var block = new TextBlock
+            {
+                Text = word.Text,
+                FontSize = 22,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = brush,
+                Margin = new Thickness(0, 0, 7, 2),
+                LineHeight = 29,
+                LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                RenderTransformOrigin = new Point(0.5, 0.85),
+                RenderTransform = scale
+            };
+            LyricWordPanel.Children.Add(block);
+            _lyricWords.Add(new LyricWordVisual
+            {
+                TextBlock = block,
+                Scale = scale,
+                Brush = brush
+            });
         }
         UpdateLyricWordStyles(animate: false);
     }
 
     private void UpdateLyricWordStyles(bool animate)
     {
-        if (_lyricWordRuns.Count == 0) return;
+        if (_lyricWords.Count == 0) return;
+
         var accent = TryFindResource("ThemeAccentStrongBrush") as SolidColorBrush;
-        var activeColor = accent?.Color ?? MediaColor.FromRgb(217, 133, 166);
-        var inactiveColor = MediaColor.FromRgb(161, 156, 169);
-        for (var index = 0; index < _lyricWordRuns.Count; index++)
+        var activeColor = accent?.Color ?? MediaColor.FromRgb(255, 165, 195);
+        if (_lyricWordGlow is null || _lyricWordGlow.Color != activeColor)
         {
-            var run = _lyricWordRuns[index];
-            var targetColor = index == _lyricsViewModel.ActiveWordIndex ? activeColor : inactiveColor;
-            var currentBrush = run.Foreground as SolidColorBrush;
-            var startColor = currentBrush?.Color ?? targetColor;
-            var brush = new SolidColorBrush(startColor);
-            run.Foreground = brush;
-            run.FontWeight = index == _lyricsViewModel.ActiveWordIndex ? FontWeights.Bold : FontWeights.SemiBold;
-            if (animate && startColor != targetColor)
+            var glow = new DropShadowEffect
             {
-                brush.BeginAnimation(SolidColorBrush.ColorProperty,
-                    new ColorAnimation(startColor, targetColor, TimeSpan.FromMilliseconds(70))
+                Color = activeColor,
+                BlurRadius = 11,
+                ShadowDepth = 0,
+                Opacity = 0.55,
+                RenderingBias = RenderingBias.Performance
+            };
+            glow.Freeze();
+            _lyricWordGlow = glow;
+        }
+
+        var passedColor = MediaColor.FromRgb(232, 226, 240);
+        var futureColor = MediaColor.FromRgb(165, 159, 180);
+        var activeIndex = _lyricsViewModel.ActiveWordIndex;
+        var canAnimate = animate && SystemParameters.ClientAreaAnimation;
+
+        for (var index = 0; index < _lyricWords.Count; index++)
+        {
+            var visual = _lyricWords[index];
+            var isActive = index == activeIndex;
+            var targetColor = isActive
+                ? activeColor
+                : index < activeIndex ? passedColor : futureColor;
+            var startColor = visual.Brush.Color;
+
+            visual.Brush.BeginAnimation(SolidColorBrush.ColorProperty, null);
+            visual.Brush.Color = targetColor;
+            if (canAnimate && startColor != targetColor)
+            {
+                visual.Brush.BeginAnimation(SolidColorBrush.ColorProperty,
+                    new ColorAnimation(startColor, targetColor, TimeSpan.FromMilliseconds(95))
                     {
-                        EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                        EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                        FillBehavior = FillBehavior.Stop
                     });
             }
-            else brush.Color = targetColor;
+
+            visual.TextBlock.FontWeight = isActive ? FontWeights.Bold : FontWeights.SemiBold;
+            visual.TextBlock.Effect = isActive ? _lyricWordGlow : null;
+
+            var targetScale = isActive ? 1.07 : 1.0;
+            var fromX = visual.Scale.ScaleX;
+            var fromY = visual.Scale.ScaleY;
+            visual.Scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            visual.Scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            visual.Scale.ScaleX = targetScale;
+            visual.Scale.ScaleY = targetScale;
+            if (canAnimate)
+            {
+                if (Math.Abs(fromX - targetScale) > 0.0001)
+                {
+                    visual.Scale.BeginAnimation(ScaleTransform.ScaleXProperty,
+                        new DoubleAnimation(fromX, targetScale, TimeSpan.FromMilliseconds(115))
+                        {
+                            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                            FillBehavior = FillBehavior.Stop
+                        });
+                }
+                if (Math.Abs(fromY - targetScale) > 0.0001)
+                {
+                    visual.Scale.BeginAnimation(ScaleTransform.ScaleYProperty,
+                        new DoubleAnimation(fromY, targetScale, TimeSpan.FromMilliseconds(115))
+                        {
+                            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                            FillBehavior = FillBehavior.Stop
+                        });
+                }
+            }
         }
+    }
+
+    private void UpdateLyricProgressVisual()
+    {
+        LyricLineProgressScale.ScaleX = Math.Clamp(_lyricsViewModel.LineProgress, 0, 1);
+    }
+
+    private void UpdateLyricsTheme(MediaColor accentColor, bool isCorsairRgb)
+    {
+        if (LyricsBox is null) return;
+        LyricsBox.Effect = new DropShadowEffect
+        {
+            Color = accentColor,
+            BlurRadius = isCorsairRgb ? 28 : 24,
+            ShadowDepth = 0,
+            Opacity = isCorsairRgb ? 0.24 : 0.15,
+            RenderingBias = RenderingBias.Performance
+        };
+        if (LyricLiveDot is not null)
+        {
+            var dotGlow = new DropShadowEffect
+            {
+                Color = accentColor,
+                BlurRadius = 9,
+                ShadowDepth = 0,
+                Opacity = 0.8,
+                RenderingBias = RenderingBias.Performance
+            };
+            dotGlow.Freeze();
+            LyricLiveDot.Effect = dotGlow;
+        }
+        _lyricWordGlow = null;
+        UpdateLyricWordStyles(animate: false);
     }
 
     private void SaveSunoApiKey_Click(object sender, RoutedEventArgs e)

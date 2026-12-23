@@ -34,6 +34,19 @@ public partial class LyricsViewModel : ObservableObject
 
     private IReadOnlyList<LyricWord> _currentWords = Array.Empty<LyricWord>();
     private int _activeWordIndex = -1;
+    private double _durationSeconds;
+
+    [ObservableProperty]
+    private double _lineProgress;
+
+    [ObservableProperty]
+    private string _lyricsMeta = string.Empty;
+
+    [ObservableProperty]
+    private bool _isEstimated;
+
+    [ObservableProperty]
+    private bool _isWordSynced;
 
     /// <summary>Posición actual de reproducción; evita usar una posición vieja al terminar de cargar la letra.</summary>
     public Func<double>? PositionProvider { get; set; }
@@ -66,6 +79,7 @@ public partial class LyricsViewModel : ObservableObject
         var token = request.Token;
         _lines = Array.Empty<LyricLine>();
         _lineIndex = -2;
+        _durationSeconds = Math.Max(0, track.DurationSeconds);
         HasActiveTrack = true;
         HasLyrics = false;
         PreviousLine = string.Empty;
@@ -73,7 +87,11 @@ public partial class LyricsViewModel : ObservableObject
         NextLine = string.Empty;
         CurrentWords = Array.Empty<LyricWord>();
         ActiveWordIndex = -1;
-        Status = "Buscando letra…";
+        LineProgress = 0;
+        LyricsMeta = string.Empty;
+        IsEstimated = false;
+        IsWordSynced = false;
+        Status = "Buscando letra sincronizada…";
 
         try
         {
@@ -110,29 +128,79 @@ public partial class LyricsViewModel : ObservableObject
                 }
             }
 
-            // 2. Letra original de la canción en Suno (si tenemos audioId en la URL o metadata)
-            if (lines.Count == 0 && SunoApiLyricsService.IsValidIdentifier(resolvedAudioId))
-            {
-                var sunoResult = await _lyricsService.GetSunoClipLyricsAsync(
-                    resolvedAudioId, track.DurationSeconds, token);
-                if (sunoResult.Lines.Count > 0)
-                {
-                    lines = sunoResult.Lines;
-                    sourceLabel = sunoResult.SourceLabel;
-                    isEstimated = sunoResult.IsEstimated;
-                }
-            }
-
-            // 3. LRCLIB (sincronizada o texto plano estimado)
+            // 2. Fuentes por líneas: la letra sincronizada siempre gana a un texto plano estimado.
+            //    LRCLIB y el clip de Suno se consultan en paralelo para no retrasar la carga.
             if (lines.Count == 0)
             {
-                var lrcResult = await _lyricsService.GetBestLyricsAsync(
+                // Lanza LRCLIB y el clip de Suno a la vez. Si LRCLIB ya trae una
+                // letra realmente sincronizada se usa sin esperar al clip.
+                var lrcTask = _lyricsService.GetBestLyricsAsync(
                     track.Title, track.Artist, track.DurationSeconds, token);
-                if (lrcResult.Lines.Count > 0)
+                var sunoTask = SunoApiLyricsService.IsValidIdentifier(resolvedAudioId)
+                    ? _lyricsService.GetSunoClipLyricsAsync(resolvedAudioId, track.DurationSeconds, token)
+                    : Task.FromResult(LyricsFetchResult.Empty);
+
+                Exception? lrcError = null;
+                var lrcResult = LyricsFetchResult.Empty;
+                try
                 {
+                    lrcResult = await lrcTask;
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (IsLyricsRequestFailure(ex) || ex is LyricsRateLimitException)
+                {
+                    lrcError = ex;
+                }
+
+                if (lrcResult.Lines.Count > 0 && !lrcResult.IsEstimated)
+                {
+                    ObserveLateFailure(sunoTask);
                     lines = lrcResult.Lines;
                     sourceLabel = lrcResult.SourceLabel;
-                    isEstimated = lrcResult.IsEstimated;
+                    isEstimated = false;
+                }
+                else
+                {
+                    var sunoResult = LyricsFetchResult.Empty;
+                    try
+                    {
+                        sunoResult = await sunoTask;
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch
+                    {
+                        // El fallback de Suno nunca debe impedir usar LRCLIB.
+                    }
+
+                    if (sunoResult.Lines.Count > 0 && !sunoResult.IsEstimated)
+                    {
+                        lines = sunoResult.Lines;
+                        sourceLabel = sunoResult.SourceLabel;
+                        isEstimated = false;
+                    }
+                    else if (sunoResult.Lines.Count > 0)
+                    {
+                        // La letra original del clip suele coincidir mejor con canciones generadas en Suno.
+                        lines = sunoResult.Lines;
+                        sourceLabel = sunoResult.SourceLabel;
+                        isEstimated = true;
+                    }
+                    else if (lrcResult.Lines.Count > 0)
+                    {
+                        lines = lrcResult.Lines;
+                        sourceLabel = lrcResult.SourceLabel;
+                        isEstimated = true;
+                    }
+                    else if (lrcError is not null)
+                    {
+                        throw lrcError;
+                    }
                 }
             }
 
@@ -140,10 +208,17 @@ public partial class LyricsViewModel : ObservableObject
 
             _lines = lines;
             HasLyrics = lines.Count > 0;
+            IsEstimated = HasLyrics && isEstimated;
+            IsWordSynced = HasLyrics && lines.Any(line => line.Words is { Count: > 0 });
             if (HasLyrics)
             {
-                var modeLabel = sourceLabel == "SunoAPI.org"
-                    ? "Sincronizada palabra a palabra · SunoAPI.org"
+                LyricsMeta = IsWordSynced
+                    ? $"{sourceLabel} · palabra a palabra"
+                    : isEstimated
+                        ? $"{sourceLabel} · tiempos estimados"
+                        : $"{sourceLabel} · sincronizada";
+                var modeLabel = IsWordSynced
+                    ? $"Letra sincronizada palabra a palabra · {sourceLabel}"
                     : isEstimated
                         ? $"Letra cargada · {sourceLabel} (avance estimado)"
                         : $"Letra sincronizada · {sourceLabel}";
@@ -153,6 +228,7 @@ public partial class LyricsViewModel : ObservableObject
             }
             else
             {
+                LyricsMeta = string.Empty;
                 Status = providerNote is null
                     ? "Sin letra disponible para esta canción."
                     : $"Sin letra disponible · {providerNote}.";
@@ -211,6 +287,21 @@ public partial class LyricsViewModel : ObservableObject
 
         var activeWordIndex = index >= 0 ? FindActiveWordIndex(_lines[index].Words, seconds) : -1;
         if (activeWordIndex != ActiveWordIndex) ActiveWordIndex = activeWordIndex;
+
+        var progress = 0.0;
+        if (index >= 0 && double.IsFinite(seconds))
+        {
+            var lineStart = _lines[index].Time;
+            var lineEnd = index + 1 < _lines.Count
+                ? _lines[index + 1].Time
+                : _durationSeconds > lineStart ? _durationSeconds : lineStart + 6.0;
+            if (_lines[index].Words is { Count: > 0 } lineWords)
+                lineEnd = Math.Max(lineEnd, lineWords[^1].EndSeconds);
+            if (lineEnd <= lineStart + 0.05) lineEnd = lineStart + 0.8;
+            progress = Math.Clamp((seconds - lineStart) / (lineEnd - lineStart), 0, 1);
+        }
+        if (Math.Abs(progress - LineProgress) >= 0.002 || (progress == 0 && LineProgress != 0) || (progress == 1 && LineProgress != 1))
+            LineProgress = progress;
     }
 
     public void Reset()
@@ -219,6 +310,7 @@ public partial class LyricsViewModel : ObservableObject
         _trackKey = null;
         _lines = Array.Empty<LyricLine>();
         _lineIndex = -2;
+        _durationSeconds = 0;
         HasActiveTrack = false;
         HasLyrics = false;
         PreviousLine = string.Empty;
@@ -226,6 +318,10 @@ public partial class LyricsViewModel : ObservableObject
         NextLine = string.Empty;
         CurrentWords = Array.Empty<LyricWord>();
         ActiveWordIndex = -1;
+        LineProgress = 0;
+        LyricsMeta = string.Empty;
+        IsEstimated = false;
+        IsWordSynced = false;
         Status = "La letra aparecerá aquí";
     }
 
@@ -242,6 +338,22 @@ public partial class LyricsViewModel : ObservableObject
             startedWord = index;
         }
         return startedWord;
+    }
+
+    private static void ObserveLateFailure(Task task)
+    {
+        if (task.IsCompleted)
+        {
+            _ = task.Exception;
+            return;
+        }
+        // Si LRCLIB ya resolvió, el clip de Suno puede terminar después; observamos
+        // su error para que no quede como excepción no controlada.
+        _ = task.ContinueWith(
+            static completed => _ = completed.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     private static bool IsLyricsRequestFailure(Exception exception) =>

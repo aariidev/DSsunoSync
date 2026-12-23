@@ -148,7 +148,20 @@
 
   // Suno has changed its internal player markup several times. Search ordinary DOM
   // and open shadow roots rather than depending on one CSS class or test ID.
+  const REPORT_INTERVAL_MS = 90;
+  const MEDIA_SCAN_INTERVAL_MS = 450;
+  const META_REFRESH_INTERVAL_MS = 750;
+  const MUTATION_REPORT_DELAY_MS = 220;
+
+  let mediaCacheElements = [];
+  let mediaCacheScannedAt = -Infinity;
+  const invalidateMediaCache = () => {
+    mediaCacheScannedAt = -Infinity;
+  };
+
   const collectMediaElements = () => {
+    const scannedAt = performance.now();
+    if (scannedAt - mediaCacheScannedAt < MEDIA_SCAN_INTERVAL_MS) return mediaCacheElements;
     const found = [];
     const visited = new Set();
     const roots = [document];
@@ -163,10 +176,19 @@
         }
       } catch { /* An inaccessible/closed shadow root is simply skipped. */ }
     }
-    return [...new Set(found)];
+    mediaCacheElements = [...new Set(found)];
+    mediaCacheScannedAt = scannedAt;
+    return mediaCacheElements;
   };
 
   let lastActiveMedia = null;
+  let cachedMetadata = null;
+  let cachedMetadataKey = "";
+  let cachedMetadataAt = -Infinity;
+  let metadataDirty = true;
+  const invalidateMetadata = () => {
+    metadataDirty = true;
+  };
 
   const readMediaSession = () => {
     try {
@@ -249,40 +271,9 @@
       activeMedia = mediaElements.find(item => !item.ended && (item.currentSrc || item.src)) || null;
     }
 
+    // El DOM se consulta para metadatos, pero la posición y su marca de tiempo se
+    // leen juntas justo antes de devolver el reporte para no añadir latencia.
     const playerRoot = getPlayerRoot(activeMedia);
-    const titleSelectors = [
-      '[data-testid="song-title"]', '[data-testid="track-title"]',
-      '[data-testid*="song-title"]', '[data-testid*="track-title"]',
-      '[class*="song-title"]', '[class*="track-title"]',
-      '[class*="SongTitle"]', '[class*="TrackTitle"]'
-    ];
-
-    const domTitle = first(titleSelectors, playerRoot)
-      || (activeMedia ? first(["main h1", "main h2"]) : "");
-    const pageTitle = clean(document.querySelector('meta[property="og:title"]')?.content)
-      || clean(document.title.replace(/\s*[|·-]\s*Suno.*$/i, ""));
-    const rawTitle = clean(session.metadata?.title) || domTitle || pageTitle;
-    const titleLooksGeneric = !rawTitle || /^(suno|suno ai|create|home|discover|library|studio)$/i.test(rawTitle);
-
-    const artistSelectors = [
-      '[data-testid*="artist"]', '[data-testid*="creator"]',
-      '[class*="artist-name"]', '[class*="creator-name"]',
-      '[class*="ArtistName"]', '[class*="CreatorName"]'
-    ];
-    const creator = findCreator(playerRoot) || findCreator(document);
-    const artist = clean(session.metadata?.artist)
-      || first(artistSelectors, playerRoot)
-      || creator
-      || first(['meta[name="author"]'])
-      || "Artista desconocido";
-    const album = cleanAlbum(
-      session.metadata?.album
-      || first(['[data-testid*="album"]', '[class*="album-name"]', '[class*="AlbumName"]'], playerRoot)
-    );
-
-    const songUrl = findSongUrl(playerRoot, rawTitle, artist);
-    const audioId = getAudioId(songUrl);
-    const taskId = findTaskId(songUrl);
 
     const knownPausedMedia = !!(
       activeMedia && activeMedia.paused && !activeMedia.ended
@@ -292,30 +283,85 @@
     const sessionTrack = session.hasMetadata && (session.state === "playing" || session.state === "paused");
     const hasTrack = playingMedia.length > 0 || sessionTrack || knownPausedMedia;
 
-    const duration = Number(activeMedia?.duration);
-    const position = Number(activeMedia?.currentTime);
-    const cover = getArtwork(session.metadata, playerRoot);
-    const trackTitle = hasTrack && !titleLooksGeneric ? rawTitle : (hasTrack ? "Canción desconocida" : "Esperando una canción");
-    const trackId = [
+    const mediaSource = String(activeMedia?.currentSrc || activeMedia?.src || "");
+    const metadataKey = [
+      location.href,
+      mediaSource,
       clean(session.metadata?.title),
       clean(session.metadata?.artist),
-      clean(activeMedia?.currentSrc || activeMedia?.src || ""),
-      songUrl
+      clean(session.metadata?.album)
     ].join("|");
+    const nowPerf = performance.now();
+    if (metadataDirty || !cachedMetadata || metadataKey !== cachedMetadataKey
+      || nowPerf - cachedMetadataAt >= META_REFRESH_INTERVAL_MS) {
+      const titleSelectors = [
+        '[data-testid="song-title"]', '[data-testid="track-title"]',
+        '[data-testid*="song-title"]', '[data-testid*="track-title"]',
+        '[class*="song-title"]', '[class*="track-title"]',
+        '[class*="SongTitle"]', '[class*="TrackTitle"]'
+      ];
+
+      const domTitle = first(titleSelectors, playerRoot)
+        || (activeMedia ? first(["main h1", "main h2"]) : "");
+      const pageTitle = clean(document.querySelector('meta[property="og:title"]')?.content)
+        || clean(document.title.replace(/\s*[|·-]\s*Suno.*$/i, ""));
+      const rawTitle = clean(session.metadata?.title) || domTitle || pageTitle;
+      const titleLooksGeneric = !rawTitle || /^(suno|suno ai|create|home|discover|library|studio)$/i.test(rawTitle);
+
+      const artistSelectors = [
+        '[data-testid*="artist"]', '[data-testid*="creator"]',
+        '[class*="artist-name"]', '[class*="creator-name"]',
+        '[class*="ArtistName"]', '[class*="CreatorName"]'
+      ];
+      const creator = findCreator(playerRoot) || findCreator(document);
+      const artist = clean(session.metadata?.artist)
+        || first(artistSelectors, playerRoot)
+        || creator
+        || first(['meta[name="author"]'])
+        || "Artista desconocido";
+      const album = cleanAlbum(
+        session.metadata?.album
+        || first(['[data-testid*="album"]', '[class*="album-name"]', '[class*="AlbumName"]'], playerRoot)
+      );
+
+      const songUrl = findSongUrl(playerRoot, rawTitle, artist);
+      const audioId = getAudioId(songUrl);
+      const taskId = findTaskId(songUrl);
+      const cover = getArtwork(session.metadata, playerRoot);
+      const trackId = [
+        clean(session.metadata?.title),
+        clean(session.metadata?.artist),
+        clean(activeMedia?.currentSrc || activeMedia?.src || ""),
+        songUrl
+      ].join("|");
+
+      cachedMetadata = { rawTitle, titleLooksGeneric, artist, album, songUrl, audioId, taskId, cover, trackId };
+      cachedMetadataKey = metadataKey;
+      cachedMetadataAt = nowPerf;
+      metadataDirty = false;
+    }
+
+    const meta = cachedMetadata;
+    const trackTitle = hasTrack && !meta.titleLooksGeneric
+      ? meta.rawTitle
+      : (hasTrack ? "Canción desconocida" : "Esperando una canción");
+    const duration = Number(activeMedia?.duration);
+    const position = Number(activeMedia?.currentTime);
+    const capturedAtUnixMs = Date.now();
 
     return {
       hasTrack,
       title: trackTitle,
-      artist: hasTrack ? artist : "Suno",
-      album: hasTrack ? album : "",
-      coverUrl: hasTrack ? cover : null,
-      trackId: hasTrack ? trackId : "",
-      pageUrl: songUrl,
-      audioId: hasTrack ? audioId : "",
-      taskId: hasTrack ? taskId : "",
+      artist: hasTrack ? meta.artist : "Suno",
+      album: hasTrack ? meta.album : "",
+      coverUrl: hasTrack ? meta.cover : null,
+      trackId: hasTrack ? meta.trackId : "",
+      pageUrl: meta.songUrl,
+      audioId: hasTrack ? meta.audioId : "",
+      taskId: hasTrack ? meta.taskId : "",
       durationSeconds: Number.isFinite(duration) && duration > 0 ? Math.floor(duration) : 0,
       positionSeconds: Number.isFinite(position) && position > 0 ? position : 0,
-      capturedAtUnixMs: Date.now(),
+      capturedAtUnixMs,
       isPlaying: hasTrack && (playingMedia.length > 0 || session.state === "playing"),
       source: "suno",
       mediaSessionAvailable: session.available,
@@ -360,24 +406,65 @@
   };
   document.addEventListener("play", event => {
     if (event.target instanceof HTMLMediaElement) lastActiveMedia = event.target;
+    invalidateMediaCache();
+    invalidateMetadata();
     reportSoon();
   }, true);
-  document.addEventListener("playing", reportSoon, true);
+  document.addEventListener("playing", () => {
+    invalidateMediaCache();
+    invalidateMetadata();
+    reportSoon();
+  }, true);
   document.addEventListener("pause", reportSoon, true);
   document.addEventListener("ended", event => {
     if (event.target === lastActiveMedia) lastActiveMedia = null;
+    invalidateMediaCache();
     reportSoon();
   }, true);
-  document.addEventListener("emptied", reportSoon, true);
-  document.addEventListener("loadstart", reportSoon, true);
-  document.addEventListener("loadeddata", reportSoon, true);
-  document.addEventListener("loadedmetadata", reportSoon, true);
-  document.addEventListener("durationchange", reportSoon, true);
+  document.addEventListener("emptied", () => {
+    invalidateMediaCache();
+    invalidateMetadata();
+    reportSoon();
+  }, true);
+  document.addEventListener("loadstart", () => {
+    invalidateMediaCache();
+    invalidateMetadata();
+    reportSoon();
+  }, true);
+  document.addEventListener("loadeddata", () => {
+    invalidateMediaCache();
+    invalidateMetadata();
+    reportSoon();
+  }, true);
+  document.addEventListener("loadedmetadata", () => {
+    invalidateMediaCache();
+    invalidateMetadata();
+    reportSoon();
+  }, true);
+  document.addEventListener("durationchange", () => {
+    invalidateMediaCache();
+    reportSoon();
+  }, true);
   document.addEventListener("seeked", reportSoon, true);
-  window.addEventListener("popstate", reportSoon);
-  window.addEventListener("hashchange", reportSoon);
-  window.setInterval(report, 350);
-  new MutationObserver(reportSoon).observe(document.documentElement, {
+  window.addEventListener("popstate", () => {
+    invalidateMediaCache();
+    invalidateMetadata();
+    reportSoon();
+  });
+  window.addEventListener("hashchange", () => {
+    invalidateMediaCache();
+    invalidateMetadata();
+    reportSoon();
+  });
+  window.setInterval(report, REPORT_INTERVAL_MS);
+  let mutationReportTimer = 0;
+  new MutationObserver(() => {
+    if (mutationReportTimer) return;
+    mutationReportTimer = window.setTimeout(() => {
+      mutationReportTimer = 0;
+      report();
+    }, MUTATION_REPORT_DELAY_MS);
+  }).observe(document.documentElement, {
     subtree: true, childList: true, characterData: true, attributes: true,
     attributeFilter: ["src", "data-src", "aria-label", "class"]
   });

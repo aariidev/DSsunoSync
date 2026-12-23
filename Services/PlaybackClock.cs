@@ -10,9 +10,12 @@ namespace ArideevSunoPresence;
 /// </summary>
 public sealed class PlaybackClock
 {
-    private const double SnapThresholdSeconds = 0.4;
-    private const double CorrectionHorizonSeconds = 0.5;
-    private const double MaxCorrectionRate = 0.15;
+    // Las muestras llegan muy a menudo (~90 ms): si la deriva supera 100 ms se
+    // corrige al instante y, por debajo, se converge en unas pocas muestras.
+    private const double SnapThresholdSeconds = 0.10;
+    private const double CorrectionHorizonSeconds = 0.12;
+    private const double MaxCorrectionRate = 0.30;
+    private const double DeadbandSeconds = 0.005;
     private const double MaxSampleAgeSeconds = 1.5;
 
     private bool _hasAnchor;
@@ -77,6 +80,12 @@ public sealed class PlaybackClock
         if (!_playing || Math.Abs(error) >= SnapThresholdSeconds)
         {
             AnchorAt(sample, now, 1.0, playing: true);
+            return;
+        }
+
+        if (Math.Abs(error) <= DeadbandSeconds)
+        {
+            AnchorAt(predicted, now, 1.0, playing: true);
             return;
         }
 

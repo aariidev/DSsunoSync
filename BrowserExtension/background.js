@@ -14,6 +14,18 @@ const SESSION_KEYS = {
 
 let trackQueue = Promise.resolve();
 let appUpdateCheckInFlight = false;
+let reportsCache = null;
+let reportsPersistedAt = 0;
+let retryState;
+let retryLoaded = false;
+let retryPersistedAt = 0;
+let lastBridgeStatusKey = "";
+let lastBridgeStatusPersistedAt = 0;
+let lastDeliveryAttemptAt = 0;
+
+const REPORTS_PERSIST_INTERVAL_MS = 1000;
+const BRIDGE_STATUS_PERSIST_INTERVAL_MS = 4000;
+const OFFLINE_RETRY_INTERVAL_MS = 1200;
 
 function compareVersions(left, right) {
   const parse = value => {
@@ -96,11 +108,19 @@ async function postToDesktop(payload) {
 }
 
 async function setBridgeStatus(connected, error = "") {
+  const now = Date.now();
+  const normalizedError = String(error || "").slice(0, 180);
   const bridgeStatus = {
     connected: !!connected,
-    error: String(error || "").slice(0, 180),
-    updatedAt: Date.now()
+    error: normalizedError,
+    updatedAt: now
   };
+  const statusKey = connected ? "1|" : `0|${normalizedError}`;
+  if (statusKey === lastBridgeStatusKey && now - lastBridgeStatusPersistedAt < BRIDGE_STATUS_PERSIST_INTERVAL_MS)
+    return bridgeStatus;
+
+  lastBridgeStatusKey = statusKey;
+  lastBridgeStatusPersistedAt = now;
   await chrome.storage.session.set({ [SESSION_KEYS.bridge]: bridgeStatus });
   try {
     await chrome.action.setBadgeText({ text: connected ? "✓" : "!" });
@@ -135,10 +155,28 @@ function safeSongUrl(value) {
   }
 }
 
-async function cacheSunoReport(tabId, payload) {
+async function loadReportsCache() {
+  if (reportsCache) return reportsCache;
   const stored = await chrome.storage.session.get(SESSION_KEYS.reports);
-  const reports = stored[SESSION_KEYS.reports] || {};
-  reports[String(tabId)] = {
+  reportsCache = stored[SESSION_KEYS.reports] || {};
+  reportsPersistedAt = Date.now();
+  return reportsCache;
+}
+
+async function persistReports() {
+  if (!reportsCache) return;
+  const entries = Object.entries(reportsCache).sort((a, b) => b[1].lastSeenAt - a[1].lastSeenAt);
+  for (const [oldTabId] of entries.slice(12)) delete reportsCache[oldTabId];
+  reportsPersistedAt = Date.now();
+  await chrome.storage.session.set({ [SESSION_KEYS.reports]: reportsCache });
+}
+
+async function cacheSunoReport(tabId, payload) {
+  const reports = await loadReportsCache();
+  const now = Date.now();
+  const key = String(tabId);
+  const previous = reports[key];
+  const report = {
     tabId,
     hasTrack: !!payload.hasTrack,
     title: String(payload.title || "Canción desconocida").slice(0, 120),
@@ -150,12 +188,42 @@ async function cacheSunoReport(tabId, payload) {
     isPlaying: !!payload.isPlaying,
     diagnosticMessage: String(payload.diagnosticMessage || "").slice(0, 180),
     extensionVersion: String(payload.extensionVersion || "").slice(0, 24),
-    lastSeenAt: Date.now()
+    lastSeenAt: now
   };
+  reports[key] = report;
 
-  const entries = Object.entries(reports).sort((a, b) => b[1].lastSeenAt - a[1].lastSeenAt);
-  for (const [oldTabId] of entries.slice(12)) delete reports[oldTabId];
-  await chrome.storage.session.set({ [SESSION_KEYS.reports]: reports });
+  // Position changes arrive ~11 times per second. Keep the freshest value in
+  // memory and only flush to session storage periodically or on real changes.
+  const importantChange = !previous
+    || previous.hasTrack !== report.hasTrack
+    || previous.title !== report.title
+    || previous.artist !== report.artist
+    || previous.isPlaying !== report.isPlaying
+    || previous.coverUrl !== report.coverUrl
+    || previous.pageUrl !== report.pageUrl
+    || previous.durationSeconds !== report.durationSeconds
+    || previous.extensionVersion !== report.extensionVersion;
+  if (importantChange || now - reportsPersistedAt >= REPORTS_PERSIST_INTERVAL_MS)
+    await persistReports();
+}
+
+async function getRetryState() {
+  if (!retryLoaded) {
+    const stored = await chrome.storage.session.get(SESSION_KEYS.retry);
+    retryState = stored[SESSION_KEYS.retry] || null;
+    retryLoaded = true;
+  }
+  return retryState || null;
+}
+
+async function storeRetryState(value, { persist = true } = {}) {
+  retryState = value;
+  retryLoaded = true;
+  if (persist) {
+    retryPersistedAt = Date.now();
+    if (value) await chrome.storage.session.set({ [SESSION_KEYS.retry]: value });
+    else await chrome.storage.session.remove(SESSION_KEYS.retry);
+  }
 }
 
 async function getStatusSnapshot() {
@@ -165,12 +233,14 @@ async function getStatusSnapshot() {
     SESSION_KEYS.retry
   ]);
   const now = Date.now();
-  const reports = Object.values(stored[SESSION_KEYS.reports] || {});
+  const reportsSource = reportsCache || stored[SESSION_KEYS.reports] || {};
+  const reports = Object.values(reportsSource);
   const recent = reports.filter(report => now - report.lastSeenAt <= 10000);
   const active = recent
     .filter(report => report.hasTrack && report.isPlaying)
     .sort((a, b) => b.lastSeenAt - a.lastSeenAt)[0];
   const latest = active || reports.sort((a, b) => b.lastSeenAt - a.lastSeenAt)[0] || null;
+  const retry = retryLoaded ? retryState : stored[SESSION_KEYS.retry];
 
   return {
     ok: true,
@@ -178,7 +248,7 @@ async function getStatusSnapshot() {
     bridgeStatus: stored[SESSION_KEYS.bridge] || null,
     hasRecentSuno: recent.length > 0,
     latestReport: latest,
-    retryPending: !!stored[SESSION_KEYS.retry]
+    retryPending: !!retry
   };
 }
 
@@ -188,29 +258,28 @@ async function scheduleRetry(attempt) {
 }
 
 async function saveRetry(payload, attempt = 0) {
-  await chrome.storage.session.set({
-    [SESSION_KEYS.retry]: { payload, attempt, updatedAt: Date.now() }
-  });
+  await storeRetryState({ payload, attempt, updatedAt: Date.now() });
   await scheduleRetry(attempt);
 }
 
 async function updatePendingPayload(payload) {
-  const stored = await chrome.storage.session.get(SESSION_KEYS.retry);
-  const current = stored[SESSION_KEYS.retry];
+  const current = await getRetryState();
   if (!current) return false;
-  await chrome.storage.session.set({
-    [SESSION_KEYS.retry]: { ...current, payload, updatedAt: Date.now() }
-  });
-  if (!await chrome.alarms.get(RETRY_ALARM)) await scheduleRetry(current.attempt || 0);
+  const updated = { ...current, payload, updatedAt: Date.now() };
+  const now = Date.now();
+  const shouldPersist = now - retryPersistedAt >= REPORTS_PERSIST_INTERVAL_MS;
+  await storeRetryState(updated, { persist: shouldPersist });
   return true;
 }
 
 async function clearRetry() {
-  await chrome.storage.session.remove(SESSION_KEYS.retry);
+  if (!(await getRetryState())) return;
+  await storeRetryState(null);
   await chrome.alarms.clear(RETRY_ALARM);
 }
 
 async function deliverTrack(payload) {
+  lastDeliveryAttemptAt = Date.now();
   try {
     await postToDesktop(payload);
     await setBridgeStatus(true);
@@ -219,7 +288,16 @@ async function deliverTrack(payload) {
   } catch (error) {
     const message = String(error?.message || error);
     await setBridgeStatus(false, message);
-    await saveRetry(payload);
+    const pending = await getRetryState();
+    if (pending) {
+      const updated = { ...pending, payload, updatedAt: Date.now() };
+      await storeRetryState(updated, {
+        persist: Date.now() - retryPersistedAt >= REPORTS_PERSIST_INTERVAL_MS
+      });
+      if (!await chrome.alarms.get(RETRY_ALARM)) await scheduleRetry(pending.attempt || 0);
+    } else {
+      await saveRetry(payload);
+    }
     return false;
   }
 }
@@ -234,18 +312,21 @@ async function processTrack(sender, payload) {
   const forwarded = { ...payload, sourceId: String(tabId) };
   await cacheSunoReport(tabId, forwarded);
 
-  if (await updatePendingPayload(forwarded))
+  const pending = await getRetryState();
+  if (pending && Date.now() - lastDeliveryAttemptAt < OFFLINE_RETRY_INTERVAL_MS) {
+    await updatePendingPayload(forwarded);
     return { ok: true, queued: true };
+  }
 
   if (await deliverTrack(forwarded)) return { ok: true };
   return { ok: true, queued: true };
 }
 
 async function flushPendingTrack() {
-  const stored = await chrome.storage.session.get(SESSION_KEYS.retry);
-  const pending = stored[SESSION_KEYS.retry];
+  const pending = await getRetryState();
   if (!pending) return true;
 
+  lastDeliveryAttemptAt = Date.now();
   try {
     await postToDesktop(pending.payload);
     await setBridgeStatus(true);
@@ -254,9 +335,7 @@ async function flushPendingTrack() {
   } catch (error) {
     const attempt = (pending.attempt || 0) + 1;
     await setBridgeStatus(false, String(error?.message || error));
-    await chrome.storage.session.set({
-      [SESSION_KEYS.retry]: { ...pending, attempt, updatedAt: Date.now() }
-    });
+    await storeRetryState({ ...pending, attempt, updatedAt: Date.now() });
     await scheduleRetry(attempt);
     return false;
   }
@@ -275,12 +354,14 @@ chrome.alarms.onAlarm.addListener(alarm => {
 
 chrome.tabs.onRemoved.addListener(tabId => {
   trackQueue = trackQueue.then(async () => {
-    const stored = await chrome.storage.session.get([SESSION_KEYS.reports, SESSION_KEYS.retry]);
-    const reports = stored[SESSION_KEYS.reports] || {};
-    delete reports[String(tabId)];
-    await chrome.storage.session.set({ [SESSION_KEYS.reports]: reports });
-    const pending = stored[SESSION_KEYS.retry];
-    if (pending?.payload?.sourceId === String(tabId)) await clearRetry();
+    const reports = await loadReportsCache();
+    const key = String(tabId);
+    if (key in reports) {
+      delete reports[key];
+      await persistReports();
+    }
+    const pending = await getRetryState();
+    if (pending?.payload?.sourceId === key) await clearRetry();
   }).catch(error => console.error("[Arideev Suno Presence] No pude limpiar el estado de una pestaña:", String(error)));
 });
 

@@ -23,7 +23,7 @@ Sin bots. Sin tokens. Solo Rich Presence local.
 SunoSync conecta lo que estás escuchando en [Suno](https://suno.com) con tu actividad de Discord.  
 La app vive en el escritorio, la extensión lee el reproductor del navegador y todo pasa por un puente local (`127.0.0.1`). Nadie más ve tu lista de reproducción.
 
-Opcionalmente puedes activar letras palabra a palabra con [SunoAPI.org](https://sunoapi.org/). Si no hay clave o faltan identificadores, cae a LRCLIB por líneas.
+Las letras palabra a palabra de [SunoAPI.org](https://sunoapi.org/) son opcionales. Si no hay clave, faltan identificadores o la respuesta no trae tiempos, SunoSync usa la letra sincronizada de LRCLIB; el texto plano estimado solo queda como último recurso.
 
 > Título, artista, portada, progreso y un botón que lleva directo a la canción en Suno.
 
@@ -95,7 +95,9 @@ Hay límite de longitud y limpieza automática (nada de saltos de línea ni cade
 **Temas:** Rosa noche, Lavanda, Océano, Atardecer, Bosque, Medianoche, Aurora, Cyberpunk, Brasas, Neón Tokio y Synthwave.  
 Cada tema lleva su propia atmósfera animada: pétalos, burbujas, rayos de sol, hojas y luciérnagas, estrellas fugaces, auroras, rejillas de neón, brasas, sol synthwave o barrido RGB (Corsair RGB es exclusivo de desarrollador). La portada de la canción aporta matices al resto y todas las animaciones respetan la preferencia de Windows para reducir el movimiento.
 
-**Letras palabra a palabra:** en Configuración → Letras sincronizadas pega tu clave de SunoAPI.org. Se guarda cifrada con DPAPI. Si no hay clave o Suno no expone el ID de tarea, usa LRCLIB.
+**Letras palabra a palabra:** en Configuración → Letras sincronizadas pega tu clave de SunoAPI.org. Se guarda cifrada con DPAPI. Si no hay clave o Suno no expone el ID de tarea, SunoSync busca una letra sincronizada en LRCLIB antes de aceptar un texto plano estimado.
+
+**Letras en vivo:** la tarjeta de letras sigue el tema activo con brillo, línea anterior y siguiente, barra de progreso de la línea actual y palabras individuales que cambian de color, tamaño y halo al ritmo de la canción. La extensión envía la posición cada ~70 ms y el reloj interno compensa la latencia de captura, las pausas y los seeks; las animaciones respetan la preferencia de movimiento reducido de Windows.
 
 **Aarideev About:** carga tus repos públicos de GitHub, con descripción, lenguaje, estrellas y accesos al código / README.
 
@@ -119,6 +121,7 @@ Discord Desktop
 - La extensión solo habla con el puente local.
 - Discord recibe la actividad por IPC, no por internet.
 - Las portadas tienen que ser HTTPS y públicas para que Discord las muestre.
+- Mientras suena una canción, la extensión muestrea el reproductor cada ~70 ms; SunoSync compensa la latencia con `capturedAtUnixMs` e interpola la posición con un reloj monotónico.
 
 ---
 
@@ -145,6 +148,13 @@ ArideevSunoPresence-Setup-x64-<versión>.exe.sha256
 ## Changelog & Bugfixes
 
 Notas resumidas de las últimas versiones. El detalle completo está en cada [release](https://github.com/aariidev/DSsunoSync/releases).
+
+### v1.3.6 — Letras precisas y visuales
+- **Sincronización real:** la letra sincronizada de LRCLIB ahora tiene prioridad sobre el texto plano estimado de Suno. LRCLIB y el clip de Suno se consultan en paralelo y una fuente estimada solo se usa si no hay nada mejor.
+- **Reloj más reactivo:** las derivas de 100 ms o más se corrigen al instante y las menores convergen en unas pocas muestras; la posición compensa la latencia de captura sin saltos visibles.
+- **Extensión más rápida y ligera:** envía la posición cada ~70 ms (antes ~350 ms), evita recorridos pesados del DOM en cada muestra y deja de escribir en el almacenamiento y actualizar el badge en cada reporte sano.
+- **Tarjeta de letras renovada:** diseño temático más grande con línea actual destacada, palabras animadas con color, negrita, escala y halo, líneas anterior y siguiente con transiciones y barra de progreso de la línea actual.
+- **LRC más completo:** se procesan metadatos `[offset:…]` y minutos de una a tres cifras. El temporizador de letras pasa a 33 ms y todas las animaciones siguen respetando `SystemParameters.ClientAreaAnimation`.
 
 ### v1.3.5 — Temas vivos y atmósferas animadas
 - Se renovaron las once paletas (fondos, paneles, bordes, acentos y brillos) con colores más ricos y coherentes en toda la app, incluido Corsair RGB.

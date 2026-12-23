@@ -834,25 +834,75 @@
                                 </Border>
                                 <TextBlock Text="Conector del navegador" Foreground="#817D89" FontSize="10" VerticalAlignment="Center" Margin="9,0,0,0"/>
                             </StackPanel>
-                            <Border x:Name="LyricsBox" Visibility="Collapsed" MinHeight="96" MaxHeight="156" Margin="0,16,0,0"
-                                    Padding="16,12" Background="{DynamicResource CardFillBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
-                                    CornerRadius="13" ClipToBounds="True">
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock x:Name="LyricPrev" Text="{Binding PreviousLine}" Foreground="#726D7E" FontSize="11.5" FontWeight="SemiBold"
-                                               TextWrapping="Wrap" MaxHeight="30" TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock x:Name="LyricCurrent" Foreground="#F7F5FB" FontSize="17"
-                                               FontWeight="Bold" TextWrapping="Wrap" Margin="0,6,0,6"
-                                               RenderTransformOrigin="0.5,0.5">
-                                        <TextBlock.RenderTransform>
-                                            <TranslateTransform x:Name="LyricCurrentTransform" Y="0"/>
-                                        </TextBlock.RenderTransform>
-                                    </TextBlock>
-                                    <TextBlock x:Name="LyricNext" Text="{Binding NextLine}" Foreground="#8A8599" FontSize="11.5" FontWeight="SemiBold"
-                                               TextWrapping="Wrap" MaxHeight="30" TextTrimming="CharacterEllipsis"/>
-                                </StackPanel>
+                            <Border x:Name="LyricsBox" Visibility="Collapsed" MinHeight="136" MaxHeight="198" Margin="0,16,0,0"
+                                    Background="{DynamicResource CardFillBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                                    CornerRadius="16" ClipToBounds="True">
+                                <Grid>
+                                    <Ellipse Width="250" Height="170" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                             Margin="0,-86,-62,0" Fill="{DynamicResource ThemeAccentBrush}" Opacity="0.10" IsHitTestVisible="False"/>
+                                    <Border Height="2" VerticalAlignment="Top" Background="{DynamicResource ProgressFill}" Opacity="0.9" IsHitTestVisible="False"/>
+                                    <Grid Margin="18,13,18,13">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Ellipse x:Name="LyricLiveDot" Width="6" Height="6" Fill="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,7,0"/>
+                                                <TextBlock Text="LETRA EN VIVO" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold"/>
+                                            </StackPanel>
+                                            <TextBlock x:Name="LyricsMetaText" Text="{Binding LyricsMeta}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                       Foreground="#9690A3" FontSize="9" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="245"/>
+                                        </Grid>
+                                        <TextBlock x:Name="LyricPrev" Grid.Row="1" Text="{Binding PreviousLine}" Foreground="#8C859A" FontSize="11.5" FontWeight="SemiBold"
+                                                   TextWrapping="Wrap" MaxHeight="30" TextTrimming="CharacterEllipsis" Margin="0,10,0,0"
+                                                   RenderTransformOrigin="0,0.5">
+                                            <TextBlock.RenderTransform><TranslateTransform x:Name="LyricPrevTransform" Y="0"/></TextBlock.RenderTransform>
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding PreviousLine}" Value="">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <Grid x:Name="LyricCurrentHost" Grid.Row="2" Margin="0,5,0,7" MinHeight="34"
+                                              RenderTransformOrigin="0,0.5">
+                                            <Grid.RenderTransform><TranslateTransform x:Name="LyricCurrentTransform" Y="0"/></Grid.RenderTransform>
+                                            <TextBlock x:Name="LyricCurrentLine" Foreground="#F7F5FB" FontSize="22" FontWeight="Bold"
+                                                       TextWrapping="Wrap" LineHeight="29" LineStackingStrategy="BlockLineHeight"
+                                                       TextTrimming="CharacterEllipsis" MaxHeight="64" Visibility="Collapsed"/>
+                                            <WrapPanel x:Name="LyricWordPanel" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                        </Grid>
+                                        <Grid Grid.Row="3" Height="3" Margin="0,0,0,7" ClipToBounds="True" Background="#22FFFFFF">
+                                            <Border Background="{DynamicResource ProgressFill}" CornerRadius="2" RenderTransformOrigin="0,0.5">
+                                                <Border.RenderTransform><ScaleTransform x:Name="LyricLineProgressScale" ScaleX="0"/></Border.RenderTransform>
+                                            </Border>
+                                        </Grid>
+                                        <TextBlock x:Name="LyricNext" Grid.Row="4" Text="{Binding NextLine}" Foreground="#9B95A8" FontSize="11.5" FontWeight="SemiBold"
+                                                   TextWrapping="Wrap" MaxHeight="30" TextTrimming="CharacterEllipsis"
+                                                   RenderTransformOrigin="0,0.5">
+                                            <TextBlock.RenderTransform><TranslateTransform x:Name="LyricNextTransform" Y="0"/></TextBlock.RenderTransform>
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding NextLine}" Value="">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
+                                </Grid>
                             </Border>
                             <TextBlock x:Name="LyricsStatus" Visibility="Collapsed" Text="{Binding Status}"
-                                       Foreground="#9A96A8" FontSize="10" FontWeight="SemiBold" Margin="2,7,0,0" TextWrapping="Wrap"/>
+                                       Foreground="#9A96A8" FontSize="10" FontWeight="SemiBold" Margin="3,8,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Grid>
 

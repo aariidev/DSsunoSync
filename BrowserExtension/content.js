@@ -1,9 +1,9 @@
 (() => {
   "use strict";
   const SOURCE = "ARIDEEV_SUNO_PRESENCE_V3";
-  const PLAYING_REPORT_INTERVAL_MS = 250;
+  const PLAYING_REPORT_INTERVAL_MS = 70;
   const PAUSED_HEARTBEAT_INTERVAL_MS = 1500;
-  const SEEK_THRESHOLD_SECONDS = 0.35;
+  const SEEK_THRESHOLD_SECONDS = 0.25;
   let lastSignature = "";
   let lastSentAt = 0;
   let lastSentPosition = 0;
@@ -81,7 +81,7 @@
 
     // Keep reporting a lightweight heartbeat while Suno is open so the desktop app
     // can distinguish "extension is alive but player isn't exposed" from "no bridge".
-    // While playing, send fresh position samples every ~350 ms for tightly synced lyrics.
+    // While playing, send fresh position samples every ~70 ms for tightly synced lyrics.
     const signature = JSON.stringify({
       ...safe,
       positionSeconds: safe.isPlaying ? 0 : Math.round(safe.positionSeconds * 4),

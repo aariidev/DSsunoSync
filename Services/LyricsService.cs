@@ -27,8 +27,11 @@ public sealed class LyricsService
     private static readonly SemaphoreSlim RequestGate = new(1, 1);
     private static readonly ConcurrentDictionary<string, LyricsFetchResult> Cache = new(StringComparer.Ordinal);
     private static readonly Regex TimestampPattern = new(
-        @"\[(?<minutes>\d{1,2}):(?<seconds>\d{2})(?:[.:](?<fraction>\d{1,3}))?\]",
+        @"\[(?<minutes>\d{1,3}):(?<seconds>\d{1,2})(?:[.:](?<fraction>\d{1,3}))?\]",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex OffsetPattern = new(
+        @"\[offset\s*:\s*(?<value>[+-]?\d{1,6})\s*\]",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     private static readonly Regex TitleSuffixPattern = new(
         @"\s*(?:[-–—]\s*(?:remix|extended|radio\s+edit)\b.*|\(\s*(?:remix|extended|radio\s+edit|feat\.?|ft\.?)\b.*\)|\[\s*(?:remix|extended|radio\s+edit|feat\.?|ft\.?)\b.*\])$|\s+(?:feat\.?|ft\.?)\s+.+$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
@@ -242,6 +245,15 @@ public sealed class LyricsService
     {
         if (string.IsNullOrWhiteSpace(lrc)) return Array.Empty<LyricLine>();
 
+        // Convención LRC: un offset positivo adelanta la letra (aparece antes).
+        var offsetSeconds = 0.0;
+        var offsetMatch = OffsetPattern.Match(lrc);
+        if (offsetMatch.Success
+            && int.TryParse(offsetMatch.Groups["value"].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var offsetMilliseconds))
+        {
+            offsetSeconds = offsetMilliseconds / 1000.0;
+        }
+
         var lines = new List<LyricLine>();
         foreach (var rawLine in lrc.Split('\n'))
         {
@@ -262,7 +274,8 @@ public sealed class LyricsService
                 var fraction = fractionText.Length == 0
                     ? 0
                     : int.Parse(fractionText, NumberStyles.None, CultureInfo.InvariantCulture) / Math.Pow(10, fractionText.Length);
-                lines.Add(new LyricLine(minutes * 60 + seconds + fraction, text));
+                var time = Math.Max(0, minutes * 60 + seconds + fraction - offsetSeconds);
+                lines.Add(new LyricLine(time, text));
             }
         }
 
