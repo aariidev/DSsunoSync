@@ -18,6 +18,22 @@ public partial class ThemePicker : UserControl
         InitializeComponent();
     }
 
+    public static string DisplayName(string? theme) => theme switch
+    {
+        "lavender" => "Lavanda",
+        "ocean" => "Océano",
+        "sunset" => "Atardecer",
+        "forest" => "Bosque",
+        "midnight" => "Medianoche",
+        "aurora" => "Aurora",
+        "cyber" => "Cyberpunk",
+        "ember" => "Brasas",
+        "neon" => "Neón Tokio",
+        "synthwave" => "Synthwave",
+        "corsair-rgb" => "Corsair RGB",
+        _ => "Rosa noche"
+    };
+
     public void Configure(string selectedTheme, bool canUseCorsairRgb)
     {
         _canUseCorsairRgb = canUseCorsairRgb;

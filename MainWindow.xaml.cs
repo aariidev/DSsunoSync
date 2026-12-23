@@ -236,9 +236,29 @@ public partial class MainWindow : Window
         };
         PreviewKeyDown += (_, args) =>
         {
-            if (args.Key != System.Windows.Input.Key.Escape || !_menuScreenOpen || _menuScreenAnimating) return;
-            args.Handled = true;
-            CloseMenuScreen();
+            if (args.Key == System.Windows.Input.Key.Escape && _menuScreenOpen && !_menuScreenAnimating)
+            {
+                args.Handled = true;
+                CloseMenuScreen();
+                return;
+            }
+
+            if (System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control
+                && args.Key == System.Windows.Input.Key.F)
+            {
+                args.Handled = true;
+                OpenMenuScreen(DrawerSection.Projects, toggle: false);
+                ProjectsSearchBox.Focus();
+                ProjectsSearchBox.SelectAll();
+                return;
+            }
+
+            if (System.Windows.Input.Keyboard.Modifiers == (System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift)
+                && args.Key == System.Windows.Input.Key.T)
+            {
+                args.Handled = true;
+                OpenMenuScreen(DrawerSection.Themes, toggle: false);
+            }
         };
         SizeChanged += (_, _) =>
         {
@@ -256,6 +276,7 @@ public partial class MainWindow : Window
         EnsureBridgeToken();
         _loadingSettings = false;
         ApplyTheme(_settings.Theme);
+        RefreshThemeLabels();
         InitializeTray();
         TrySyncStartupRegistration();
         DiscordStatus.Text = "Pendiente de prueba";
@@ -373,11 +394,9 @@ public partial class MainWindow : Window
 
     private void LoadSettings()
     {
-        try
-        {
-            if (File.Exists(SettingsPath)) _settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath)) ?? new();
-        }
-        catch { _settings = new(); }
+        _settings = TryReadSettings(SettingsPath)
+            ?? TryReadSettings(SettingsPath + ".bak")
+            ?? new();
         _settings.Projects ??= new List<PrivateProject>();
         ClientIdBox.Text = _settings.DiscordApplicationId;
         PresenceEnabled.IsChecked = _settings.Enabled;
@@ -784,6 +803,7 @@ public partial class MainWindow : Window
             resources["Background"] = appBackdrop;
         }
         UpdateLyricsTheme(accentStrongColor, isCorsairRgb);
+        RefreshThemeLabels();
     }
 
     private void NotifyError(string title, string details)
@@ -1373,6 +1393,7 @@ public partial class MainWindow : Window
             AnimateCoverPulse(false);
             UpdateTrayTooltip();
             ElapsedText.Text = "00:00";
+            RemainingText.Text = "";
             DurationText.Text = "--:--";
             _lastCoverUrl = null;
             ResetCoverArtwork();
@@ -1797,9 +1818,13 @@ public partial class MainWindow : Window
         var elapsed = TimeSpan.FromSeconds(GetElapsedTrackSeconds());
         var elapsedSeconds = elapsed.TotalSeconds;
         _lyricsViewModel.UpdatePosition(elapsedSeconds);
-        ElapsedText.Text = elapsed.TotalHours >= 1
-            ? $"{(int)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}"
-            : elapsed.ToString(@"mm\:ss");
+        ElapsedText.Text = FormatPlaybackTime(elapsed);
+        if (_track.DurationSeconds > 0)
+        {
+            var remaining = TimeSpan.FromSeconds(Math.Max(0, _track.DurationSeconds - elapsed.TotalSeconds));
+            RemainingText.Text = "-" + FormatPlaybackTime(remaining);
+        }
+        else RemainingText.Text = "";
         AnimateProgressTo(_track.DurationSeconds > 0
             ? Math.Clamp(elapsed.TotalSeconds / _track.DurationSeconds * 100, 0, 100)
             : 0);
@@ -2294,7 +2319,7 @@ public partial class MainWindow : Window
                     }
                 });
                 checkAttempted = true;
-                var result = await _updateService.CheckAndDownloadAsync(currentVersion, cancellationToken, progress);
+                var result = await CheckAndDownloadWithRetryAsync(currentVersion, cancellationToken, progress);
                 switch (result.Status)
                 {
                     case UpdateCheckStatus.NoRelease:
@@ -2474,9 +2499,30 @@ public partial class MainWindow : Window
 
     private void SaveSettings()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
-        File.WriteAllText(SettingsPath, JsonSerializer.Serialize(_settings, new JsonSerializerOptions { WriteIndented = true }));
+        var directory = Path.GetDirectoryName(SettingsPath)!;
+        Directory.CreateDirectory(directory);
+        var json = JsonSerializer.Serialize(_settings, new JsonSerializerOptions { WriteIndented = true });
+        var temporaryPath = SettingsPath + ".tmp";
+        var backupPath = SettingsPath + ".bak";
+        File.WriteAllText(temporaryPath, json);
+        if (File.Exists(SettingsPath))
+            File.Replace(temporaryPath, SettingsPath, backupPath, ignoreMetadataErrors: true);
+        else
+            File.Move(temporaryPath, SettingsPath);
         UpdateTrayLabel();
+    }
+
+    private static AppSettings? TryReadSettings(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path));
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private void SaveSettingsFromUi()
@@ -4048,7 +4094,11 @@ public partial class MainWindow : Window
         if (section == DrawerSection.Notifications) RenderCachedSunoNotifications();
         if (section == DrawerSection.Developer) RefreshDeveloperStatus();
         if (section == DrawerSection.Projects) RefreshProjectsPage();
-        if (section == DrawerSection.Themes) MenuThemePicker.Configure(_settings.Theme, IsExclusiveDeveloper);
+        if (section == DrawerSection.Themes)
+        {
+            MenuThemePicker.Configure(_settings.Theme, IsExclusiveDeveloper);
+            RefreshThemeLabels();
+        }
         UpdateMenuNavButtonStates();
     }
 
@@ -4106,8 +4156,48 @@ public partial class MainWindow : Window
     private void OpenSettingsMenu_Click(object sender, RoutedEventArgs e) =>
         OpenMenuScreen(DrawerSection.Themes, toggle: false);
 
-    private void MenuThemePicker_ThemeSelected(object? sender, string theme) =>
+    private void MenuThemePicker_ThemeSelected(object? sender, string theme)
+    {
         ApplyThemeChoice(theme);
+        RefreshThemeLabels();
+    }
+
+    private void RefreshThemeLabels()
+    {
+        var label = ThemePicker.DisplayName(_settings.Theme);
+        if (CurrentThemeText is not null) CurrentThemeText.Text = label;
+        if (ThemesCurrentText is not null) ThemesCurrentText.Text = "Tema actual: " + label;
+    }
+
+    private static string FormatPlaybackTime(TimeSpan value) =>
+        value.TotalHours >= 1
+            ? $"{(int)value.TotalHours:00}:{value.Minutes:00}:{value.Seconds:00}"
+            : value.ToString(@"mm\:ss");
+
+    private async Task<UpdateCheckResult> CheckAndDownloadWithRetryAsync(
+        Version currentVersion,
+        CancellationToken cancellationToken,
+        IProgress<UpdateDownloadProgress> progress)
+    {
+        Exception? lastError = null;
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            try
+            {
+                return await _updateService.CheckAndDownloadAsync(currentVersion, cancellationToken, progress);
+            }
+            catch (Exception ex) when (attempt < 3 && IsTransientUpdateError(ex) && !cancellationToken.IsCancellationRequested)
+            {
+                lastError = ex;
+                await Task.Delay(TimeSpan.FromMilliseconds(700 * attempt), cancellationToken);
+            }
+        }
+
+        throw lastError ?? new InvalidOperationException("No se pudo comprobar la actualización.");
+    }
+
+    private static bool IsTransientUpdateError(Exception ex) =>
+        ex is HttpRequestException or IOException or TaskCanceledException;
 
     private void OpenChangelogs_Click(object sender, RoutedEventArgs e) => OpenChangelogs();
 

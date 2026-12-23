@@ -45,6 +45,11 @@ public sealed class LyricsService
         @"/song/([A-Za-z0-9_-]{8,128})",
         RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     private static DateTimeOffset _nextRequestAllowed = DateTimeOffset.MinValue;
+    private static readonly object DiskCacheGate = new();
+    private static bool _diskCacheLoaded;
+    private static readonly string DiskCachePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Arideev", "SunoPresence", "lyrics-cache.json");
 
     private static HttpClient CreateHttpClient()
     {
@@ -72,6 +77,7 @@ public sealed class LyricsService
         if (!SunoApiLyricsService.IsValidIdentifier(audioId)) return LyricsFetchResult.Empty;
 
         var cacheKey = $"suno|{audioId}|{durationSeconds}".ToLowerInvariant();
+        EnsureDiskCacheLoaded();
         if (Cache.TryGetValue(cacheKey, out var cached)) return cached;
 
         // 1. Endpoint público de clip de Suno
@@ -185,6 +191,7 @@ public sealed class LyricsService
             return LyricsFetchResult.Empty;
 
         var cacheKey = $"lrclib|{artist.Trim()}|{title.Trim()}|{durationSeconds}".ToLowerInvariant();
+        EnsureDiskCacheLoaded();
         if (Cache.TryGetValue(cacheKey, out var cached)) return cached;
 
         var originalTitle = title.Trim();
@@ -341,9 +348,54 @@ public sealed class LyricsService
     private static LyricsFetchResult CacheResult(string key, LyricsFetchResult result)
     {
         if (result.Lines.Count == 0) return result;
+        EnsureDiskCacheLoaded();
         if (Cache.Count >= MaxCacheEntries) Cache.Clear();
         Cache[key] = result;
+        SaveDiskCache();
         return result;
+    }
+
+    private static void EnsureDiskCacheLoaded()
+    {
+        lock (DiskCacheGate)
+        {
+            if (_diskCacheLoaded) return;
+            _diskCacheLoaded = true;
+            try
+            {
+                if (!File.Exists(DiskCachePath)) return;
+                var stored = JsonSerializer.Deserialize<Dictionary<string, LyricsFetchResult>>(File.ReadAllText(DiskCachePath));
+                if (stored is null) return;
+                foreach (var entry in stored.Take(MaxCacheEntries))
+                {
+                    if (entry.Value?.Lines is { Count: > 0 })
+                        Cache[entry.Key] = entry.Value;
+                }
+            }
+            catch
+            {
+                // Una caché dañada no debe impedir buscar letras nuevas.
+            }
+        }
+    }
+
+    private static void SaveDiskCache()
+    {
+        lock (DiskCacheGate)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(DiskCachePath)!);
+                var snapshot = Cache.Take(MaxCacheEntries).ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
+                var temporaryPath = DiskCachePath + ".tmp";
+                File.WriteAllText(temporaryPath, JsonSerializer.Serialize(snapshot));
+                File.Move(temporaryPath, DiskCachePath, overwrite: true);
+            }
+            catch
+            {
+                // La caché en disco es una mejora; si falla, la búsqueda en memoria sigue funcionando.
+            }
+        }
     }
 
     private static async Task<string?> GetExactAsync(
