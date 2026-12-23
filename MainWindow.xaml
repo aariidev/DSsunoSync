@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:tb="http://www.hardcodet.net/taskbar"
+        xmlns:local="clr-namespace:ArideevSunoPresence"
         Title="SunoSync by aarideev"
         Icon="pack://application:,,,/Assets/Arideev.png"
         Height="880" Width="1240" MinHeight="760" MinWidth="1000"
@@ -1044,6 +1045,13 @@
                                                     <TextBlock Grid.Column="1" Text="Configuración" Foreground="#EDE8F3" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                                 </Grid>
                                             </ToggleButton>
+                                            <ToggleButton x:Name="MenuNavThemes" Style="{StaticResource MenuNavItemStyle}" Tag="Themes" Click="MenuNavItem_Click" ToolTip="Temas y apariencia">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="27"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                    <Path Data="{StaticResource IconPalette}" Style="{StaticResource IconPathStyle}" Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="Temas" Foreground="#EDE8F3" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </ToggleButton>
                                             <ToggleButton x:Name="MenuNavPlayer" Style="{StaticResource MenuNavItemStyle}" Tag="Player" Click="MenuNavItem_Click" ToolTip="Reproductor">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="27"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -1143,14 +1151,29 @@
                                                     </Border>
                                                     <StackPanel Grid.Column="1" Margin="12,1,10,0">
                                                         <TextBlock Text="Configuración" Foreground="#F5F2F7" FontSize="14" FontWeight="SemiBold"/>
-                                                        <TextBlock Text="Discord, plantillas, notificaciones y apariencia." Foreground="#9A95A8" FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0" LineHeight="15"/>
+                                                        <TextBlock Text="Discord, plantillas y notificaciones." Foreground="#9A95A8" FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0" LineHeight="15"/>
                                                     </StackPanel>
                                                     <Border Grid.Column="2" Width="28" Height="28" CornerRadius="14" Background="#201C2A" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" VerticalAlignment="Center">
                                                         <TextBlock Text="→" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
                                                     </Border>
                                                 </Grid>
                                             </Button>
-                                            <Button Style="{StaticResource MenuHubTileStyle}" Tag="Player" Click="MenuHubTile_Click" Margin="7,0,0,14" ToolTip="Abrir reproductor">
+                                            <Button Style="{StaticResource MenuHubTileStyle}" Tag="Themes" Click="MenuHubTile_Click" Margin="7,0,0,14" ToolTip="Abrir temas">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <Border Width="44" Height="44" CornerRadius="13" Background="#2A2031" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" VerticalAlignment="Top">
+                                                        <Path Data="{StaticResource IconPalette}" Style="{StaticResource IconPathStyle}" Width="20" Height="20" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Margin="12,1,10,0">
+                                                        <TextBlock Text="Temas" Foreground="#F5F2F7" FontSize="14" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="Elige la apariencia y la atmósfera de SunoSync." Foreground="#9A95A8" FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0" LineHeight="15"/>
+                                                    </StackPanel>
+                                                    <Border Grid.Column="2" Width="28" Height="28" CornerRadius="14" Background="#201C2A" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="→" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+                                                    </Border>
+                                                </Grid>
+                                            </Button>
+                                            <Button Style="{StaticResource MenuHubTileStyle}" Tag="Player" Click="MenuHubTile_Click" Margin="0,0,7,14" ToolTip="Abrir reproductor">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                     <Border Width="44" Height="44" CornerRadius="13" Background="#2A2031" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" VerticalAlignment="Top">
@@ -1165,7 +1188,7 @@
                                                     </Border>
                                                 </Grid>
                                             </Button>
-                                            <Button Style="{StaticResource MenuHubTileStyle}" Tag="System" Click="MenuHubTile_Click" Margin="0,0,7,14" ToolTip="Abrir estado del sistema">
+                                            <Button Style="{StaticResource MenuHubTileStyle}" Tag="System" Click="MenuHubTile_Click" Margin="7,0,0,14" ToolTip="Abrir estado del sistema">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                     <Border Width="44" Height="44" CornerRadius="13" Background="#182A2B" BorderBrush="#3B6B69" BorderThickness="1" VerticalAlignment="Top">
@@ -1180,7 +1203,7 @@
                                                     </Border>
                                                 </Grid>
                                             </Button>
-                                            <Button Style="{StaticResource MenuHubTileStyle}" Tag="Updates" Click="MenuHubTile_Click" Margin="7,0,0,14" ToolTip="Abrir actualizaciones">
+                                            <Button Style="{StaticResource MenuHubTileStyle}" Tag="Updates" Click="MenuHubTile_Click" Margin="0,0,7,14" ToolTip="Abrir actualizaciones">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                     <Border Width="44" Height="44" CornerRadius="13" Background="#2A2031" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" VerticalAlignment="Top">
@@ -1196,7 +1219,7 @@
                                                     </Border>
                                                 </Grid>
                                             </Button>
-                                            <Button Style="{StaticResource MenuHubTileStyle}" Tag="Notifications" Click="MenuHubTile_Click" Margin="0,0,7,14" ToolTip="Abrir notificaciones">
+                                            <Button Style="{StaticResource MenuHubTileStyle}" Tag="Notifications" Click="MenuHubTile_Click" Margin="7,0,0,14" ToolTip="Abrir notificaciones">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                     <Border Width="44" Height="44" CornerRadius="13" Background="#2F1D28" BorderBrush="#6B3A4F" BorderThickness="1" VerticalAlignment="Top">
@@ -1211,7 +1234,7 @@
                                                     </Border>
                                                 </Grid>
                                             </Button>
-                                            <Button Style="{StaticResource MenuHubTileStyle}" Tag="Functions" Click="MenuHubTile_Click" Margin="7,0,0,14" ToolTip="Abrir más funciones">
+                                            <Button Style="{StaticResource MenuHubTileStyle}" Tag="Functions" Click="MenuHubTile_Click" Margin="0,0,7,14" ToolTip="Abrir más funciones">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                     <Border Width="44" Height="44" CornerRadius="13" Background="#2A2031" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" VerticalAlignment="Top">
@@ -1226,7 +1249,7 @@
                                                     </Border>
                                                 </Grid>
                                             </Button>
-                                            <Button Style="{StaticResource MenuHubTileStyle}" Tag="About" Click="MenuHubTile_Click" Margin="0,0,7,14" ToolTip="Abrir Aarideev About">
+                                            <Button Style="{StaticResource MenuHubTileStyle}" Tag="About" Click="MenuHubTile_Click" Margin="7,0,0,14" ToolTip="Abrir Aarideev About">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                     <Border Width="44" Height="44" CornerRadius="13" Background="#2A2031" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" VerticalAlignment="Top">
@@ -1241,7 +1264,7 @@
                                                     </Border>
                                                 </Grid>
                                             </Button>
-                                            <Button x:Name="HomeDeveloperTile" Style="{StaticResource MenuHubTileStyle}" Tag="Developer" Click="MenuHubTile_Click" Margin="7,0,0,14" Visibility="Collapsed" ToolTip="Abrir Ari Dev Tools">
+                                            <Button x:Name="HomeDeveloperTile" Style="{StaticResource MenuHubTileStyle}" Tag="Developer" Click="MenuHubTile_Click" Margin="0,0,7,14" Visibility="Collapsed" ToolTip="Abrir Ari Dev Tools">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                     <Border Width="44" Height="44" CornerRadius="13" Background="#1B2D27" BorderBrush="#2E6B56" BorderThickness="1" VerticalAlignment="Top">
@@ -1307,9 +1330,9 @@
                                     <TextBlock Text="PERSONALIZA TU PRESENCIA" Foreground="#807C89" FontSize="9" FontWeight="Bold"/>
                                     <TextBlock Text="Configuración" FontSize="19" FontWeight="SemiBold" Margin="0,5,0,0"/>
                                 </StackPanel>
-                                <Button Grid.Column="1" Width="36" Height="36" Padding="0" Background="Transparent" BorderThickness="0" Click="OpenSettingsMenu_Click" ToolTip="Ajustes">
+                                <Button Grid.Column="1" Width="36" Height="36" Padding="0" Background="Transparent" BorderThickness="0" Click="OpenSettingsMenu_Click" ToolTip="Temas">
                                     <Border Width="34" Height="34" Background="#211B26" BorderBrush="#3A303C" BorderThickness="1" CornerRadius="9">
-                                        <Path Data="{StaticResource IconSettings}" Style="{StaticResource IconPathStyle}"
+                                        <Path Data="{StaticResource IconPalette}" Style="{StaticResource IconPathStyle}"
                                               Width="17" Height="17" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Border>
                                 </Button>
@@ -1567,6 +1590,19 @@
                         </Border>
                     </StackPanel>
 
+                    <StackPanel x:Name="ThemesMenuPage" Visibility="Collapsed">
+                        <Border Style="{StaticResource DrawerHeroCardStyle}">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconPalette}" Style="{StaticResource IconPathStyle}" Width="16" Height="16" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,8,0"/>
+                                    <TextBlock Text="APARIENCIA" Style="{StaticResource DrawerEyebrowStyle}"/>
+                                </StackPanel>
+                                <TextBlock Text="Elige el tema de SunoSync. El cambio se aplica y se guarda al momento." Style="{StaticResource DrawerBodyStyle}" Margin="0,8,0,12"/>
+                                <local:ThemePicker x:Name="MenuThemePicker" ThemeSelected="MenuThemePicker_ThemeSelected"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
                     <StackPanel x:Name="FunctionsMenuPage" Visibility="Collapsed">
                         <Border Style="{StaticResource DrawerHeroCardStyle}">
                             <StackPanel>
@@ -1578,7 +1614,7 @@
                                 <Button Style="{StaticResource DrawerActionButtonStyle}" Click="OpenSettingsMenu_Click" Margin="0,12,0,0">
                                     <StackPanel Orientation="Horizontal">
                                         <Path Data="{StaticResource IconSettings}" Style="{StaticResource IconPathStyle}" Width="16" Height="16" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,8,0"/>
-                                        <TextBlock Text="Cambiar tema y apariencia"/>
+                                        <TextBlock Text="Abrir menú de temas"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Style="{StaticResource DrawerActionButtonStyle}" Click="OpenSuno_Click" Margin="0,7,0,0">

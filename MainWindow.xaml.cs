@@ -27,7 +27,7 @@ namespace ArideevSunoPresence;
 
 public partial class MainWindow : Window
 {
-    private enum DrawerSection { Home, Settings, Player, System, Updates, Notifications, Functions, About, Developer, Projects, Tools }
+    private enum DrawerSection { Home, Settings, Themes, Player, System, Updates, Notifications, Functions, About, Developer, Projects, Tools }
 
     private const int MaximumPrivateProjects = 200;
 
@@ -961,6 +961,7 @@ public partial class MainWindow : Window
         AddItem("Abrir reproductor", "IconMusicNote", ReturnToPlayerFromTray);
         AddItem("Abrir Suno", "IconBrowser", OpenSuno);
         AddItem("Probar conexión con Discord", "IconDiscord", () => _ = TestDiscordFromTrayAsync());
+        AddItem("Temas", "IconPalette", () => OpenTraySection(DrawerSection.Themes));
         AddItem("Actualizaciones", "IconUpdate", () => OpenTraySection(DrawerSection.Updates));
         AddItem("Notificaciones de @aarideev", "IconBell", () => OpenTraySection(DrawerSection.Notifications));
         AddSeparator();
@@ -4005,6 +4006,7 @@ public partial class MainWindow : Window
         MenuHomePanel.Visibility = isHome ? Visibility.Visible : Visibility.Collapsed;
         SideRail.Visibility = isSettings ? Visibility.Visible : Visibility.Collapsed;
         MenuRail.Visibility = !isHome && !isSettings ? Visibility.Visible : Visibility.Collapsed;
+        ThemesMenuPage.Visibility = section == DrawerSection.Themes ? Visibility.Visible : Visibility.Collapsed;
         PlayerMenuPage.Visibility = section == DrawerSection.Player ? Visibility.Visible : Visibility.Collapsed;
         SystemMenuPage.Visibility = section == DrawerSection.System ? Visibility.Visible : Visibility.Collapsed;
         UpdatesMenuPage.Visibility = section == DrawerSection.Updates ? Visibility.Visible : Visibility.Collapsed;
@@ -4018,6 +4020,7 @@ public partial class MainWindow : Window
         var (title, eyebrow, subtitle, iconKey, codeIcon) = section switch
         {
             DrawerSection.Home => ("Centro de menús", "SUNOSYNC  /  MENÚS", "Todos los menús de SunoSync.", "IconSparkles", false),
+            DrawerSection.Themes => ("Temas", "SUNOSYNC  /  APARIENCIA", "Elige la paleta y la atmósfera de la app.", "IconPalette", false),
             DrawerSection.Player => ("Reproductor", "TU ESCUCHA  /  ATAJOS", "Pista actual, Suno y navegación rápida.", "IconMusicNote", false),
             DrawerSection.System => ("Estado del sistema", "SISTEMA  /  CONEXIONES", "Conexiones, estado y diagnóstico.", "IconWaveform", false),
             DrawerSection.Updates => ("Actualizaciones", "SUNOSYNC  /  VERSIONES", "Descargas verificadas y novedades.", "IconUpdate", false),
@@ -4045,6 +4048,7 @@ public partial class MainWindow : Window
         if (section == DrawerSection.Notifications) RenderCachedSunoNotifications();
         if (section == DrawerSection.Developer) RefreshDeveloperStatus();
         if (section == DrawerSection.Projects) RefreshProjectsPage();
+        if (section == DrawerSection.Themes) MenuThemePicker.Configure(_settings.Theme, IsExclusiveDeveloper);
         UpdateMenuNavButtonStates();
     }
 
@@ -4085,6 +4089,7 @@ public partial class MainWindow : Window
         if (MenuNavHome is null) return;
         MenuNavHome.IsChecked = _activeDrawerSection == DrawerSection.Home;
         MenuNavSettings.IsChecked = _activeDrawerSection == DrawerSection.Settings;
+        MenuNavThemes.IsChecked = _activeDrawerSection == DrawerSection.Themes;
         MenuNavPlayer.IsChecked = _activeDrawerSection == DrawerSection.Player;
         MenuNavSystem.IsChecked = _activeDrawerSection == DrawerSection.System;
         MenuNavUpdates.IsChecked = _activeDrawerSection == DrawerSection.Updates;
@@ -4098,12 +4103,11 @@ public partial class MainWindow : Window
             MenuGearButton.ToolTip = _menuScreenOpen ? "Cerrar centro de menús" : "Abrir centro de menús";
     }
 
-    private void OpenSettingsMenu_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new SettingsWindow(_settings.Theme, IsExclusiveDeveloper) { Owner = this };
-        if (dialog.ShowDialog() != true) return;
-        ApplyThemeChoice(dialog.SelectedTheme);
-    }
+    private void OpenSettingsMenu_Click(object sender, RoutedEventArgs e) =>
+        OpenMenuScreen(DrawerSection.Themes, toggle: false);
+
+    private void MenuThemePicker_ThemeSelected(object? sender, string theme) =>
+        ApplyThemeChoice(theme);
 
     private void OpenChangelogs_Click(object sender, RoutedEventArgs e) => OpenChangelogs();
 
