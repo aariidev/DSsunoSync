@@ -321,8 +321,8 @@
             <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="15"/>
-            <Setter Property="Padding" Value="14"/>
-            <Setter Property="Margin" Value="0,8,0,0"/>
+            <Setter Property="Padding" Value="16"/>
+            <Setter Property="Margin" Value="0,10,0,0"/>
         </Style>
         <Style x:Key="DrawerHeroCardStyle" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource ThemeControlFillBrush}"/>
@@ -753,7 +753,13 @@
                         <TextBlock FontSize="21" FontWeight="SemiBold" Margin="0,2,0,0"><Run Text="Suno"/><Run Text="Sync" Foreground="#A49AAA" FontWeight="Normal"/></TextBlock>
                     </StackPanel>
                 </StackPanel>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="24,0,16,0">
+                    <TextBlock x:Name="HeaderNowPlayingText" Text="Sin canción activa" Foreground="#F5F2F7" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="HeaderNowPlayingMeta" Text="Abre Suno para empezar" Foreground="#8C8795" FontSize="10" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="HeaderTrafficDot" Width="8" Height="8" Fill="#C9A960" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="HeaderTrafficText" Text="Estado" Foreground="#C9C4D0" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0"/>
                     <TextBlock x:Name="CurrentThemeText" Text="" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="10"
                                 VerticalAlignment="Center" Margin="0,0,10,0" FontWeight="Bold"/>
                     <TextBlock x:Name="VersionText" Text="" Foreground="#8C8795" FontSize="10"
@@ -777,8 +783,10 @@
                             <TextBlock Text="TU ESCUCHA" Foreground="#807C89" FontSize="9" FontWeight="Bold"/>
                             <TextBlock Text="Ahora suena" FontSize="23" FontWeight="SemiBold" Margin="0,5,0,0"/>
                         </StackPanel>
-                        <TextBlock x:Name="SourceText" Text="EN ESPERA" Foreground="#C2B9C9" FontSize="9" FontWeight="Bold"
-                                   HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,7,10,0"/>
+                        <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,10,0">
+                            <TextBlock x:Name="SourceText" Text="EN ESPERA" Foreground="#C2B9C9" FontSize="9" FontWeight="Bold" HorizontalAlignment="Right"/>
+                            <ComboBox x:Name="SourcePicker" Width="150" Margin="0,6,0,0" Padding="8,4" Visibility="Collapsed" SelectionChanged="SourcePicker_SelectionChanged" ToolTip="Elegir la pestaña de Suno"/>
+                        </StackPanel>
                     </Grid>
 
                     <Grid Grid.Row="1" Margin="0,22,0,20" VerticalAlignment="Center">
@@ -1407,7 +1415,20 @@
                                         <TextBlock Text="Avisarme al empezar una canción" Foreground="#7E7A86" FontSize="9" Margin="0,3,0,0"/>
                                     </StackPanel>
                                 </CheckBox>
-                                <TextBlock Text="Guarda los avisos con «Guardar cambios»." Foreground="#777380" FontSize="9" TextWrapping="Wrap" Margin="1,2,0,0"/>
+                                <TextBlock Text="DURACIÓN DE LOS AVISOS" Foreground="#AAA5B1" FontSize="9" FontWeight="Bold" Margin="0,8,0,5"/>
+                                <ComboBox x:Name="ToastDurationBox" SelectedIndex="1" Padding="9,7">
+                                    <ComboBoxItem Content="Corto" Tag="short"/>
+                                    <ComboBoxItem Content="Normal" Tag="normal"/>
+                                    <ComboBoxItem Content="Largo" Tag="long"/>
+                                </ComboBox>
+                                <CheckBox x:Name="QuietHoursCheckBox" Content="Silencio nocturno" Foreground="#E5E0E8" FontSize="10" Margin="0,8,0,0"/>
+                                <Grid Margin="0,6,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <TextBox x:Name="QuietHoursStartBox" Text="23" MaxLength="2" Padding="8,6" ToolTip="Hora de inicio, 0 a 23"/>
+                                    <TextBox x:Name="QuietHoursEndBox" Grid.Column="2" Text="8" MaxLength="2" Padding="8,6" ToolTip="Hora de fin, 0 a 23"/>
+                                </Grid>
+                                <CheckBox x:Name="CompactModeCheckBox" Content="Modo compacto" Foreground="#E5E0E8" FontSize="10" Margin="0,8,0,0"/>
+                                <TextBlock Text="Guarda los avisos con «Guardar cambios»." Foreground="#777380" FontSize="9" TextWrapping="Wrap" Margin="1,6,0,0"/>
                             </StackPanel>
 
                             <StackPanel Margin="0,15,0,0">
@@ -1421,6 +1442,16 @@
                                 <TextBlock Text="Pausado · Estado" Foreground="#8C8795" FontSize="9" Margin="0,9,0,5"/>
                                 <TextBox x:Name="PausedPresenceTextBox" MaxLength="120" ToolTip="Segunda línea de Rich Presence mientras está pausado"/>
                                 <TextBlock Text="Variables: {cancion}, {artista}, {album}, {estado}. Si una plantilla queda vacía, se usa la predeterminada." Foreground="#777380" FontSize="9" TextWrapping="Wrap" Margin="1,7,0,0"/>
+                                <Border Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="12" Padding="12" Margin="0,10,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="VISTA PREVIA DE DISCORD" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold"/>
+                                        <TextBlock Text="SunoSync by aarideev" Foreground="#F5F2F7" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,0"/>
+                                        <TextBlock x:Name="PresencePreviewDetails" Text="Pon una canción para ver la primera línea." Foreground="#E5E0E8" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        <TextBlock x:Name="PresencePreviewState" Text="La segunda línea aparecerá aquí." Foreground="#B7BACB" FontSize="10.5" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                        <TextBlock x:Name="DiscordHealthText" Text="Comprobando Discord…" Foreground="#F0C36A" FontSize="10" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <Button Click="ClearPresence_Click" Margin="0,8,0,0" Background="#26242D" BorderBrush="#34313B" Padding="12,9" Content="Limpiar presencia ahora"/>
                             </StackPanel>
 
                             <Button x:Name="SaveButton" Click="SaveButton_Click" Background="{DynamicResource PrimaryFill}" BorderThickness="0" Margin="0,12,0,0" Padding="12,12">
@@ -1528,22 +1559,34 @@
                                     <Button Style="{StaticResource DrawerSubtleButtonStyle}" Click="MenuCopyCurrentTrackLink_Click" Content="Copiar enlace"/>
                                     <Button Grid.Column="2" Style="{StaticResource DrawerActionButtonStyle}" Click="ToggleMiniPlayer_Click" Content="Mini reproductor"/>
                                 </Grid>
+                                <Button Style="{StaticResource DrawerSubtleButtonStyle}" Click="CopyFullLyrics_Click" Content="Copiar letra completa" Margin="0,7,0,0"/>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource DrawerCardStyle}">
                             <StackPanel>
                                 <TextBlock Text="HISTORIAL RECIENTE" Style="{StaticResource DrawerEyebrowStyle}"/>
                                 <TextBlock Text="Las últimas canciones detectadas. Pulsa una para abrirla en Suno." Style="{StaticResource DrawerBodyStyle}" Margin="0,6,0,8"/>
-                                <TextBlock x:Name="SongHistoryEmptyText" Text="Todavía no hay canciones en el historial." Style="{StaticResource DrawerBodyStyle}"/>
+                                <Border x:Name="SongHistoryEmptyText" Background="{DynamicResource ThemeControlFillBrush}" CornerRadius="12" Padding="12">
+                                    <TextBlock Text="Aún no hay historial. Cuando suene una canción, aparecerá aquí con su portada." Style="{StaticResource DrawerBodyStyle}"/>
+                                </Border>
                                 <ItemsControl x:Name="SongHistoryList">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Button Tag="{Binding PageUrl}" Click="OpenSongHistoryItem_Click" Style="{StaticResource DrawerSubtleButtonStyle}" Margin="0,6,0,0" HorizontalContentAlignment="Left">
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Text="{Binding Artist}" Foreground="#AAA4B1" FontSize="10" TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Text="{Binding PlayedText}" Foreground="#7E7A8C" FontSize="9"/>
-                                                </StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                    <Border Width="36" Height="36" CornerRadius="8" ClipToBounds="True" Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1">
+                                                        <Grid>
+                                                            <Path Data="{StaticResource IconMusicNote}" Style="{StaticResource IconPathStyle}" Width="16" Height="16" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                            <Image Source="{Binding CoverUrl}" Stretch="UniformToFill"/>
+                                                        </Grid>
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding Artist}" Foreground="#AAA4B1" FontSize="10" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding PlayedText}" Foreground="#7E7A8C" FontSize="9"/>
+                                                    </StackPanel>
+                                                </Grid>
                                             </Button>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -1580,6 +1623,11 @@
                                     <Path Data="{StaticResource IconWaveform}" Style="{StaticResource IconPathStyle}" Width="16" Height="16" Stroke="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,8,0"/>
                                     <TextBlock Text="CONEXIONES" Style="{StaticResource DrawerEyebrowStyle}"/>
                                 </StackPanel>
+                                <Grid Margin="0,10,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Ellipse x:Name="SystemTrafficDot" Width="10" Height="10" Fill="#C9A960" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBlock x:Name="SystemTrafficText" Grid.Column="1" Text="Comprobando el estado…" Foreground="#F5F2F7" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </Grid>
                                 <Grid Margin="0,12,0,0">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <Border Width="28" Height="28" Background="#172526" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="8">
@@ -1677,6 +1725,11 @@
                                 <TextBlock x:Name="SystemPlayerText" Text="Reproductor en espera" Style="{StaticResource DrawerBodyStyle}" Margin="0,10,0,0"/>
                                 <TextBlock x:Name="SystemExtensionWarningText" Text="" Foreground="#F0C36A" FontSize="10.5" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
                                 <Button Style="{StaticResource DrawerPrimaryButtonStyle}" Click="RestartBridge_Click" Margin="0,12,0,0" Content="Reiniciar puente local"/>
+                                <Grid Margin="0,7,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="7"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Button Style="{StaticResource DrawerSubtleButtonStyle}" Click="OpenExtensionFolder_Click" Content="Abrir carpeta"/>
+                                    <Button Grid.Column="2" Style="{StaticResource DrawerActionButtonStyle}" Click="OpenBrowserExtensions_Click" Content="Extensiones"/>
+                                </Grid>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource DrawerCardStyle}">
@@ -1692,6 +1745,9 @@
                                         <TextBlock Text="Copiar diagnóstico"/>
                                     </StackPanel>
                                 </Button>
+                                <TextBlock Text="ÚLTIMOS ERRORES" Style="{StaticResource DrawerEyebrowStyle}" Margin="0,12,0,0"/>
+                                <TextBlock x:Name="SystemErrorLogText" Text="Sin errores recientes." Style="{StaticResource DrawerBodyStyle}" Margin="0,6,0,0"/>
+                                <Button Style="{StaticResource DrawerSubtleButtonStyle}" Click="CopyErrorLog_Click" HorizontalAlignment="Left" Margin="0,8,0,0" Content="Copiar errores"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -1857,6 +1913,7 @@
                                 <TextBlock Text="Aquí solo aparecen las canciones nuevas detectadas. La comprobación del perfil está en Aarideev About." Style="{StaticResource DrawerBodyStyle}" Margin="0,4,0,0"/>
                                 <Button x:Name="MarkAllNotificationsReadButton" Style="{StaticResource DrawerSubtleButtonStyle}" Content="Marcar todas como leídas" Click="MarkAllSunoNotificationsRead_Click" Margin="0,10,0,0" Visibility="Collapsed"/>
                                 <Button Style="{StaticResource DrawerSubtleButtonStyle}" Click="MuteNotifications_Click" Content="Silenciar avisos 30 min" Margin="0,7,0,0"/>
+                                <Button x:Name="UnmuteNotificationsButton" Style="{StaticResource DrawerActionButtonStyle}" Click="UnmuteNotifications_Click" Content="Reactivar avisos" Margin="0,7,0,0" Visibility="Collapsed"/>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource DrawerCardStyle}">
@@ -1878,7 +1935,9 @@
                                 </ItemsControl>
                             </StackPanel>
                         </Border>
-                        <TextBlock x:Name="SunoFeedEmptyText" Text="Todavía no hay notificaciones. Cuando haya una canción nueva, aparecerá aquí." Style="{StaticResource DrawerBodyStyle}" Margin="4,4,4,8" Visibility="Collapsed"/>
+                        <Border x:Name="SunoFeedEmptyText" Background="{DynamicResource ThemeControlFillBrush}" CornerRadius="12" Padding="14" Margin="0,10,0,0" Visibility="Collapsed">
+                            <TextBlock Text="No hay avisos nuevos. Cuando @aarideev publique una canción, la verás aquí." Style="{StaticResource DrawerBodyStyle}"/>
+                        </Border>
                         <ItemsControl x:Name="SunoNotificationsList">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -2424,10 +2483,40 @@
             </Border>
         </Grid>
 
+        <Border x:Name="CopySnackbar" Grid.RowSpan="3" Panel.ZIndex="70" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,28" Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="16" Padding="16,10" Visibility="Collapsed">
+            <TextBlock x:Name="CopySnackbarText" Text="Copiado" Foreground="#F7F4FA" FontSize="12" FontWeight="SemiBold"/>
+        </Border>
+
+        <Grid x:Name="CommandPaletteOverlay" Grid.RowSpan="3" Panel.ZIndex="75" Background="#99000000" Visibility="Collapsed" MouseLeftButtonDown="CommandPaletteOverlay_MouseLeftButtonDown">
+            <Border Width="520" MaxHeight="420" VerticalAlignment="Top" Margin="0,90,0,0" Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1.2" CornerRadius="18" Padding="16">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="BUSCAR EN SUNOSYNC" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold" Margin="0,0,0,8"/>
+                    <TextBox x:Name="CommandPaletteBox" DockPanel.Dock="Top" Padding="10,8" Background="{DynamicResource ThemeControlFillBrush}" Foreground="#F5F2F7" BorderBrush="{DynamicResource CardBorderBrush}" TextChanged="CommandPaletteBox_TextChanged" PreviewKeyDown="CommandPaletteBox_PreviewKeyDown"/>
+                    <ListBox x:Name="CommandPaletteList" Margin="0,10,0,0" Background="Transparent" BorderThickness="0" Foreground="#F5F2F7" MouseDoubleClick="CommandPaletteList_MouseDoubleClick"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <Grid x:Name="ShortcutsOverlay" Grid.RowSpan="3" Panel.ZIndex="75" Background="#99000000" Visibility="Collapsed" MouseLeftButtonDown="ShortcutsOverlay_MouseLeftButtonDown">
+            <Border Width="460" VerticalAlignment="Center" Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1.2" CornerRadius="18" Padding="18">
+                <StackPanel>
+                    <TextBlock Text="ATAJOS" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold"/>
+                    <TextBlock Text="Ctrl+K  ·  Buscar en SunoSync" Foreground="#F5F2F7" FontSize="12" Margin="0,10,0,0"/>
+                    <TextBlock Text="Ctrl+/  ·  Ver estos atajos" Foreground="#F5F2F7" FontSize="12" Margin="0,6,0,0"/>
+                    <TextBlock Text="Ctrl+F  ·  Buscar proyectos" Foreground="#F5F2F7" FontSize="12" Margin="0,6,0,0"/>
+                    <TextBlock Text="Ctrl+Shift+T  ·  Temas" Foreground="#F5F2F7" FontSize="12" Margin="0,6,0,0"/>
+                    <TextBlock Text="Ctrl+Shift+C  ·  Copiar canción" Foreground="#F5F2F7" FontSize="12" Margin="0,6,0,0"/>
+                    <TextBlock Text="Ctrl+Shift+O  ·  Abrir canción" Foreground="#F5F2F7" FontSize="12" Margin="0,6,0,0"/>
+                    <TextBlock Text="Ctrl+Shift+L  ·  Copiar línea de la letra" Foreground="#F5F2F7" FontSize="12" Margin="0,6,0,0"/>
+                    <TextBlock Text="Esc  ·  Cerrar menú o panel" Foreground="#F5F2F7" FontSize="12" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
         <Grid x:Name="StartupOverlay" Grid.RowSpan="3" Panel.ZIndex="80" Background="#F205060C" Visibility="Collapsed">
-            <Border Width="560" Height="430" Background="#0B0D16" BorderBrush="#35E7FF" BorderThickness="1.2" CornerRadius="18" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Border x:Name="StartupCard" Width="560" Height="430" Background="#0B0D16" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1.2" CornerRadius="18" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <Border.Effect>
-                    <DropShadowEffect Color="#35E7FF" BlurRadius="24" ShadowDepth="0" Opacity="0.30"/>
+                    <DropShadowEffect x:Name="StartupGlow" Color="#D178A0" BlurRadius="24" ShadowDepth="0" Opacity="0.30"/>
                 </Border.Effect>
                 <Grid Margin="22,18,22,18">
                     <Grid.RowDefinitions>
@@ -2442,11 +2531,11 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Border Width="40" Height="40" CornerRadius="12" Background="#211B26" BorderBrush="#35E7FF" BorderThickness="1">
+                        <Border x:Name="StartupIconBorder" Width="40" Height="40" CornerRadius="12" Background="#211B26" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1">
                             <Image Source="pack://application:,,,/Assets/Arideev.png" Width="26" Height="26" Stretch="Uniform"/>
                         </Border>
                         <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="SUNOSYNC  /  BOOT LINK" Foreground="#35E7FF" FontSize="9" FontWeight="Bold" FontFamily="Consolas"/>
+                            <TextBlock x:Name="StartupEyebrow" Text="SUNOSYNC  /  BOOT LINK" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold" FontFamily="Consolas"/>
                             <TextBlock Text="Arrancando SunoSync" Foreground="#F7F4FA" FontSize="20" FontWeight="SemiBold" Margin="0,3,0,0"/>
                             <TextBlock x:Name="StartupVersionText" Text="Preparando…" Foreground="#B0B3C4" FontSize="11" Margin="0,3,0,0"/>
                         </StackPanel>
@@ -2454,12 +2543,12 @@
                     <StackPanel Grid.Row="1" Margin="0,16,0,0">
                         <Grid>
                             <TextBlock x:Name="StartupStatusText" Text="Iniciando el enlace de arranque…" Foreground="#DDE0EC" FontSize="11.5" TextWrapping="Wrap"/>
-                            <TextBlock x:Name="StartupPercentText" Text="0%" Foreground="#FF4FD8" FontSize="12" FontWeight="Bold" FontFamily="Consolas" HorizontalAlignment="Right"/>
+                            <TextBlock x:Name="StartupPercentText" Text="0%" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="12" FontWeight="Bold" FontFamily="Consolas" HorizontalAlignment="Right"/>
                         </Grid>
-                        <ProgressBar x:Name="StartupProgress" Minimum="0" Maximum="100" Value="0" Height="8" Margin="0,10,0,0" Background="#1A1D2A" Foreground="#35E7FF" BorderThickness="0"/>
+                        <ProgressBar x:Name="StartupProgress" Minimum="0" Maximum="100" Value="0" Height="8" Margin="0,10,0,0" Background="#1A1D2A" Foreground="{DynamicResource ThemeAccentBrush}" BorderThickness="0"/>
                     </StackPanel>
-                    <TextBlock Grid.Row="2" Text="CONSOLA  /  ARRANQUE" Foreground="#35E7FF" FontSize="9" FontWeight="Bold" FontFamily="Consolas" Margin="0,16,0,7"/>
-                    <Border Grid.Row="3" Background="#05060C" BorderBrush="#1C6E7A" BorderThickness="1" CornerRadius="12" Padding="10">
+                    <TextBlock x:Name="StartupConsoleLabel" Grid.Row="2" Text="CONSOLA  /  ARRANQUE" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold" FontFamily="Consolas" Margin="0,16,0,7"/>
+                    <Border x:Name="StartupConsoleBorder" Grid.Row="3" Background="#05060C" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="12" Padding="10">
                         <ScrollViewer x:Name="StartupConsoleScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <TextBlock x:Name="StartupConsoleText" FontFamily="Consolas" FontSize="11" Foreground="#7CFFCB" TextWrapping="Wrap" LineHeight="17"/>
                         </ScrollViewer>

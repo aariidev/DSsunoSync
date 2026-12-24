@@ -260,6 +260,32 @@ public sealed class PresenceCoordinator : IAsyncDisposable
         }
     }
 
+    public async Task ClearPresenceNowAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!IsValidId(_appId))
+            {
+                StatusChanged?.Invoke("Falta un Application ID válido");
+                return;
+            }
+
+            await _rpc.ClearActivityAsync(_appId, cancellationToken).ConfigureAwait(false);
+            _lastFingerprint = "";
+            _lastSentAt = DateTimeOffset.MinValue;
+            StatusChanged?.Invoke("Presencia limpiada");
+        }
+        catch (Exception ex)
+        {
+            StatusChanged?.Invoke(ex.Message);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async Task RetryAsync(
         bool enabled,
         CancellationToken cancellationToken = default)

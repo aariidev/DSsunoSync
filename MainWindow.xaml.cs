@@ -115,10 +115,13 @@ public partial class MainWindow : Window
     private byte[]? _generatedQrBytes;
     private readonly DateTimeOffset _sessionStartedAt = DateTimeOffset.Now;
     private readonly System.Text.StringBuilder _startupConsole = new();
+    private readonly DispatcherTimer _copySnackbarTimer = new() { Interval = TimeSpan.FromSeconds(2.2) };
+    private bool _loadingSourcePicker;
     private bool _startupSequencePlayed;
     private MiniPlayerWindow? _miniPlayer;
     private readonly List<SongHistoryItem> _songHistory = [];
     private readonly List<ToastHistoryItem> _toastHistory = [];
+    private readonly List<string> _recentErrors = [];
     private string? _lastHistoryFingerprint;
     private string _projectStatusFilter = "Todos";
     private AppSettings _settings = new();
@@ -243,6 +246,15 @@ public partial class MainWindow : Window
         };
         PreviewKeyDown += (_, args) =>
         {
+            if (args.Key == System.Windows.Input.Key.Escape
+                && (CommandPaletteOverlay.Visibility == Visibility.Visible || ShortcutsOverlay.Visibility == Visibility.Visible))
+            {
+                args.Handled = true;
+                CommandPaletteOverlay.Visibility = Visibility.Collapsed;
+                ShortcutsOverlay.Visibility = Visibility.Collapsed;
+                return;
+            }
+
             if (args.Key == System.Windows.Input.Key.Escape && _menuScreenOpen && !_menuScreenAnimating)
             {
                 args.Handled = true;
@@ -289,6 +301,22 @@ public partial class MainWindow : Window
             {
                 args.Handled = true;
                 CopyCurrentLyric();
+                return;
+            }
+
+            if (System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control
+                && args.Key == System.Windows.Input.Key.K)
+            {
+                args.Handled = true;
+                ToggleCommandPalette();
+                return;
+            }
+
+            if (System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control
+                && (args.Key == System.Windows.Input.Key.OemQuestion || args.Key == System.Windows.Input.Key.Oem2))
+            {
+                args.Handled = true;
+                ToggleShortcutsOverlay();
             }
         };
         SizeChanged += (_, _) =>
@@ -304,7 +332,13 @@ public partial class MainWindow : Window
         MenuNavVersionText.Text = $"v{GetCurrentAppVersionText()} · by aarideev";
         LoadSettings();
         LoadSongHistory();
+        LoadToastHistory();
+        LoadErrorLog();
         RestoreWindowPlacement();
+        PlayingDetailsTemplateBox.TextChanged += (_, _) => RefreshPresencePreview();
+        PlayingStateTemplateBox.TextChanged += (_, _) => RefreshPresencePreview();
+        PausedDetailsTemplateBox.TextChanged += (_, _) => RefreshPresencePreview();
+        PausedPresenceTextBox.TextChanged += (_, _) => RefreshPresencePreview();
         RefreshProjectsPage();
         EnsureBridgeToken();
         _loadingSettings = false;
@@ -336,6 +370,11 @@ public partial class MainWindow : Window
         }));
         _uiTimer.Tick += (_, _) => RefreshPlaybackUi();
         _playbackUiTimer.Tick += (_, _) => RefreshPlaybackClockUi();
+        _copySnackbarTimer.Tick += (_, _) =>
+        {
+            _copySnackbarTimer.Stop();
+            CopySnackbar.Visibility = Visibility.Collapsed;
+        };
         _developerDaemonTimer.Tick += async (_, _) => await ProbeDeveloperDaemonAsync();
         _lyricsTimer.Tick += (_, _) => UpdateLyricsPosition();
         _retryTimer.Tick += async (_, _) => await RetryDiscordAsync();
@@ -364,6 +403,8 @@ public partial class MainWindow : Window
             }
             RenderCachedSunoNotifications();
             RefreshSystemStatusUi();
+            RefreshPresencePreview();
+            if (_settings.MiniPlayerOpen) ToggleMiniPlayer();
             _ = CheckForUpdatesAsync(_updateCheckCancellation.Token, automatic: true);
             _ = CheckSunoFeedAsync(_updateCheckCancellation.Token, automatic: true);
             _updateCheckTimer.Start();
@@ -450,6 +491,17 @@ public partial class MainWindow : Window
         NotifyOnErrors.IsChecked = _settings.NotifyOnErrors;
         NotifyOnTrackChanges.IsChecked = _settings.NotifyOnTrackChanges;
         NotifyOnSunoUploadsCheckBox.IsChecked = _settings.NotifyOnSunoUploads;
+        ToastDurationBox.SelectedIndex = _settings.ToastDuration switch
+        {
+            "short" => 0,
+            "long" => 2,
+            _ => 1
+        };
+        QuietHoursCheckBox.IsChecked = _settings.QuietHoursEnabled;
+        QuietHoursStartBox.Text = _settings.QuietHoursStart.ToString();
+        QuietHoursEndBox.Text = _settings.QuietHoursEnd.ToString();
+        CompactModeCheckBox.IsChecked = _settings.CompactMode;
+        ApplyCompactMode();
         EnableChangelogsMenuCheckBox.IsChecked = _settings.DeveloperModeEnabled;
         OpenChangelogsMenuButton.IsEnabled = _settings.DeveloperModeEnabled;
         _settings.Theme = ThemePalettes.ContainsKey(_settings.Theme) ? _settings.Theme : "rose";
@@ -845,6 +897,8 @@ public partial class MainWindow : Window
         }
         UpdateLyricsTheme(accentStrongColor, isCorsairRgb);
         RefreshThemeLabels();
+        CopyThemeToMiniPlayer();
+        ApplyStartupTheme(accentColor, accentStrongColor);
     }
 
     private void NotifyError(string title, string details)
@@ -856,6 +910,7 @@ public partial class MainWindow : Window
 
         _lastErrorNotification = details;
         _lastErrorNotificationAt = now;
+        RememberError($"{title}: {details}");
         var body = details.Replace('\r', ' ').Replace('\n', ' ').Trim();
         if (string.IsNullOrWhiteSpace(body)) body = "Revisa la configuración o los registros.";
         if (body.Length > 240) body = body[..237] + "…";
@@ -1127,10 +1182,11 @@ public partial class MainWindow : Window
 
     private Task<ToastAction> ShowToastAsync(ToastRequest request)
     {
-        RememberToast(request);
+        var timed = WithToastDuration(request);
+        RememberToast(timed);
         if (AreNotificationsMuted())
             return Task.FromResult(ToastAction.Dismissed);
-        return ToastCenter.ShowAsync(this, request);
+        return ToastCenter.ShowAsync(this, timed);
     }
 
     private void ShowFromTray()
@@ -1276,9 +1332,12 @@ public partial class MainWindow : Window
         SystemUptimeText.Text = uptime.TotalHours >= 1
             ? $"{(int)uptime.TotalHours} h {uptime.Minutes} min"
             : $"{Math.Max(0, (int)uptime.TotalMinutes)} min";
-        SystemPlayerText.Text = _track is { HasTrack: true } track
-            ? $"{(track.IsPlaying ? "Reproduciendo" : "En pausa")} · {track.Title}"
+        SystemPlayerText.Text = _track is { HasTrack: true } currentTrack
+            ? $"{(currentTrack.IsPlaying ? "Reproduciendo" : "En pausa")} · {currentTrack.Title}"
             : "Reproductor en espera";
+        RefreshTrafficLight();
+        RefreshPresencePreview();
+        RefreshMuteButtons();
         var extensionNotice = GetExtensionVersionNotice(_lastExtensionVersion, requireVersion: false);
         SystemExtensionWarningText.Text = extensionNotice ?? "";
         SystemExtensionWarningText.Visibility = string.IsNullOrWhiteSpace(extensionNotice) ? Visibility.Collapsed : Visibility.Visible;
@@ -1560,10 +1619,14 @@ public partial class MainWindow : Window
             .Select(entry => entry.Key).ToArray())
             _tracksBySource.Remove(key);
 
-        var selected = _tracksBySource
-            .OrderByDescending(entry => entry.Value.Track.IsPlaying)
-            .ThenByDescending(entry => entry.Value.LastSeen)
-            .FirstOrDefault();
+        RefreshSourcePicker();
+        var selected = !string.IsNullOrWhiteSpace(_settings.PreferredSourceId)
+            && _tracksBySource.TryGetValue(_settings.PreferredSourceId, out var preferred)
+            ? new KeyValuePair<string, BrowserTrackState>(_settings.PreferredSourceId, preferred)
+            : _tracksBySource
+                .OrderByDescending(entry => entry.Value.Track.IsPlaying)
+                .ThenByDescending(entry => entry.Value.LastSeen)
+                .FirstOrDefault();
 
         if (selected.Value is null)
         {
@@ -2034,6 +2097,7 @@ public partial class MainWindow : Window
 
     private void RefreshPlaybackClockUi()
     {
+        RefreshHeaderNowPlaying();
         if (_track is null) return;
         var elapsed = TimeSpan.FromSeconds(GetElapsedTrackSeconds());
         var elapsedSeconds = elapsed.TotalSeconds;
@@ -2846,6 +2910,14 @@ public partial class MainWindow : Window
         _settings.NotifyOnUpdates = NotifyOnUpdates.IsChecked == true;
         _settings.NotifyOnErrors = NotifyOnErrors.IsChecked == true;
         _settings.NotifyOnTrackChanges = NotifyOnTrackChanges.IsChecked == true;
+        _settings.ToastDuration = ToastDurationBox.SelectedItem is System.Windows.Controls.ComboBoxItem { Tag: string duration }
+            ? duration
+            : "normal";
+        _settings.QuietHoursEnabled = QuietHoursCheckBox.IsChecked == true;
+        _settings.QuietHoursStart = ParseHour(QuietHoursStartBox.Text, 23);
+        _settings.QuietHoursEnd = ParseHour(QuietHoursEndBox.Text, 8);
+        _settings.CompactMode = CompactModeCheckBox.IsChecked == true;
+        ApplyCompactMode();
         SaveSettings();
         UpdateStartupRegistration(_settings.StartWithWindows);
     }
@@ -3689,6 +3761,7 @@ public partial class MainWindow : Window
         {
             System.Windows.Clipboard.SetText(line);
             SetAnimatedText(LogText, "Línea de la letra copiada al portapapeles.");
+            ShowCopySnackbar("Línea copiada");
         }
         catch (Exception ex)
         {
@@ -3704,6 +3777,7 @@ public partial class MainWindow : Window
         {
             System.Windows.Clipboard.SetText($"{track.Title} — {track.Artist}");
             SetAnimatedText(LogText, "Título y artista copiados al portapapeles.");
+            ShowCopySnackbar("Canción copiada");
         }
         catch (Exception ex)
         {
@@ -3721,6 +3795,7 @@ public partial class MainWindow : Window
         {
             System.Windows.Clipboard.SetText(link);
             SetAnimatedText(LogText, "Enlace de la canción copiado al portapapeles.");
+            ShowCopySnackbar("Enlace copiado");
         }
         catch (Exception ex)
         {
@@ -3741,6 +3816,8 @@ public partial class MainWindow : Window
         _miniPlayer = new MiniPlayerWindow(this);
         CopyThemeToMiniPlayer();
         _miniPlayer.Show();
+        _settings.MiniPlayerOpen = true;
+        try { SaveSettings(); } catch { }
         RefreshMiniPlayer();
     }
 
@@ -3749,6 +3826,20 @@ public partial class MainWindow : Window
         if (_miniPlayer is null) return;
         _miniPlayer.Close();
         _miniPlayer = null;
+        _settings.MiniPlayerOpen = false;
+        try { SaveSettings(); } catch { }
+    }
+
+    public void CopyCurrentTrackLinkFromMiniPlayer() => CopyCurrentTrackLink();
+
+    public double? MiniPlayerLeft => _settings.MiniPlayerLeft;
+    public double? MiniPlayerTop => _settings.MiniPlayerTop;
+
+    public void RememberMiniPlayerPosition(double left, double top)
+    {
+        _settings.MiniPlayerLeft = left;
+        _settings.MiniPlayerTop = top;
+        try { SaveSettings(); } catch { }
     }
 
     public void ShowFromMiniPlayer() => ShowFromTray();
@@ -3758,7 +3849,7 @@ public partial class MainWindow : Window
     private void CopyThemeToMiniPlayer()
     {
         if (_miniPlayer is null) return;
-        foreach (var key in new[] { "PanelFill", "ThemeAccentBrush", "ThemeAccentStrongBrush", "ThemeControlFillBrush", "ProgressFill" })
+        foreach (var key in new[] { "AppBackdrop", "PanelFill", "ThemeAccentBrush", "ThemeAccentStrongBrush", "ThemeControlFillBrush", "ProgressFill" })
         {
             if (Resources[key] is { } resource)
                 _miniPlayer.Resources[key] = resource;
@@ -3860,6 +3951,7 @@ public partial class MainWindow : Window
             At = DateTimeOffset.Now
         });
         if (_toastHistory.Count > 20) _toastHistory.RemoveRange(20, _toastHistory.Count - 20);
+        SaveToastHistory();
         RenderToastHistory();
     }
 
@@ -3872,7 +3964,8 @@ public partial class MainWindow : Window
     }
 
     private bool AreNotificationsMuted() =>
-        _settings.NotificationsMutedUntil is { } until && until > DateTimeOffset.Now;
+        (_settings.NotificationsMutedUntil is { } until && until > DateTimeOffset.Now)
+        || IsQuietHoursActive();
 
     private void MuteNotifications_Click(object sender, RoutedEventArgs e) => MuteNotificationsForHalfHour();
 
@@ -3881,6 +3974,23 @@ public partial class MainWindow : Window
         _settings.NotificationsMutedUntil = DateTimeOffset.Now.AddMinutes(30);
         try { SaveSettings(); } catch { }
         SetAnimatedText(LogText, "Avisos silenciados durante 30 minutos.");
+        RefreshMuteButtons();
+    }
+
+    private void UnmuteNotifications_Click(object sender, RoutedEventArgs e) => UnmuteNotifications();
+
+    private void UnmuteNotifications()
+    {
+        _settings.NotificationsMutedUntil = null;
+        try { SaveSettings(); } catch { }
+        SetAnimatedText(LogText, "Avisos reactivados.");
+        RefreshMuteButtons();
+    }
+
+    private void RefreshMuteButtons()
+    {
+        if (UnmuteNotificationsButton is null) return;
+        UnmuteNotificationsButton.Visibility = AreNotificationsMuted() ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void RestartBridge_Click(object sender, RoutedEventArgs e)
@@ -3904,9 +4014,427 @@ public partial class MainWindow : Window
     private static Task PauseStartupAsync(int milliseconds) =>
         Task.Delay(SystemParameters.ClientAreaAnimation ? milliseconds : Math.Min(20, milliseconds));
 
+    private ToastRequest WithToastDuration(ToastRequest request)
+    {
+        var factor = _settings.ToastDuration switch
+        {
+            "short" => 0.6,
+            "long" => 1.6,
+            _ => 1.0
+        };
+        return new ToastRequest
+        {
+            Kind = request.Kind,
+            Eyebrow = request.Eyebrow,
+            Title = request.Title,
+            Body = request.Body,
+            ImageUrl = request.ImageUrl,
+            PrimaryText = request.PrimaryText,
+            SecondaryText = request.SecondaryText,
+            AutoCloseSeconds = Math.Max(3, request.AutoCloseSeconds * factor)
+        };
+    }
+
+    private void RefreshPresencePreview()
+    {
+        if (PresencePreviewDetails is null || PresencePreviewState is null) return;
+        var templates = new PresenceTemplates
+        {
+            PlayingDetails = PlayingDetailsTemplateBox.Text,
+            PlayingState = PlayingStateTemplateBox.Text,
+            PausedDetails = PausedDetailsTemplateBox.Text,
+            PausedState = PausedPresenceTextBox.Text
+        }.Sanitized();
+
+        if (_track is { HasTrack: true } track)
+        {
+            PresencePreviewDetails.Text = FormatPresenceTemplate(track.IsPlaying ? templates.PlayingDetails : templates.PausedDetails, track);
+            PresencePreviewState.Text = FormatPresenceTemplate(track.IsPlaying ? templates.PlayingState : templates.PausedState, track);
+        }
+        else
+        {
+            PresencePreviewDetails.Text = "Pon una canción para ver la primera línea.";
+            PresencePreviewState.Text = "La segunda línea aparecerá aquí.";
+        }
+
+        if (DiscordHealthText is null) return;
+        var appId = ClientIdBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(appId) || appId.Length is < 17 or > 20 || !appId.All(char.IsDigit))
+            DiscordHealthText.Text = "El Application ID no es válido. Debe tener entre 17 y 20 dígitos.";
+        else if (!_presence.IsConnected)
+            DiscordHealthText.Text = "Discord no responde. Abre la app de escritorio y pulsa Probar conexión.";
+        else
+            DiscordHealthText.Text = "Discord está conectado. Así se verá la presencia con la plantilla actual.";
+    }
+
+    private static string FormatPresenceTemplate(string template, TrackInfo track) =>
+        template
+            .Replace("{artista}", track.Artist, StringComparison.OrdinalIgnoreCase)
+            .Replace("{cancion}", track.Title, StringComparison.OrdinalIgnoreCase)
+            .Replace("{album}", track.Album, StringComparison.OrdinalIgnoreCase)
+            .Replace("{estado}", track.IsPlaying ? "Reproduciendo" : "En pausa", StringComparison.OrdinalIgnoreCase);
+
+    private async void ClearPresence_Click(object sender, RoutedEventArgs e)
+    {
+        await _presence.ClearPresenceNowAsync();
+        SetAnimatedText(LogText, "Presencia de Discord limpiada. Rich Presence sigue activado.");
+        RefreshPresencePreview();
+    }
+
+    private void RefreshTrafficLight()
+    {
+        if (SystemTrafficText is null || SystemTrafficDot is null) return;
+        // El texto y el color se aplican también en la cabecera al final de este método.
+        var extensionMissing = _bridge is null
+            || !_lastExtensionReport.HasValue
+            || DateTimeOffset.UtcNow - _lastExtensionReport.Value > TimeSpan.FromSeconds(8)
+            || !string.IsNullOrWhiteSpace(GetExtensionVersionNotice(_lastExtensionVersion));
+        var appId = _settings.DiscordApplicationId.Trim();
+        var discordDown = _settings.Enabled && (
+            appId.Length is < 17 or > 20 || !appId.All(char.IsDigit) || !_presence.IsConnected);
+
+        if (!extensionMissing && !discordDown)
+        {
+            SystemTrafficText.Text = "Todo bien";
+            SystemTrafficDot.Fill = new SolidColorBrush(MediaColor.FromRgb(115, 224, 176));
+        }
+        else if (extensionMissing)
+        {
+            SystemTrafficText.Text = "Falta la extensión";
+            SystemTrafficDot.Fill = new SolidColorBrush(MediaColor.FromRgb(201, 169, 96));
+        }
+        else
+        {
+            SystemTrafficText.Text = "Discord no responde";
+            SystemTrafficDot.Fill = new SolidColorBrush(MediaColor.FromRgb(255, 112, 133));
+        }
+
+        if (HeaderTrafficText is not null && HeaderTrafficDot is not null)
+        {
+            HeaderTrafficText.Text = SystemTrafficText.Text;
+            HeaderTrafficDot.Fill = SystemTrafficDot.Fill;
+        }
+    }
+
+    private void OpenExtensionFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (!Directory.Exists(ExtensionPath)) EnsureExtensionFiles();
+        Process.Start(new ProcessStartInfo("explorer.exe", ExtensionPath) { UseShellExecute = true });
+    }
+
+    private void OpenBrowserExtensions_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("brave://extensions") { UseShellExecute = true });
+        }
+        catch
+        {
+            try { Process.Start(new ProcessStartInfo("chrome://extensions") { UseShellExecute = true }); }
+            catch
+            {
+                Process.Start(new ProcessStartInfo("edge://extensions") { UseShellExecute = true });
+            }
+        }
+    }
+
+    private void RememberError(string message)
+    {
+        var line = $"{DateTime.Now:HH:mm:ss}  {message.Replace('\r', ' ').Replace('\n', ' ').Trim()}";
+        _recentErrors.Insert(0, line);
+        if (_recentErrors.Count > 8) _recentErrors.RemoveRange(8, _recentErrors.Count - 8);
+        SaveErrorLog();
+        RenderErrorLog();
+    }
+
+    private void LoadErrorLog()
+    {
+        try
+        {
+            if (!File.Exists(ErrorLogPath)) return;
+            var items = JsonSerializer.Deserialize<List<string>>(File.ReadAllText(ErrorLogPath));
+            if (items is null) return;
+            _recentErrors.Clear();
+            _recentErrors.AddRange(items.Take(8));
+        }
+        catch
+        {
+            _recentErrors.Clear();
+        }
+        RenderErrorLog();
+    }
+
+    private void SaveErrorLog()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(ErrorLogPath)!);
+            File.WriteAllText(ErrorLogPath, JsonSerializer.Serialize(_recentErrors));
+        }
+        catch { }
+    }
+
+    private void RenderErrorLog()
+    {
+        if (SystemErrorLogText is null) return;
+        SystemErrorLogText.Text = _recentErrors.Count == 0
+            ? "Sin errores recientes."
+            : string.Join(Environment.NewLine, _recentErrors);
+    }
+
+    private void CopyErrorLog_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            System.Windows.Clipboard.SetText(SystemErrorLogText.Text);
+            SetAnimatedText(LogText, "Registro de errores copiado.");
+        }
+        catch (Exception ex)
+        {
+            SetAnimatedText(LogText, $"No se pudo copiar el registro: {ex.Message}");
+        }
+    }
+
+    private void LoadToastHistory()
+    {
+        try
+        {
+            if (!File.Exists(ToastHistoryPath)) return;
+            var items = JsonSerializer.Deserialize<List<ToastHistoryItem>>(File.ReadAllText(ToastHistoryPath));
+            if (items is null) return;
+            _toastHistory.Clear();
+            _toastHistory.AddRange(items.Take(20));
+        }
+        catch
+        {
+            _toastHistory.Clear();
+        }
+        RenderToastHistory();
+    }
+
+    private void SaveToastHistory()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(ToastHistoryPath)!);
+            File.WriteAllText(ToastHistoryPath, JsonSerializer.Serialize(_toastHistory));
+        }
+        catch { }
+    }
+
+    private void ApplyStartupTheme(MediaColor accent, MediaColor accentStrong)
+    {
+        if (StartupGlow is not null) StartupGlow.Color = accent;
+        if (StartupEyebrow is not null) StartupEyebrow.Foreground = new SolidColorBrush(accentStrong);
+    }
+
+    private void RefreshHeaderNowPlaying()
+    {
+        if (HeaderNowPlayingText is null) return;
+        if (_track is { HasTrack: true } track)
+        {
+            HeaderNowPlayingText.Text = track.Title;
+            HeaderNowPlayingMeta.Text = $"{track.Artist} · {(track.IsPlaying ? "Reproduciendo" : "En pausa")}";
+            return;
+        }
+
+        HeaderNowPlayingText.Text = "Sin canción activa";
+        HeaderNowPlayingMeta.Text = "Abre Suno para empezar";
+    }
+
+    private void RefreshSourcePicker()
+    {
+        if (SourcePicker is null) return;
+        _loadingSourcePicker = true;
+        var sources = _tracksBySource.Keys.OrderBy(key => key, StringComparer.OrdinalIgnoreCase).ToList();
+        SourcePicker.ItemsSource = sources;
+        SourcePicker.Visibility = sources.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        if (!string.IsNullOrWhiteSpace(_settings.PreferredSourceId) && sources.Contains(_settings.PreferredSourceId))
+            SourcePicker.SelectedItem = _settings.PreferredSourceId;
+        else if (sources.Count > 0)
+            SourcePicker.SelectedIndex = 0;
+        _loadingSourcePicker = false;
+    }
+
+    private void SourcePicker_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (_loadingSourcePicker || SourcePicker.SelectedItem is not string sourceId) return;
+        _settings.PreferredSourceId = sourceId;
+        try { SaveSettings(); } catch { }
+        _ = RefreshSelectedTrackAsync();
+    }
+
+    private void CopyFullLyrics_Click(object sender, RoutedEventArgs e) => CopyFullLyrics();
+
+    private void CopyFullLyrics()
+    {
+        var lyrics = _lyricsViewModel.GetFullLyricsText();
+        if (string.IsNullOrWhiteSpace(lyrics))
+        {
+            ShowCopySnackbar("Todavía no hay letra para copiar");
+            return;
+        }
+
+        try
+        {
+            System.Windows.Clipboard.SetText(lyrics);
+            ShowCopySnackbar("Letra completa copiada");
+        }
+        catch (Exception ex)
+        {
+            SetAnimatedText(LogText, $"No se pudo copiar la letra: {ex.Message}");
+        }
+    }
+
+    private void ShowCopySnackbar(string message)
+    {
+        if (CopySnackbar is null) return;
+        CopySnackbarText.Text = message;
+        CopySnackbar.Visibility = Visibility.Visible;
+        _copySnackbarTimer.Stop();
+        _copySnackbarTimer.Start();
+    }
+
+    private void ToggleCommandPalette()
+    {
+        var open = CommandPaletteOverlay.Visibility != Visibility.Visible;
+        CommandPaletteOverlay.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        ShortcutsOverlay.Visibility = Visibility.Collapsed;
+        if (!open) return;
+        CommandPaletteBox.Text = "";
+        RefreshCommandPalette();
+        CommandPaletteBox.Focus();
+    }
+
+    private void ToggleShortcutsOverlay()
+    {
+        ShortcutsOverlay.Visibility = ShortcutsOverlay.Visibility == Visibility.Visible
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+        CommandPaletteOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private void RefreshCommandPalette()
+    {
+        var query = CommandPaletteBox.Text.Trim();
+        var items = BuildCommandItems()
+            .Where(item => string.IsNullOrWhiteSpace(query)
+                || item.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .Take(12)
+            .ToList();
+        CommandPaletteList.ItemsSource = items;
+        if (items.Count > 0) CommandPaletteList.SelectedIndex = 0;
+    }
+
+    private IEnumerable<string> BuildCommandItems()
+    {
+        yield return "Abrir temas";
+        yield return "Abrir reproductor";
+        yield return "Abrir estado del sistema";
+        yield return "Abrir notificaciones";
+        yield return "Abrir actualizaciones";
+        yield return "Abrir configuración";
+        yield return "Abrir Aarideev About";
+        yield return "Copiar canción";
+        yield return "Copiar enlace";
+        yield return "Copiar letra completa";
+        yield return "Mini reproductor";
+        foreach (var song in _songHistory.Take(6))
+            yield return $"Canción · {song.Title} — {song.Artist}";
+    }
+
+    private void RunSelectedCommand()
+    {
+        if (CommandPaletteList.SelectedItem is not string command) return;
+        CommandPaletteOverlay.Visibility = Visibility.Collapsed;
+        if (command.StartsWith("Canción · ", StringComparison.Ordinal))
+        {
+            var song = _songHistory.FirstOrDefault(item => command.Contains(item.Title, StringComparison.Ordinal));
+            if (song?.PageUrl is { } url) OpenTrackUrl(url);
+            return;
+        }
+
+        switch (command)
+        {
+            case "Abrir temas": OpenMenuScreen(DrawerSection.Themes, toggle: false); break;
+            case "Abrir reproductor": OpenMenuScreen(DrawerSection.Player, toggle: false); break;
+            case "Abrir estado del sistema": OpenMenuScreen(DrawerSection.System, toggle: false); break;
+            case "Abrir notificaciones": OpenMenuScreen(DrawerSection.Notifications, toggle: false); break;
+            case "Abrir actualizaciones": OpenMenuScreen(DrawerSection.Updates, toggle: false); break;
+            case "Abrir configuración": OpenMenuScreen(DrawerSection.Settings, toggle: false); break;
+            case "Abrir Aarideev About": OpenMenuScreen(DrawerSection.About, toggle: false); break;
+            case "Copiar canción": CopyCurrentTrackFromMenu(); break;
+            case "Copiar enlace": CopyCurrentTrackLink(); break;
+            case "Copiar letra completa": CopyFullLyrics(); break;
+            case "Mini reproductor": ToggleMiniPlayer(); break;
+        }
+    }
+
+    private void CommandPaletteBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) => RefreshCommandPalette();
+
+    private void CommandPaletteBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter)
+        {
+            e.Handled = true;
+            RunSelectedCommand();
+        }
+        else if (e.Key == System.Windows.Input.Key.Down && CommandPaletteList.Items.Count > 0)
+        {
+            e.Handled = true;
+            CommandPaletteList.SelectedIndex = Math.Min(CommandPaletteList.Items.Count - 1, CommandPaletteList.SelectedIndex + 1);
+        }
+        else if (e.Key == System.Windows.Input.Key.Up && CommandPaletteList.Items.Count > 0)
+        {
+            e.Handled = true;
+            CommandPaletteList.SelectedIndex = Math.Max(0, CommandPaletteList.SelectedIndex - 1);
+        }
+    }
+
+    private void CommandPaletteList_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e) => RunSelectedCommand();
+
+    private void CommandPaletteOverlay_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource == CommandPaletteOverlay)
+            CommandPaletteOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private void ShortcutsOverlay_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource == ShortcutsOverlay)
+            ShortcutsOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private bool IsQuietHoursActive()
+    {
+        if (!_settings.QuietHoursEnabled) return false;
+        var hour = DateTime.Now.Hour;
+        var start = Math.Clamp(_settings.QuietHoursStart, 0, 23);
+        var end = Math.Clamp(_settings.QuietHoursEnd, 0, 23);
+        return start == end || (start < end ? hour >= start && hour < end : hour >= start || hour < end);
+    }
+
+    private static int ParseHour(string? text, int fallback) =>
+        int.TryParse(text, out var hour) ? Math.Clamp(hour, 0, 23) : fallback;
+
+    private void ApplyCompactMode()
+    {
+        if (PlayerPanel is null) return;
+        PlayerPanel.Padding = _settings.CompactMode ? new Thickness(18) : new Thickness(28);
+        TrackTitle.FontSize = _settings.CompactMode ? 22 : 27;
+    }
+
     private string SongHistoryPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Arideev", "SunoPresence", "song-history.json");
+
+    private string ToastHistoryPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Arideev", "SunoPresence", "toast-history.json");
+
+    private string ErrorLogPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Arideev", "SunoPresence", "error-log.json");
 
     private void ToggleMenuScreen_Click(object sender, RoutedEventArgs e)
     {
@@ -4796,10 +5324,10 @@ public partial class MainWindow : Window
         }
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         content.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(210)) { EasingFunction = ease });
-        transform.X = 20;
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(240)) { EasingFunction = ease });
+        transform.X = 28;
         transform.BeginAnimation(TranslateTransform.XProperty,
-            new DoubleAnimation(20, 0, TimeSpan.FromMilliseconds(280)) { EasingFunction = ease });
+            new DoubleAnimation(28, 0, TimeSpan.FromMilliseconds(320)) { EasingFunction = ease });
         UpdateMenuNavButtonStates();
     }
 
@@ -4947,7 +5475,13 @@ public partial class MainWindow : Window
             await _presence.DisposeAsync();
         }
         catch { }
-        CloseMiniPlayer();
+        if (_miniPlayer is not null)
+        {
+            _settings.MiniPlayerOpen = true;
+            try { SaveSettings(); } catch { }
+            _miniPlayer.Close();
+            _miniPlayer = null;
+        }
         if (_tray is not null) { _tray.Dispose(); _tray = null; }
         if (installUpdate && _pendingUpdateInstaller is not null)
         {
@@ -4994,6 +5528,15 @@ public sealed class AppSettings
     public double? WindowHeight { get; set; }
     public bool WindowMaximized { get; set; }
     public DateTimeOffset? NotificationsMutedUntil { get; set; }
+    public string ToastDuration { get; set; } = "normal";
+    public bool MiniPlayerOpen { get; set; }
+    public double? MiniPlayerLeft { get; set; }
+    public double? MiniPlayerTop { get; set; }
+    public string PreferredSourceId { get; set; } = "";
+    public bool QuietHoursEnabled { get; set; }
+    public int QuietHoursStart { get; set; } = 23;
+    public int QuietHoursEnd { get; set; } = 8;
+    public bool CompactMode { get; set; }
     public List<PrivateProject> Projects { get; set; } = new();
 
     public PresenceTemplates GetPresenceTemplates() => new()

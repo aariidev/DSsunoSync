@@ -51,6 +51,9 @@ public partial class LyricsViewModel : ObservableObject
     /// <summary>Posición actual de reproducción; evita usar una posición vieja al terminar de cargar la letra.</summary>
     public Func<double>? PositionProvider { get; set; }
 
+    public string GetFullLyricsText() =>
+        string.Join(Environment.NewLine, _lines.Select(line => line.Text).Where(text => !string.IsNullOrWhiteSpace(text)));
+
     public IReadOnlyList<LyricWord> CurrentWords
     {
         get => _currentWords;

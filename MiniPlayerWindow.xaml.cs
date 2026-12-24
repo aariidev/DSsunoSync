@@ -13,8 +13,9 @@ public partial class MiniPlayerWindow : Window
         InitializeComponent();
         _owner = owner;
         var workArea = SystemParameters.WorkArea;
-        Left = workArea.Right - Width - 18;
-        Top = workArea.Bottom - Height - 18;
+        Left = owner.MiniPlayerLeft ?? workArea.Right - Width - 18;
+        Top = owner.MiniPlayerTop ?? workArea.Bottom - Height - 18;
+        LocationChanged += (_, _) => owner.RememberMiniPlayerPosition(Left, Top);
     }
 
     public void UpdateTrack(string title, string artist, BitmapSource? cover, double progress, string timeText)
@@ -38,6 +39,8 @@ public partial class MiniPlayerWindow : Window
     }
 
     private void OpenMain_Click(object sender, RoutedEventArgs e) => _owner.ShowFromMiniPlayer();
+
+    private void CopyLink_Click(object sender, RoutedEventArgs e) => _owner.CopyCurrentTrackLinkFromMiniPlayer();
 
     private void Close_Click(object sender, RoutedEventArgs e) => _owner.CloseMiniPlayer();
 }
