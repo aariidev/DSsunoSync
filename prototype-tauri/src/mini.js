@@ -54,7 +54,7 @@ function applySnapshot(snapshot) {
   els.artist.textContent = snapshot.hasTrack ? (privateMode ? "SunoSync" : snapshot.artist) : "SunoSync";
   els.lyric.textContent = snapshot.miniPlayerShape === "cover"
     ? ""
-    : snapshot.currentLyric || (snapshot.isSample ? "♪" : "");
+    : snapshot.currentLyric || (snapshot.hasTrack ? "♪" : "");
   els.cover.src = snapshot.coverUrl || "/arideev.png";
   renderClock();
 }

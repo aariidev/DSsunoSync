@@ -88,13 +88,10 @@ fn sample_from_value(value: &Value, depth: usize) -> bool {
                 return true;
             }
         }
-        if let Some(metadata) = object.get("metadata")
-            && sample_from_value(metadata, depth + 1)
-        {
-            return true;
-        }
-        for child in object.values() {
-            if (child.is_object() || child.is_array()) && sample_from_value(child, depth + 1) {
+        for key in ["metadata", "clip", "data", "song"] {
+            if let Some(child) = object.get(key)
+                && sample_from_value(child, depth + 1)
+            {
                 return true;
             }
         }

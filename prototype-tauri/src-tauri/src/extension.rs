@@ -1,7 +1,7 @@
 use crate::settings::{settings_path, token_is_valid};
 use std::{fs, path::PathBuf};
 
-pub const APP_VERSION: &str = "1.5.0";
+pub const APP_VERSION: &str = crate::version::APP_VERSION;
 
 const TOKEN_PLACEHOLDER: &str = "__SUNOSYNC_BRIDGE_TOKEN__";
 const VERSION_PLACEHOLDER: &str = "__SUNOSYNC_VERSION__";

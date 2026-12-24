@@ -9,7 +9,7 @@ use std::{
 
 const APP_EXE: &str = "SunoSync.exe";
 const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\SunoSync";
-const APP_VERSION: &str = "1.5.0";
+const APP_VERSION: &str = crate::version::APP_VERSION;
 const SETUP_LOG: &str = "setup.log";
 const LEGACY_SETUP_LOG: &str = "rust-setup.log";
 
@@ -56,7 +56,7 @@ pub fn finish_pending_uninstall() -> bool {
         delete_setup_logs();
     }
     if let Ok(current) = env::current_exe() {
-        let mut command = Command::new("cmd");
+        let mut command = hidden_command("cmd");
         command.args([
             "/C",
             &format!(
@@ -64,20 +64,7 @@ pub fn finish_pending_uninstall() -> bool {
                 current.display()
             ),
         ]);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x01000000;
-            const DETACHED_PROCESS: u32 = 0x00000008;
-            const CREATE_NEW_PROCESS_GROUP: u32 = 0x00000200;
-            const CREATE_NO_WINDOW: u32 = 0x08000000;
-            command.creation_flags(
-                CREATE_BREAKAWAY_FROM_JOB
-                    | DETACHED_PROCESS
-                    | CREATE_NEW_PROCESS_GROUP
-                    | CREATE_NO_WINDOW,
-            );
-        }
+        detach_command(&mut command);
         let _ = command.spawn();
     }
     true
@@ -457,7 +444,7 @@ fn close_running_copies() -> Result<(), String> {
         "SunoSyncRustPreview.exe",
         "ArideevSunoPresence.exe",
     ] {
-        let output = Command::new("tasklist")
+        let output = hidden_command("tasklist")
             .args(["/FI", &format!("IMAGENAME eq {image}"), "/FO", "CSV", "/NH"])
             .output()
             .map_err(|error| error.to_string())?;
@@ -469,7 +456,7 @@ fn close_running_copies() -> Result<(), String> {
             }
             if let Ok(pid) = cols[1].parse::<u32>() {
                 if pid != self_pid {
-                    let _ = Command::new("taskkill")
+                    let _ = hidden_command("taskkill")
                         .args(["/PID", &pid.to_string(), "/F"])
                         .output();
                 }
@@ -499,13 +486,10 @@ fn remove_legacy_preview_install() {
 }
 
 fn uninstall_msix_package() {
-    let _ = Command::new("powershell")
-        .args([
-            "-NoProfile",
-            "-Command",
-            "Get-AppxPackage -Name 'Arideev.SunoSync' | Remove-AppxPackage -ErrorAction SilentlyContinue",
-        ])
-        .status();
+    let _ = powershell(
+        "Get-AppxPackage -Name 'Arideev.SunoSync' | Remove-AppxPackage -ErrorAction SilentlyContinue",
+    )
+    .status();
 }
 
 fn remove_legacy_shortcuts() {
@@ -524,13 +508,8 @@ fn remove_legacy_shortcuts() {
         let _ = fs::remove_file(desktop.join("SunoSync Rust.lnk"));
         let _ = fs::remove_file(desktop.join("SunoSync by aarideev.lnk"));
     }
-    let _ = Command::new("powershell")
-        .args([
-            "-NoProfile",
-            "-Command",
-            "Remove-Item -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SunoSyncRustPreview' -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ArideevSunoSync' -Recurse -Force -ErrorAction SilentlyContinue",
-        ])
-        .status();
+    delete_uninstall_key(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\SunoSyncRustPreview");
+    delete_uninstall_key(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ArideevSunoSync");
 }
 
 fn settings_start_with_windows() -> bool {
@@ -599,8 +578,7 @@ fn create_shortcut(link: &Path, target: &Path, uninstall: bool) -> Result<(), St
             .to_string()
             .replace('\'', "''"),
     );
-    let status = Command::new("powershell")
-        .args(["-NoProfile", "-Command", &script])
+    let status = powershell(&script)
         .status()
         .map_err(|error| error.to_string())?;
     if status.success() {
@@ -611,37 +589,11 @@ fn create_shortcut(link: &Path, target: &Path, uninstall: bool) -> Result<(), St
 }
 
 fn write_uninstall_entry(exe: &Path) -> Result<(), String> {
-    let script = format!(
-        "New-Item -Path 'HKCU:\\{UNINSTALL_KEY}' -Force | Out-Null; \
-         Set-ItemProperty -Path 'HKCU:\\{UNINSTALL_KEY}' -Name DisplayName -Value 'SunoSync'; \
-         Set-ItemProperty -Path 'HKCU:\\{UNINSTALL_KEY}' -Name DisplayVersion -Value '1.5.0'; \
-         Set-ItemProperty -Path 'HKCU:\\{UNINSTALL_KEY}' -Name Publisher -Value 'aarideev'; \
-         Set-ItemProperty -Path 'HKCU:\\{UNINSTALL_KEY}' -Name InstallLocation -Value '{}'; \
-         Set-ItemProperty -Path 'HKCU:\\{UNINSTALL_KEY}' -Name DisplayIcon -Value '{}'; \
-         Set-ItemProperty -Path 'HKCU:\\{UNINSTALL_KEY}' -Name UninstallString -Value '\"{}\" --uninstall'",
-        install_dir().display().to_string().replace('\'', "''"),
-        exe.display().to_string().replace('\'', "''"),
-        exe.display().to_string().replace('\'', "''"),
-    );
-    let status = Command::new("powershell")
-        .args(["-NoProfile", "-Command", &script])
-        .status()
-        .map_err(|error| error.to_string())?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err("No se pudo registrar el desinstalador.".into())
-    }
+    write_uninstall_registry(exe)
 }
 
 fn remove_uninstall_entry() {
-    let _ = Command::new("powershell")
-        .args([
-            "-NoProfile",
-            "-Command",
-            &format!("Remove-Item -Path 'HKCU:\\{UNINSTALL_KEY}' -Recurse -Force -ErrorAction SilentlyContinue"),
-        ])
-        .status();
+    delete_uninstall_key(UNINSTALL_KEY);
 }
 
 fn finish_uninstall_exe() -> PathBuf {
@@ -659,7 +611,7 @@ fn wait_pid() -> Option<u32> {
 }
 
 fn process_alive(pid: u32) -> bool {
-    let output = Command::new("tasklist")
+    let output = hidden_command("tasklist")
         .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
         .output();
     match output {
@@ -672,13 +624,45 @@ fn schedule_delete(dir: &Path, remove_logs: bool) -> Result<(), String> {
     let current = env::current_exe().map_err(|error| error.to_string())?;
     let helper = finish_uninstall_exe();
     fs::copy(&current, &helper).map_err(|error| error.to_string())?;
-    let mut command = Command::new(&helper);
+    let mut command = hidden_command(&helper);
     command.arg("--finish-uninstall");
     command.arg("--wait-pid");
     command.arg(std::process::id().to_string());
     if remove_logs {
         command.arg("--remove-setup-logs");
     }
+    detach_command(&mut command);
+    if command.spawn().is_err() {
+        let mut fallback = Command::new(&helper);
+        fallback.arg("--finish-uninstall");
+        fallback.arg("--wait-pid");
+        fallback.arg(std::process::id().to_string());
+        if remove_logs {
+            fallback.arg("--remove-setup-logs");
+        }
+        hide_console(&mut fallback);
+        fallback.spawn().map_err(|error| error.to_string())?;
+    }
+    let _ = dir;
+    Ok(())
+}
+
+pub(crate) fn hidden_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    let mut command = Command::new(program);
+    hide_console(&mut command);
+    command
+}
+
+fn hide_console(command: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+}
+
+fn detach_command(command: &mut Command) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -693,16 +677,161 @@ fn schedule_delete(dir: &Path, remove_logs: bool) -> Result<(), String> {
                 | CREATE_NO_WINDOW,
         );
     }
-    if command.spawn().is_err() {
-        let mut fallback = Command::new(&helper);
-        fallback.arg("--finish-uninstall");
-        fallback.arg("--wait-pid");
-        fallback.arg(std::process::id().to_string());
-        if remove_logs {
-            fallback.arg("--remove-setup-logs");
-        }
-        fallback.spawn().map_err(|error| error.to_string())?;
+}
+
+fn powershell(script: &str) -> Command {
+    let mut command = hidden_command("powershell.exe");
+    command.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-WindowStyle",
+        "Hidden",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        script,
+    ]);
+    command
+}
+
+fn write_uninstall_registry(exe: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        write_uninstall_registry_windows(exe)
     }
-    let _ = dir;
-    Ok(())
+    #[cfg(not(windows))]
+    {
+        let _ = exe;
+        Ok(())
+    }
+}
+
+fn delete_uninstall_key(subkey: &str) {
+    #[cfg(windows)]
+    {
+        delete_uninstall_key_windows(subkey);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = subkey;
+    }
+}
+
+#[cfg(windows)]
+fn wide(value: &str) -> Vec<u16> {
+    use std::os::windows::ffi::OsStrExt;
+    std::ffi::OsStr::new(value)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect()
+}
+
+#[cfg(windows)]
+fn write_uninstall_registry_windows(exe: &Path) -> Result<(), String> {
+    type Hkey = isize;
+    const HKEY_CURRENT_USER: Hkey = 0x80000001u32 as isize;
+    const KEY_WRITE: u32 = 0x20006;
+    const REG_OPTION_NON_VOLATILE: u32 = 0;
+    const REG_SZ: u32 = 1;
+
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn RegCreateKeyExW(
+            key: Hkey,
+            sub: *const u16,
+            reserved: u32,
+            class: *const u16,
+            options: u32,
+            sam: u32,
+            security: *const u8,
+            result: *mut Hkey,
+            disposition: *mut u32,
+        ) -> i32;
+        fn RegSetValueExW(
+            key: Hkey,
+            name: *const u16,
+            reserved: u32,
+            kind: u32,
+            data: *const u8,
+            len: u32,
+        ) -> i32;
+        fn RegCloseKey(key: Hkey) -> i32;
+    }
+
+    let mut key: Hkey = 0;
+    let sub = wide(UNINSTALL_KEY);
+    // SAFETY: sub is a NUL-terminated UTF-16 path and key is a valid out pointer.
+    let status = unsafe {
+        RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            sub.as_ptr(),
+            0,
+            std::ptr::null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_WRITE,
+            std::ptr::null(),
+            &mut key,
+            std::ptr::null_mut(),
+        )
+    };
+    if status != 0 {
+        return Err("No se pudo registrar el desinstalador.".into());
+    }
+
+    let values = [
+        ("DisplayName", "SunoSync".to_string()),
+        ("DisplayVersion", APP_VERSION.to_string()),
+        ("Publisher", "aarideev".to_string()),
+        ("InstallLocation", install_dir().display().to_string()),
+        ("DisplayIcon", exe.display().to_string()),
+        (
+            "UninstallString",
+            format!("\"{}\" --uninstall", exe.display()),
+        ),
+    ];
+    let mut failed = false;
+    for (name, value) in values {
+        let name = wide(name);
+        let data = wide(&value);
+        // SAFETY: key was opened above, name is NUL-terminated, and data is a UTF-16 buffer.
+        let written = unsafe {
+            let bytes = std::slice::from_raw_parts(data.as_ptr() as *const u8, data.len() * 2);
+            RegSetValueExW(
+                key,
+                name.as_ptr(),
+                0,
+                REG_SZ,
+                bytes.as_ptr(),
+                bytes.len() as u32,
+            )
+        };
+        if written != 0 {
+            failed = true;
+            break;
+        }
+    }
+    // SAFETY: key was opened by RegCreateKeyExW and is closed once.
+    unsafe { RegCloseKey(key) };
+    if failed {
+        Err("No se pudo registrar el desinstalador.".into())
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg(windows)]
+fn delete_uninstall_key_windows(subkey: &str) {
+    type Hkey = isize;
+    const HKEY_CURRENT_USER: Hkey = 0x80000001u32 as isize;
+
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn RegDeleteTreeW(key: Hkey, sub: *const u16) -> i32;
+    }
+
+    let sub = wide(subkey);
+    // SAFETY: sub is a NUL-terminated UTF-16 registry path under HKCU.
+    unsafe {
+        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, sub.as_ptr());
+    }
 }

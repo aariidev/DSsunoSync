@@ -20,6 +20,7 @@ mod timeutil;
 mod track;
 mod updater;
 mod updates;
+mod version;
 
 use bridge::{BridgeConfig, BridgeEvent, run_bridge};
 use clock::PlaybackClock;
@@ -385,7 +386,7 @@ fn open_url(url: &str) -> Result<(), String> {
 }
 
 fn launch_url(url: &str) -> Result<(), String> {
-    std::process::Command::new("cmd")
+    install::hidden_command("cmd")
         .args(["/C", "start", "", url])
         .spawn()
         .map_err(|error| error.to_string())?;
@@ -1072,7 +1073,7 @@ fn open_browser_extensions() -> Result<(), String> {
         "chrome://extensions",
         "edge://extensions",
     ] {
-        if std::process::Command::new("cmd")
+        if install::hidden_command("cmd")
             .args(["/C", "start", "", url])
             .spawn()
             .is_ok()
@@ -1194,18 +1195,7 @@ fn extension_manifest_path() -> PathBuf {
 }
 
 fn parse_version(value: &str) -> Option<(u32, u32, u32)> {
-    let mut parts = value.trim().split('.');
-    let major = parts.next()?.parse().ok()?;
-    let minor = parts.next()?.parse().ok()?;
-    let patch = parts
-        .next()
-        .unwrap_or("0")
-        .chars()
-        .take_while(|ch| ch.is_ascii_digit())
-        .collect::<String>()
-        .parse()
-        .unwrap_or(0);
-    Some((major, minor, patch))
+    crate::version::parse_version(value)
 }
 
 fn extension_version_notice(extension_version: &str, require_version: bool) -> Option<String> {
@@ -1219,7 +1209,7 @@ fn extension_version_notice(extension_version: &str, require_version: bool) -> O
             "No se pudo leer la versión de la extensión. Recárgala desde la página de extensiones del navegador.".into(),
         );
     };
-    let app = parse_version(extension::APP_VERSION).unwrap_or((1, 5, 0));
+    let app = parse_version(extension::APP_VERSION).unwrap_or((1, 5, 1));
     if extension == app {
         return None;
     }
@@ -1356,7 +1346,10 @@ fn preview_notice(
             "Nueva canción de @aarideev",
             "Midnight Neon Pulse (Preview)",
         ),
-        "update" => ("Actualización disponible", "SunoSync 1.5.0"),
+        "update" => (
+            "Actualización disponible",
+            concat!("SunoSync ", env!("CARGO_PKG_VERSION")),
+        ),
         "track" => ("Nueva canción", "Midnight Neon Pulse · aarideev"),
         "discord" => ("Discord", "Rich Presence de prueba"),
         "error" => ("Error de prueba", "Aviso de diagnóstico"),
@@ -2010,6 +2003,9 @@ fn remember_pending_update(pending: &PendingUpdate, package: &updater::UpdatePac
     if package.ready {
         *pending.path.lock().expect("update") = Some(package.installer_path.clone());
         *pending.version.lock().expect("update") = Some(package.version.clone());
+    } else {
+        *pending.path.lock().expect("update") = None;
+        *pending.version.lock().expect("update") = None;
     }
 }
 

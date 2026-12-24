@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 
-const USER_AGENT: &str = "SunoSync/1.5.0 (https://github.com/aariidev/DSsunoSync)";
+const USER_AGENT: &str = crate::version::USER_AGENT;
 const MAX_BODY: usize = 2 * 1024 * 1024;
 const MAX_CACHE: usize = 256;
 

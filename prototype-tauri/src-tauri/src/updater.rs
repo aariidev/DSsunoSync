@@ -7,7 +7,7 @@ use std::{
     path::PathBuf,
 };
 
-const USER_AGENT: &str = "SunoSync/1.5.0 (https://github.com/aariidev/DSsunoSync)";
+const USER_AGENT: &str = crate::version::USER_AGENT;
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -41,7 +41,7 @@ pub async fn download_latest(mut report: impl FnMut(UpdateLog)) -> Result<Update
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    let version = tag.trim_start_matches('v').to_string();
+    let version = tag.trim_start_matches(['v', 'V']).to_string();
     let notes = release
         .get("body")
         .and_then(Value::as_str)
@@ -53,6 +53,28 @@ pub async fn download_latest(mut report: impl FnMut(UpdateLog)) -> Result<Update
         &format!("Publicación encontrada: {tag}"),
         &format!("Etiqueta remota {tag}."),
     );
+    if !crate::version::is_newer(&version, crate::version::APP_VERSION) {
+        log(
+            &mut report,
+            100,
+            "SunoSync ya está actualizado.",
+            &format!(
+                "La copia instalada es {}. No hay una versión más nueva.",
+                crate::version::APP_VERSION
+            ),
+        );
+        return Ok(UpdatePackage {
+            version: crate::version::APP_VERSION.into(),
+            installer_path: String::new(),
+            sha256: String::new(),
+            notes,
+            ready: false,
+            message: format!(
+                "SunoSync {} ya está actualizado.",
+                crate::version::APP_VERSION
+            ),
+        });
+    }
 
     let assets = release
         .get("assets")
@@ -143,6 +165,13 @@ pub async fn download_latest(mut report: impl FnMut(UpdateLog)) -> Result<Update
 }
 
 async fn latest_release() -> Result<Value, String> {
+    match latest_release_api().await {
+        Ok(value) => Ok(value),
+        Err(_) => latest_release_from_feed().await,
+    }
+}
+
+async fn latest_release_api() -> Result<Value, String> {
     let client = client()?;
     let response = client
         .get("https://api.github.com/repos/aariidev/DSsunoSync/releases/latest")
@@ -157,6 +186,56 @@ async fn latest_release() -> Result<Value, String> {
     }
     let text = response.text().await.map_err(|error| error.to_string())?;
     serde_json::from_str(&text).map_err(|error| error.to_string())
+}
+
+async fn latest_release_from_feed() -> Result<Value, String> {
+    let client = client()?;
+    let text = client
+        .get("https://github.com/aariidev/DSsunoSync/releases.atom")
+        .send()
+        .await
+        .map_err(|error| error.to_string())?
+        .text()
+        .await
+        .map_err(|error| error.to_string())?;
+    let entry = text
+        .split("<entry>")
+        .nth(1)
+        .ok_or_else(|| "No hay una versión publicada.".to_string())?;
+    let title = entry
+        .split("<title>")
+        .nth(1)
+        .and_then(|value| value.split("</title>").next())
+        .unwrap_or("")
+        .trim();
+    let tag = title
+        .split_whitespace()
+        .find(|part| {
+            part.starts_with('v') || part.chars().next().is_some_and(|ch| ch.is_ascii_digit())
+        })
+        .unwrap_or(title);
+    let version = tag.trim_start_matches(['v', 'V']);
+    if version.is_empty() {
+        return Err("No se pudo leer la última versión publicada.".into());
+    }
+    let setup = format!("ArideevSunoPresence-Setup-x64-{version}.exe");
+    let download = format!(
+        "https://github.com/aariidev/DSsunoSync/releases/download/v{version}/{setup}"
+    );
+    Ok(serde_json::json!({
+        "tag_name": format!("v{version}"),
+        "body": title,
+        "assets": [
+            {
+                "name": setup,
+                "browser_download_url": download
+            },
+            {
+                "name": format!("{setup}.sha256"),
+                "browser_download_url": format!("{download}.sha256")
+            }
+        ]
+    }))
 }
 
 async fn download_file(
@@ -255,6 +334,8 @@ fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .redirect(reqwest::redirect::Policy::limited(5))
+        .connect_timeout(std::time::Duration::from_secs(6))
+        .timeout(std::time::Duration::from_secs(30))
         .build()
         .map_err(|error| error.to_string())
 }

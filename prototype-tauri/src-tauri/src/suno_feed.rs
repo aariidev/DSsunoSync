@@ -5,7 +5,7 @@ use std::fs;
 
 const PROFILE_API: &str = "https://studio-api.prod.suno.com/api/profiles/aarideev?page=1&playlists_sort_by=created_at&clips_sort_by=created_at";
 const PROFILE_PAGE: &str = "https://suno.com/@aarideev";
-const USER_AGENT: &str = "SunoSync/1.5.0 (https://github.com/aariidev/DSsunoSync)";
+const USER_AGENT: &str = crate::version::USER_AGENT;
 const MAX_TRACKS: usize = 20;
 const MAX_SEEN: usize = 400;
 

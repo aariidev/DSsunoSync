@@ -457,9 +457,9 @@ button, img { font: inherit; }
 }
 
 .live-label, .track-style, .lyrics-live { color: var(--accent-strong); font-size: 12px; }
-.track-title { margin-top: 10px; font-size: 32px; font-weight: 680; cursor: pointer; }
+.track-title { margin-top: 10px; font-size: 32px; font-weight: 680; cursor: pointer; overflow-wrap: anywhere; }
 .cover { cursor: pointer; }
-.track-artist { margin-top: 6px; font-size: 16px; color: #d3ced8; }
+.track-artist { margin-top: 6px; font-size: 16px; color: var(--muted); overflow-wrap: anywhere; }
 .track-album { margin-top: 8px; }
 .track-style { margin-top: 8px; }
 .empty-open { margin-top: 14px; }
@@ -484,7 +484,7 @@ button, img { font: inherit; }
 
 .lyrics-live { display: flex; align-items: center; gap: 8px; }
 
-.lyric-prev, .lyric-next, .lyric-current { margin: 0; }
+.lyric-prev, .lyric-next, .lyric-current { margin: 0; overflow-wrap: anywhere; }
 .lyric-prev, .lyric-next { color: var(--faint); font-weight: 650; min-height: 1.3em; }
 .lyric-prev { margin-top: 12px; }
 .lyric-current {
@@ -498,10 +498,10 @@ button, img { font: inherit; }
 
 .lyric-current .word {
   display: inline;
-  color: #cfc8d8;
+  color: var(--muted);
   transition: color 120ms var(--ease-out);
 }
-.lyric-current .word.is-sung { color: #fbf8ff; }
+.lyric-current .word.is-sung { color: var(--text); }
 .lyric-current .word.is-active { color: var(--accent-strong); }
 .lyric-current.is-note {
   color: var(--accent-strong);
@@ -683,6 +683,7 @@ button, img { font: inherit; }
 }
 
 .history-open {
+  appearance: none;
   display: grid;
   grid-template-columns: 48px 1fr auto;
   gap: 12px;
@@ -692,12 +693,20 @@ button, img { font: inherit; }
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--glass-strong);
-  color: inherit;
+  color: var(--text);
+  font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.about-open { grid-template-columns: 1fr; }
+.about-open {
+  grid-template-columns: 1fr;
+  min-height: 52px;
+  padding: 10px 14px;
+}
+.about-open strong { color: var(--text); font-size: 15px; }
+.about-open small { color: var(--muted); }
+.about-list { margin-top: 12px; }
 
 .history-open img {
   width: 48px;

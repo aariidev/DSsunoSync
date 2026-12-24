@@ -27,7 +27,7 @@ function applySnapshot(snapshot) {
   els.mode.textContent = mode === "bar" ? "Barra" : mode === "card" ? "Tarjeta" : "Isla";
   const privateMode = snapshot.privateMode && snapshot.hasTrack;
   const line = snapshot.currentLyric
-    || (snapshot.isSample ? "♪" : "")
+    || (snapshot.hasTrack ? "♪" : "")
     || snapshot.lyricsStatus
     || "La letra aparecerá aquí";
   els.line.textContent = privateMode ? "Canción de Suno" : line;

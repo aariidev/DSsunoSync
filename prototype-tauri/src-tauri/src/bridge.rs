@@ -134,7 +134,7 @@ async fn handle_client(
         let body = serde_json::json!({
             "ok": true,
             "service": "SunoSync by aarideev",
-            "version": "1.5.0",
+            "version": crate::version::APP_VERSION,
             "theme": config
                 .theme
                 .lock()

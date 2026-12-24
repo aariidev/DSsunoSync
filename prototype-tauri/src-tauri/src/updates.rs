@@ -31,27 +31,28 @@ pub struct RepoCard {
     pub url: String,
 }
 
-const USER_AGENT: &str = "SunoSync/1.5.0 (https://github.com/aariidev/DSsunoSync)";
+const USER_AGENT: &str = crate::version::USER_AGENT;
 
 pub async fn check_updates() -> UpdateStatus {
     match fetch_latest().await {
         Ok((tag, notes, page, source)) => {
-            let latest = tag.trim_start_matches('v').to_string();
+            let latest = tag.trim_start_matches(['v', 'V']).to_string();
+            let current = crate::version::APP_VERSION;
             UpdateStatus {
-                current: "1.5.0".into(),
+                current: current.into(),
                 latest: tag,
                 notes,
                 page_url: page,
                 source,
-                message: if latest == "1.5.0" {
-                    "SunoSync 1.5.0 ya es la versión publicada.".into()
+                message: if !crate::version::is_newer(&latest, current) {
+                    format!("SunoSync {current} ya es la versión publicada.")
                 } else {
-                    format!("La última versión publicada es {latest}. Esta copia es 1.5.0.")
+                    format!("La última versión publicada es {latest}. Esta copia es {current}.")
                 },
             }
         }
         Err(message) => UpdateStatus {
-            current: "1.5.0".into(),
+            current: crate::version::APP_VERSION.into(),
             latest: String::new(),
             notes: String::new(),
             page_url: "https://github.com/aariidev/DSsunoSync/releases".into(),
@@ -77,8 +78,10 @@ pub async fn recent_notes() -> Vec<ReleaseNote> {
 
 pub async fn about_repos() -> Vec<RepoCard> {
     if let Ok(repos) = fetch_repos_api().await {
-        save_repo_cache(&repos);
-        return repos;
+        if !repos.is_empty() {
+            save_repo_cache(&repos);
+            return repos;
+        }
     }
     if let Ok(repos) = fetch_repos_page().await {
         if !repos.is_empty() {
@@ -186,19 +189,34 @@ async fn fetch_repos_api() -> Result<Vec<RepoCard>, String> {
             .and_then(Value::as_str)
             .unwrap_or("https://github.com/aariidev")
             .to_string();
-        let version_label = latest_release_label(&name).await;
         repos.push(RepoCard {
             name,
-            version_label,
+            version_label: String::new(),
             url,
         });
     }
-    Ok(repos)
+    Ok(fill_release_labels(repos).await)
 }
 
 async fn fetch_repos_page() -> Result<Vec<RepoCard>, String> {
     let text = get_text("https://github.com/aariidev?tab=repositories").await?;
     let mut repos = Vec::new();
+    for name in repo_names_from_page(&text) {
+        repos.push(RepoCard {
+            url: format!("https://github.com/aariidev/{name}"),
+            name,
+            version_label: String::new(),
+        });
+    }
+    if repos.is_empty() {
+        Err("No se pudo leer la lista pública de repositorios.".into())
+    } else {
+        Ok(fill_release_labels(repos).await)
+    }
+}
+
+fn repo_names_from_page(text: &str) -> Vec<String> {
+    let mut names = Vec::new();
     for part in text.split("itemprop=\"name codeRepository\"") {
         let Some(name) = part
             .split('>')
@@ -208,21 +226,49 @@ async fn fetch_repos_page() -> Result<Vec<RepoCard>, String> {
             continue;
         };
         let name = name.trim().to_string();
-        if name.is_empty() || repos.iter().any(|repo: &RepoCard| repo.name == name) {
-            continue;
+        if !name.is_empty() && !names.iter().any(|existing| existing == &name) {
+            names.push(name);
         }
-        let version_label = latest_release_label(&name).await;
-        repos.push(RepoCard {
-            url: format!("https://github.com/aariidev/{name}"),
-            name,
+    }
+    if names.is_empty() {
+        for part in text.split("href=\"/aariidev/") {
+            let name = part
+                .split(['"', '/', '?', '#'])
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if name.is_empty()
+                || name.contains('.')
+                || names.iter().any(|existing| existing == &name)
+            {
+                continue;
+            }
+            names.push(name);
+        }
+    }
+    names
+}
+
+async fn fill_release_labels(repos: Vec<RepoCard>) -> Vec<RepoCard> {
+    let mut tasks = Vec::new();
+    for repo in &repos {
+        let name = repo.name.clone();
+        tasks.push(tokio::spawn(
+            async move { latest_release_label(&name).await },
+        ));
+    }
+    let mut filled = Vec::new();
+    for (repo, task) in repos.into_iter().zip(tasks) {
+        let version_label = task
+            .await
+            .unwrap_or_else(|_| "Esta no tiene una versión publicada, jo".into());
+        filled.push(RepoCard {
             version_label,
+            ..repo
         });
     }
-    if repos.is_empty() {
-        Err("No se pudo leer la lista pública de repositorios.".into())
-    } else {
-        Ok(repos)
-    }
+    filled
 }
 
 async fn latest_release_label(repo: &str) -> String {
@@ -269,13 +315,18 @@ async fn get_json(url: &str) -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|error| error.to_string())
 }
 
-async fn get_text(url: &str) -> Result<String, String> {
-    let client = reqwest::Client::builder()
+fn github_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .redirect(reqwest::redirect::Policy::limited(5))
+        .connect_timeout(std::time::Duration::from_secs(6))
+        .timeout(std::time::Duration::from_secs(12))
         .build()
-        .map_err(|error| error.to_string())?;
-    let response = client
+        .map_err(|error| error.to_string())
+}
+
+async fn get_text(url: &str) -> Result<String, String> {
+    let response = github_client()?
         .get(url)
         .send()
         .await
@@ -290,12 +341,7 @@ async fn get_text(url: &str) -> Result<String, String> {
 }
 
 async fn get_final_url(url: &str) -> Result<String, String> {
-    let client = reqwest::Client::builder()
-        .user_agent(USER_AGENT)
-        .redirect(reqwest::redirect::Policy::limited(5))
-        .build()
-        .map_err(|error| error.to_string())?;
-    let response = client
+    let response = github_client()?
         .get(url)
         .send()
         .await

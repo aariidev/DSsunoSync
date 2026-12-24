@@ -4,7 +4,7 @@ import { convertText, createCodeTemplate, describeText, drawQr, makeCodeIdentifi
 import { isRgbTheme, startRgbCycle, stopRgbCycle } from "./rgb.js";
 import { iconMarkup, paintIcons } from "./icons.js";
 
-const APP_VERSION = "1.5.0";
+const APP_VERSION = "1.5.1";
 const VIEWS = ["home", "player", "history", "notices", "themes", "status", "more", "projects", "tools", "developer", "settings"];
 
 const COMMANDS = [
@@ -114,6 +114,7 @@ const els = {
   notesList: document.querySelector("#notes-list"),
   loadAbout: document.querySelector("#load-about"),
   aboutList: document.querySelector("#about-list"),
+  aboutStatus: document.querySelector("#about-status"),
   replayOnboarding: document.querySelector("#replay-onboarding"),
   settingFloat: document.querySelector("#setting-float"),
   settingCompact: document.querySelector("#setting-compact"),
@@ -1469,21 +1470,32 @@ function bindUi() {
   els.openReleases.addEventListener("click", () => invoke("open_external", { url: "https://github.com/aariidev/DSsunoSync/releases" }));
   els.loadAbout.addEventListener("click", async () => {
     els.loadAbout.disabled = true;
+    if (els.aboutStatus) {
+      els.aboutStatus.hidden = false;
+      els.aboutStatus.textContent = "Cargando repositorios…";
+    }
     try {
       const repos = await invoke("load_about_repos");
+      const items = Array.isArray(repos) ? repos : [];
       els.aboutList.replaceChildren(
-        ...(repos || []).map((repo) => {
+        ...items.map((repo) => {
           const row = document.createElement("li");
           const button = document.createElement("button");
           button.type = "button";
           button.className = "history-open about-open";
-          button.innerHTML = `<span><strong>${escapeHtml(repo.name)}</strong><small>${escapeHtml(repo.versionLabel)}</small></span>`;
+          button.innerHTML = `<span><strong>${escapeHtml(repo.name)}</strong><small>${escapeHtml(repo.versionLabel || "")}</small></span>`;
           button.addEventListener("click", () => invoke("open_external", { url: repo.url }));
           row.append(button);
           return row;
         }),
       );
+      if (els.aboutStatus) {
+        els.aboutStatus.textContent = items.length
+          ? `${items.length} ${items.length === 1 ? "repositorio público" : "repositorios públicos"}.`
+          : "No se encontraron repositorios públicos.";
+      }
     } catch {
+      if (els.aboutStatus) els.aboutStatus.textContent = "No se pudieron cargar los repositorios.";
       showSnackbar("No se pudieron cargar los repositorios");
     }
     els.loadAbout.disabled = false;

@@ -204,7 +204,7 @@
     if (/\/(sound|sounds|sample|samples)\//i.test(location.pathname)) return true;
     const roots = playerRoot && playerRoot !== document ? [playerRoot, document] : [document];
     for (const root of roots) {
-      const nodes = root.querySelectorAll?.("[data-testid*='sound'], [data-testid*='sample'], [aria-label*='Sound'], [aria-label*='Sample']") || [];
+      const nodes = root.querySelectorAll?.("[data-testid='sound'], [data-testid='sample'], [data-testid*='sound-badge'], [data-testid*='sample-badge'], [aria-label='Sound' i], [aria-label='Sample' i], [aria-label='Sounds' i]") || [];
       if (nodes.length) return true;
     }
     return false;
