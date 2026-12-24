@@ -1,0 +1,27 @@
+<Window x:Class="ArideevSunoPresence.FloatingLyricsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Letras flotantes" Width="520" Height="92"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize"
+        MouseLeftButtonDown="Window_MouseLeftButtonDown">
+    <Border x:Name="Shell" Background="#E6121018" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1.2" CornerRadius="18" Padding="14,10">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock x:Name="ModeText" Text="Isla" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="10" FontWeight="Bold"/>
+                <TextBlock x:Name="LyricText" Text="La letra aparecerá aquí" Foreground="#F7F4FA" FontSize="19" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
+                <TextBlock x:Name="NextText" Text="" Foreground="#9A95A8" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="Forma" Click="CycleMode_Click" Padding="8,4" Margin="0,0,6,0" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}"/>
+                <Button x:Name="LockButton" Content="Bloquear" Click="Lock_Click" Padding="8,4" Margin="0,0,6,0" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}"/>
+                <Button x:Name="ClickThroughButton" Content="Clics" Click="ClickThrough_Click" Padding="8,4" Margin="0,0,6,0" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}"/>
+                <Button Content="×" Click="Close_Click" Width="28" Height="28" Padding="0" Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}"/>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

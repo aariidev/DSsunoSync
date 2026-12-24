@@ -6,6 +6,8 @@ public sealed class TrackInfo
     public string Title { get; set; } = "Canción desconocida";
     public string Artist { get; set; } = "Artista desconocido";
     public string Album { get; set; } = "";
+    public string Style { get; set; } = "";
+    public string ArtistHandle { get; set; } = "";
     public string? CoverUrl { get; set; }
     public string? TrackId { get; set; }
     public string? SourceId { get; set; }
@@ -30,7 +32,7 @@ public sealed class TrackInfo
     public int PlayingMediaCount { get; set; }
     public string DiagnosticMessage { get; set; } = "";
 
-    public string Fingerprint => string.Join("|", TrackId ?? "", Title, Artist, Album, CoverUrl ?? "", IsPlaying);
+    public string Fingerprint => string.Join("|", TrackId ?? "", Title, Artist, Album, Style, CoverUrl ?? "", IsPlaying);
 
     public TrackInfo Sanitized()
     {
@@ -51,6 +53,8 @@ public sealed class TrackInfo
             Title = Clean(Title, 120, "Canción desconocida"),
             Artist = Clean(Artist, 100, "Artista desconocido"),
             Album = Clean(Album, 100, ""),
+            Style = Clean(Style, 100, ""),
+            ArtistHandle = CleanHandle(ArtistHandle),
             CoverUrl = cover,
             TrackId = Clean(TrackId, 300, ""),
             SourceId = Clean(SourceId, 64, "unknown"),
@@ -89,6 +93,13 @@ public sealed class TrackInfo
                 || uri.Host.EndsWith(".suno.com", StringComparison.OrdinalIgnoreCase)))
             return uri.ToString();
         return null;
+    }
+
+    private static string CleanHandle(string? value)
+    {
+        var result = (value ?? "").Trim().TrimStart('@');
+        if (result.Length is < 1 or > 64) return "";
+        return result.All(ch => char.IsLetterOrDigit(ch) || ch is '_' or '-' or '.') ? result : "";
     }
 
     private static string CleanIdentifier(string? value)

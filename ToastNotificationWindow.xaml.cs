@@ -113,11 +113,11 @@ public partial class ToastNotificationWindow : Window
 
         var fade = new DoubleAnimation(AnimatedRoot.Opacity, 0, TimeSpan.FromMilliseconds(180))
         {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+            EasingFunction = Motion.EaseOut
         };
-        var slide = new DoubleAnimation(EntryTransform.X, 36, TimeSpan.FromMilliseconds(200))
+        var slide = new DoubleAnimation(EntryTransform.X, 36, TimeSpan.FromMilliseconds(160))
         {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+            EasingFunction = Motion.EaseOut
         };
         fade.Completed += (_, _) => FinishClose();
         AnimatedRoot.BeginAnimation(OpacityProperty, fade);
@@ -194,13 +194,13 @@ public partial class ToastNotificationWindow : Window
         }
 
         Opacity = 1;
-        AnimatedRoot.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(240))
+        AnimatedRoot.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220))
         {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            EasingFunction = Motion.EaseOut
         });
-        EntryTransform.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(42, 0, TimeSpan.FromMilliseconds(320))
+        EntryTransform.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(28, 0, TimeSpan.FromMilliseconds(240))
         {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            EasingFunction = Motion.EaseOut
         });
     }
 

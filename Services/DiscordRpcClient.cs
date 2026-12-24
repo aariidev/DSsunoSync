@@ -28,19 +28,24 @@ public sealed class DiscordRpcClient : IAsyncDisposable
     public Task ConnectAsync(string appId, CancellationToken cancellationToken = default) =>
         EnsureConnectedAsync(appId, cancellationToken);
 
-    public async Task SetActivityAsync(string appId, TrackInfo track, DateTimeOffset? playbackStartedAt, CancellationToken cancellationToken = default, PresenceTemplates? templates = null)
+    public async Task SetActivityAsync(string appId, TrackInfo track, DateTimeOffset? playbackStartedAt, CancellationToken cancellationToken = default, PresenceTemplates? templates = null, PresencePublishOptions? options = null)
     {
         await EnsureConnectedAsync(appId, cancellationToken).ConfigureAwait(false);
         var activeTemplates = (templates ?? new PresenceTemplates()).Sanitized();
+        var publish = options ?? new PresencePublishOptions();
         var detailsTemplate = track.IsPlaying ? activeTemplates.PlayingDetails : activeTemplates.PausedDetails;
         var stateTemplate = track.IsPlaying ? activeTemplates.PlayingState : activeTemplates.PausedState;
+        var details = publish.PrivateMode ? "Escuchando en Suno" : FormatTemplate(detailsTemplate, track);
+        var state = publish.PrivateMode
+            ? "Modo privado"
+            : AppendStyle(FormatTemplate(stateTemplate, track), track.Style);
 
         var activity = new Dictionary<string, object?>
         {
             ["name"] = "Suno",
             ["type"] = 2,
-            ["details"] = FormatTemplate(detailsTemplate, track),
-            ["state"] = FormatTemplate(stateTemplate, track),
+            ["details"] = details,
+            ["state"] = state,
             ["assets"] = BuildAssets(track)
         };
 
@@ -54,8 +59,19 @@ public sealed class DiscordRpcClient : IAsyncDisposable
         }
 
         var targetUrl = track.PageUrl is { Length: > 0 } ? track.PageUrl : "https://suno.com";
+        var buttons = new List<Dictionary<string, string>>();
         if (targetUrl.Length <= 512)
-            activity["buttons"] = new[] { new Dictionary<string, string> { ["label"] = "Escuchar en Suno", ["url"] = targetUrl } };
+            buttons.Add(new Dictionary<string, string> { ["label"] = "Escuchar en Suno", ["url"] = targetUrl });
+        if (publish.SecondButton)
+        {
+            var profileUrl = string.IsNullOrWhiteSpace(track.ArtistHandle)
+                ? "https://suno.com"
+                : $"https://suno.com/@{track.ArtistHandle}";
+            if (profileUrl.Length <= 512 && !string.Equals(profileUrl, targetUrl, StringComparison.OrdinalIgnoreCase))
+                buttons.Add(new Dictionary<string, string> { ["label"] = "Ver perfil", ["url"] = profileUrl });
+        }
+        if (buttons.Count > 0)
+            activity["buttons"] = buttons.Take(2).ToArray();
 
         await SendCommandAndWaitAsync("SET_ACTIVITY",
             new Dictionary<string, object?> { ["pid"] = Environment.ProcessId, ["activity"] = activity },
@@ -75,6 +91,13 @@ public sealed class DiscordRpcClient : IAsyncDisposable
         return Limit(state, 128);
     }
 
+    private static string AppendStyle(string state, string style)
+    {
+        if (string.IsNullOrWhiteSpace(style)) return state;
+        var combined = string.IsNullOrWhiteSpace(state) ? style : $"{state} · {style}";
+        return Limit(combined, 128);
+    }
+
     public async Task ClearActivityAsync(string appId, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(appId)) return;
@@ -87,10 +110,14 @@ public sealed class DiscordRpcClient : IAsyncDisposable
     private static Dictionary<string, object?> BuildAssets(TrackInfo track)
     {
         var assets = new Dictionary<string, object?>();
-        if (!string.IsNullOrWhiteSpace(track.Album)
+        if (!track.IsPlaying)
+            assets["large_text"] = "En pausa";
+        else if (!string.IsNullOrWhiteSpace(track.Album)
             && !string.Equals(track.Album, track.Title, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(track.Album, track.Artist, StringComparison.OrdinalIgnoreCase))
             assets["large_text"] = Limit(track.Album, 128);
+        else if (!string.IsNullOrWhiteSpace(track.Style))
+            assets["large_text"] = Limit(track.Style, 128);
         // Discord accepts publicly reachable external HTTPS images for large_image.
         // Keep within a conservative URL length; an overlong CDN signature should not
         // prevent the text activity itself from being published.

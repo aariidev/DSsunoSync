@@ -8,6 +8,7 @@ public sealed class PresenceCoordinator : IAsyncDisposable
     private TrackInfo? _latest;
     private string _appId = "";
     private PresenceTemplates _templates = new();
+    private PresencePublishOptions _options = new();
     private DateTimeOffset? _startedAt;
     private DateTimeOffset _lastSentAt = DateTimeOffset.MinValue;
     private DateTimeOffset _lastPositionAt = DateTimeOffset.MinValue;
@@ -45,7 +46,8 @@ public sealed class PresenceCoordinator : IAsyncDisposable
         string appId,
         bool enabled,
         PresenceTemplates? templates = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        PresencePublishOptions? options = null)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -66,6 +68,7 @@ public sealed class PresenceCoordinator : IAsyncDisposable
 
             _appId = requestedAppId;
             _templates = (templates ?? new PresenceTemplates()).Sanitized();
+            _options = (options ?? _options).Sanitized();
 
             if (!enabled || !IsValidId(_appId))
             {
@@ -105,13 +108,15 @@ public sealed class PresenceCoordinator : IAsyncDisposable
         string appId,
         bool enabled,
         PresenceTemplates? templates = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        PresencePublishOptions? options = null)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             _appId = appId.Trim();
             _templates = (templates ?? new PresenceTemplates()).Sanitized();
+            if (options is not null) _options = options.Sanitized();
             var track = incoming.Sanitized();
 
             if (!track.HasTrack)
@@ -338,7 +343,8 @@ public sealed class PresenceCoordinator : IAsyncDisposable
                 _latest,
                 _startedAt,
                 cancellationToken,
-                _templates).ConfigureAwait(false);
+                _templates,
+                _options).ConfigureAwait(false);
             _lastSentAt = DateTimeOffset.UtcNow;
             _lastFingerprint = _latest.Fingerprint;
             StatusChanged?.Invoke("Rich Presence actualizado");

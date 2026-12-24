@@ -14,6 +14,7 @@ namespace ArideevSunoPresence;
 public sealed class LocalBridge : IDisposable
 {
     private const int MaxBodyBytes = 32 * 1024;
+    private const int MaxLyricsBodyBytes = 512 * 1024;
     private const int MaxHeaderBytes = 16 * 1024;
     private static readonly TimeSpan ClientRequestTimeout = TimeSpan.FromSeconds(8);
     private readonly TcpListener _listener;
@@ -21,10 +22,17 @@ public sealed class LocalBridge : IDisposable
     private readonly SemaphoreSlim _clientSlots = new(8, 8);
     private readonly byte[] _bridgeToken;
     private readonly Action<TrackInfo> _onTrack;
+    private readonly Action<string, string>? _onAlignedLyrics;
     private readonly Action<string>? _onError;
     private readonly Func<string> _getTheme;
 
-    public LocalBridge(int port, string bridgeToken, Action<TrackInfo> onTrack, Action<string>? onError = null, Func<string>? getTheme = null)
+    public LocalBridge(
+        int port,
+        string bridgeToken,
+        Action<TrackInfo> onTrack,
+        Action<string>? onError = null,
+        Func<string>? getTheme = null,
+        Action<string, string>? onAlignedLyrics = null)
     {
         ArgumentNullException.ThrowIfNull(bridgeToken);
         if (bridgeToken.Length != 64 || !bridgeToken.All(Uri.IsHexDigit))
@@ -32,6 +40,7 @@ public sealed class LocalBridge : IDisposable
 
         _bridgeToken = Encoding.ASCII.GetBytes(bridgeToken);
         _onTrack = onTrack;
+        _onAlignedLyrics = onAlignedLyrics;
         _onError = onError;
         _getTheme = getTheme ?? (() => "rose");
         _listener = new TcpListener(IPAddress.Loopback, port);
@@ -157,7 +166,8 @@ public sealed class LocalBridge : IDisposable
                     return;
                 }
 
-                if (method != "POST" || path != "/track")
+                var lyricsRequest = method == "POST" && path == "/lyrics";
+                if (method != "POST" || (path != "/track" && !lyricsRequest))
                 {
                     _onError?.Invoke($"Puente local: ruta no reconocida ({method} {path}).");
                     await WriteResponseAsync(stream, 404, "Not Found", "", corsHeaders, requestToken).ConfigureAwait(false);
@@ -170,9 +180,10 @@ public sealed class LocalBridge : IDisposable
                     await WriteResponseAsync(stream, 415, "Unsupported Media Type", "", corsHeaders, requestToken).ConfigureAwait(false);
                     return;
                 }
+                var maxBody = lyricsRequest ? MaxLyricsBodyBytes : MaxBodyBytes;
                 if (!headers.TryGetValue("Content-Length", out var contentLengthText)
                     || !int.TryParse(contentLengthText, out var contentLength)
-                    || contentLength < 0 || contentLength > MaxBodyBytes)
+                    || contentLength < 0 || contentLength > maxBody)
                 {
                     _onError?.Invoke("Puente local: tamaño del mensaje no válido.");
                     await WriteResponseAsync(stream, 413, "Payload Too Large", "", corsHeaders, requestToken).ConfigureAwait(false);
@@ -180,6 +191,19 @@ public sealed class LocalBridge : IDisposable
                 }
 
                 var body = await ReadBodyAsync(stream, contentLength, requestHead.Value.InitialBody, requestToken).ConfigureAwait(false);
+                if (lyricsRequest)
+                {
+                    if (!TryReadAlignedLyrics(Encoding.UTF8.GetString(body), out var audioId, out var lyricsJson))
+                    {
+                        await WriteResponseAsync(stream, 400, "Bad Request", "", corsHeaders, requestToken).ConfigureAwait(false);
+                        return;
+                    }
+
+                    _onAlignedLyrics?.Invoke(audioId, lyricsJson);
+                    await WriteResponseAsync(stream, 200, "OK", "{\"ok\":true}", corsHeaders, requestToken).ConfigureAwait(false);
+                    return;
+                }
+
                 var track = JsonSerializer.Deserialize<TrackInfo>(body, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                 if (track is null)
                 {
@@ -192,6 +216,38 @@ public sealed class LocalBridge : IDisposable
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { _onError?.Invoke(ex.Message); }
+        }
+    }
+
+    private static bool TryReadAlignedLyrics(string body, out string audioId, out string lyricsJson)
+    {
+        audioId = "";
+        lyricsJson = "";
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            if (document.RootElement.ValueKind != JsonValueKind.Object) return false;
+            if (!document.RootElement.TryGetProperty("audioId", out var idElement)
+                || idElement.ValueKind != JsonValueKind.String)
+                return false;
+            audioId = idElement.GetString()?.Trim() ?? "";
+            if (!SunoApiLyricsService.IsValidIdentifier(audioId)) return false;
+            if (document.RootElement.TryGetProperty("status", out var statusElement)
+                && statusElement.ValueKind == JsonValueKind.String
+                && string.Equals(statusElement.GetString(), "login", StringComparison.OrdinalIgnoreCase))
+            {
+                lyricsJson = "{\"status\":\"login\"}";
+                return true;
+            }
+            if (!document.RootElement.TryGetProperty("payload", out var payload)
+                || payload.ValueKind != JsonValueKind.Object)
+                return false;
+            lyricsJson = payload.GetRawText();
+            return lyricsJson.Length > 2;
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 

@@ -357,7 +357,9 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}"
+                                RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Border.RenderTransform>
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -367,6 +369,18 @@
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Surface" Property="Background" Value="#352B3E"/>
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard><Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.98" Duration="0:0:0.09"/>
+                                        <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.98" Duration="0:0:0.09"/>
+                                    </Storyboard></BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard><Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.12"/>
+                                        <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.12"/>
+                                    </Storyboard></BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.5"/>
@@ -430,6 +444,18 @@
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="TileSurface" Property="Background" Value="#262033"/>
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard><Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleX" To="0.985" Duration="0:0:0.09"/>
+                                        <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleY" To="0.985" Duration="0:0:0.09"/>
+                                    </Storyboard></BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard><Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
+                                        <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
+                                    </Storyboard></BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="TileSurface" Property="Opacity" Value="0.5"/>
@@ -454,14 +480,18 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
                         <Border x:Name="NavSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12" Padding="{TemplateBinding Padding}">
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12" Padding="{TemplateBinding Padding}"
+                                RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Border.RenderTransform>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="3"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <Border x:Name="NavAccentBar" Width="3" Height="20" CornerRadius="2" Background="{DynamicResource ThemeAccentStrongBrush}"
-                                        VerticalAlignment="Center" HorizontalAlignment="Left" Opacity="0"/>
+                                <Border x:Name="NavAccentBar" Width="3" Height="18" CornerRadius="2" Background="{DynamicResource ThemeAccentStrongBrush}"
+                                        VerticalAlignment="Center" HorizontalAlignment="Left" Opacity="0" RenderTransformOrigin="0.5,0.5">
+                                    <Border.RenderTransform><ScaleTransform ScaleX="1" ScaleY="0.4"/></Border.RenderTransform>
+                                </Border>
                                 <ContentPresenter Grid.Column="1" Margin="10,0,2,0" VerticalAlignment="Center"/>
                             </Grid>
                         </Border>
@@ -469,10 +499,36 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="NavSurface" Property="Background" Value="#1D1A27"/>
                             </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard><Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="NavSurface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.985" Duration="0:0:0.09"/>
+                                        <DoubleAnimation Storyboard.TargetName="NavSurface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.985" Duration="0:0:0.09"/>
+                                    </Storyboard></BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard><Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="NavSurface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.12"/>
+                                        <DoubleAnimation Storyboard.TargetName="NavSurface" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.12"/>
+                                    </Storyboard></BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="NavSurface" Property="Background" Value="#2A2133"/>
                                 <Setter TargetName="NavSurface" Property="BorderBrush" Value="#5C4662"/>
                                 <Setter TargetName="NavAccentBar" Property="Opacity" Value="1"/>
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard><Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="NavAccentBar" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14"/>
+                                        <DoubleAnimation Storyboard.TargetName="NavAccentBar" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.16"/>
+                                    </Storyboard></BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard><Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="NavAccentBar" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.1"/>
+                                        <DoubleAnimation Storyboard.TargetName="NavAccentBar" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.4" Duration="0:0:0.1"/>
+                                    </Storyboard></BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="NavSurface" Property="Opacity" Value="0.5"/>
@@ -773,7 +829,41 @@
             </Grid>
         </Border>
 
-        <Grid Grid.Row="1" Margin="38,18,38,12" ClipToBounds="True">
+        <Grid Grid.Row="1" Margin="12,18,18,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="86"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border x:Name="AppNavRail" Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="18" Padding="8,12">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Bottom">
+                        <Button Style="{StaticResource DrawerSubtleButtonStyle}" Tag="Settings" Click="AppNav_Click" ToolTip="Configuración" Padding="6,8" Margin="0,6,0,0">
+                            <Path Data="{StaticResource IconSettings}" Style="{StaticResource IconPathStyle}" Width="18" Height="18" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center"/>
+                        </Button>
+                    </StackPanel>
+                    <StackPanel>
+                        <Button Style="{StaticResource DrawerSubtleButtonStyle}" Tag="HomePlayer" Click="AppNav_Click" ToolTip="Inicio" Padding="6,8" Margin="0,0,0,6">
+                            <Path Data="{StaticResource IconMusicNote}" Style="{StaticResource IconPathStyle}" Width="18" Height="18" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center"/>
+                        </Button>
+                        <Button Style="{StaticResource DrawerSubtleButtonStyle}" Tag="Player" Click="AppNav_Click" ToolTip="Reproductor" Padding="6,8" Margin="0,0,0,6">
+                            <Path Data="{StaticResource IconWaveform}" Style="{StaticResource IconPathStyle}" Width="18" Height="18" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center"/>
+                        </Button>
+                        <Button Style="{StaticResource DrawerSubtleButtonStyle}" Tag="Themes" Click="AppNav_Click" ToolTip="Temas" Padding="6,8" Margin="0,0,0,6">
+                            <Path Data="{StaticResource IconPalette}" Style="{StaticResource IconPathStyle}" Width="18" Height="18" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center"/>
+                        </Button>
+                        <Button Style="{StaticResource DrawerSubtleButtonStyle}" Tag="System" Click="AppNav_Click" ToolTip="Estado del sistema" Padding="6,8" Margin="0,0,0,6">
+                            <Path Data="{StaticResource IconBrowser}" Style="{StaticResource IconPathStyle}" Width="18" Height="18" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center"/>
+                        </Button>
+                        <Button Style="{StaticResource DrawerSubtleButtonStyle}" Tag="Notifications" Click="AppNav_Click" ToolTip="Notificaciones" Padding="6,8" Margin="0,0,0,6">
+                            <Path Data="{StaticResource IconBell}" Style="{StaticResource IconPathStyle}" Width="18" Height="18" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center"/>
+                        </Button>
+                        <Button Style="{StaticResource DrawerSubtleButtonStyle}" Tag="Home" Click="AppNav_Click" ToolTip="Todos los menús" Padding="6,8">
+                            <Path Data="{StaticResource IconGrid}" Style="{StaticResource IconPathStyle}" Width="18" Height="18" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center"/>
+                        </Button>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        <Grid Grid.Column="1" Margin="12,0,0,0" ClipToBounds="True">
 
             <Border x:Name="PlayerPanel" Margin="0,0,72,0" Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="20" Padding="28">
                 <Grid>
@@ -842,13 +932,15 @@
                                        Cursor="Hand" ToolTip="Abrir la canción en Suno" MouseLeftButtonUp="TrackTitle_Click"/>
                             <TextBlock x:Name="TrackArtist" Text="Abre Suno en Brave, Chrome o Edge" Foreground="#D3CED8" FontSize="14" TextWrapping="Wrap"/>
                             <TextBlock x:Name="TrackAlbum" Text="La canción aparecerá aquí en cuanto empiece a sonar." Foreground="#827E8B" FontSize="11" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                            <TextBlock x:Name="TrackStyle" Text="" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
+                            <Button x:Name="EmptyOpenSunoButton" Content="Abrir Suno" Click="OpenSuno_Click" Margin="0,14,0,0" Padding="14,8" HorizontalAlignment="Left" Visibility="Visible" Background="{DynamicResource PrimaryFill}" BorderThickness="0" Foreground="White"/>
                             <StackPanel Orientation="Horizontal" Margin="0,21,0,0">
                                 <TextBlock Text="SUNO" Foreground="#FF9BAA" FontSize="9.5" FontWeight="Bold" VerticalAlignment="Center"/>
                                 <TextBlock Text="Conector del navegador" Foreground="#817D89" FontSize="10" VerticalAlignment="Center" Margin="9,0,0,0"/>
                             </StackPanel>
-                            <Border x:Name="LyricsBox" Visibility="Collapsed" MinHeight="136" MaxHeight="198" Margin="0,16,0,0"
+                            <Border x:Name="LyricsBox" Visibility="Collapsed" MinHeight="148" MaxHeight="214" Margin="0,16,0,0"
                                     Background="{DynamicResource CardFillBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
-                                    CornerRadius="16" ClipToBounds="True" Cursor="Hand" ToolTip="Copiar la línea actual"
+                                    CornerRadius="18" ClipToBounds="True" Cursor="Hand" ToolTip="Copiar la línea actual"
                                     MouseLeftButtonUp="LyricsBox_Click">
                                 <Grid>
                                     <Ellipse Width="250" Height="170" HorizontalAlignment="Right" VerticalAlignment="Top"
@@ -865,13 +957,13 @@
                                         <Grid>
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                 <Ellipse x:Name="LyricLiveDot" Width="6" Height="6" Fill="{DynamicResource ThemeAccentStrongBrush}" Margin="0,0,7,0"/>
-                                                <TextBlock Text="LETRA EN VIVO" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold"/>
+                                                <TextBlock x:Name="LyricLiveLabel" Text="Letra en vivo" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="11" FontWeight="Bold"/>
                                             </StackPanel>
                                             <TextBlock x:Name="LyricsMetaText" Text="{Binding LyricsMeta}" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                        Foreground="#9690A3" FontSize="9" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="245"/>
                                         </Grid>
-                                        <TextBlock x:Name="LyricPrev" Grid.Row="1" Text="{Binding PreviousLine}" Foreground="#8C859A" FontSize="11.5" FontWeight="SemiBold"
-                                                   TextWrapping="Wrap" MaxHeight="30" TextTrimming="CharacterEllipsis" Margin="0,10,0,0"
+                                        <TextBlock x:Name="LyricPrev" Grid.Row="1" Text="{Binding PreviousLine}" Foreground="#7E788C" FontSize="12.5" FontWeight="SemiBold"
+                                                   TextWrapping="Wrap" MaxHeight="34" TextTrimming="CharacterEllipsis" Margin="0,12,0,0" Opacity="0.78"
                                                    RenderTransformOrigin="0,0.5">
                                             <TextBlock.RenderTransform><TranslateTransform x:Name="LyricPrevTransform" Y="0"/></TextBlock.RenderTransform>
                                             <TextBlock.Style>
@@ -887,9 +979,9 @@
                                         <Grid x:Name="LyricCurrentHost" Grid.Row="2" Margin="0,5,0,7" MinHeight="34"
                                               RenderTransformOrigin="0,0.5">
                                             <Grid.RenderTransform><TranslateTransform x:Name="LyricCurrentTransform" Y="0"/></Grid.RenderTransform>
-                                            <TextBlock x:Name="LyricCurrentLine" Foreground="#F7F5FB" FontSize="22" FontWeight="Bold"
-                                                       TextWrapping="Wrap" LineHeight="29" LineStackingStrategy="BlockLineHeight"
-                                                       TextTrimming="CharacterEllipsis" MaxHeight="64" Visibility="Collapsed"/>
+                                            <TextBlock x:Name="LyricCurrentLine" Foreground="#FBF8FF" FontSize="24" FontWeight="Bold"
+                                                       TextWrapping="Wrap" LineHeight="31" LineStackingStrategy="BlockLineHeight"
+                                                       TextTrimming="CharacterEllipsis" MaxHeight="68" Visibility="Collapsed"/>
                                             <WrapPanel x:Name="LyricWordPanel" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed"/>
                                         </Grid>
                                         <Grid Grid.Row="3" Height="3" Margin="0,0,0,7" ClipToBounds="True" Background="#22FFFFFF">
@@ -897,7 +989,7 @@
                                                 <Border.RenderTransform><ScaleTransform x:Name="LyricLineProgressScale" ScaleX="0"/></Border.RenderTransform>
                                             </Border>
                                         </Grid>
-                                        <TextBlock x:Name="LyricNext" Grid.Row="4" Text="{Binding NextLine}" Foreground="#9B95A8" FontSize="11.5" FontWeight="SemiBold"
+                                        <TextBlock x:Name="LyricNext" Grid.Row="4" Text="{Binding NextLine}" Foreground="#A39CB3" FontSize="12.5" FontWeight="SemiBold"
                                                    TextWrapping="Wrap" MaxHeight="30" TextTrimming="CharacterEllipsis"
                                                    RenderTransformOrigin="0,0.5">
                                             <TextBlock.RenderTransform><TranslateTransform x:Name="LyricNextTransform" Y="0"/></TextBlock.RenderTransform>
@@ -916,6 +1008,14 @@
                             </Border>
                             <TextBlock x:Name="LyricsStatus" Visibility="Collapsed" Text="{Binding Status}"
                                        Foreground="#9A96A8" FontSize="10" FontWeight="SemiBold" Margin="3,8,0,0" TextWrapping="Wrap"/>
+                            <WrapPanel Margin="0,10,0,0">
+                                <Button Content="Pantalla completa" Click="OpenFullscreenLyrics_Click" Style="{StaticResource DrawerSubtleButtonStyle}" Margin="0,0,6,6" Padding="10,6"/>
+                                <Button Content="Letras flotantes" Click="ToggleFloatingLyrics_Click" Style="{StaticResource DrawerSubtleButtonStyle}" Margin="0,0,6,6" Padding="10,6"/>
+                                <Button Content="Tarjeta" Click="OpenShareCard_Click" Style="{StaticResource DrawerSubtleButtonStyle}" Margin="0,0,6,6" Padding="10,6"/>
+                                <Button Content="Adelantar" Click="LyricsEarlier_Click" Style="{StaticResource DrawerSubtleButtonStyle}" Margin="0,0,6,6" Padding="10,6" ToolTip="Si la letra va atrasada, adelántala 0,25 s"/>
+                                <Button Content="Retrasar" Click="LyricsLater_Click" Style="{StaticResource DrawerSubtleButtonStyle}" Margin="0,0,6,6" Padding="10,6" ToolTip="Si la letra va adelantada, retrásala 0,25 s"/>
+                                <TextBlock x:Name="LyricsOffsetText" Text="Sincronía 0 ms" Foreground="#9A95A8" FontSize="10" VerticalAlignment="Center" Margin="4,0,0,6"/>
+                            </WrapPanel>
                         </StackPanel>
                     </Grid>
 
@@ -1158,7 +1258,7 @@
 
                             <Grid Grid.Column="1" Margin="20,0,0,0">
                                 <!-- Vista general: todos los menús -->
-                                <ScrollViewer x:Name="MenuHomePanel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ScrollViewer x:Name="MenuHomePanel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" ClipToBounds="True">
                                     <StackPanel Margin="4,2,8,10">
                                         <TextBlock Text="EXPLORA SUNOSYNC" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold"/>
                                         <TextBlock Text="¿Qué quieres abrir?" Foreground="#F7F4FA" FontSize="24" FontWeight="SemiBold" Margin="0,6,0,0"/>
@@ -1341,7 +1441,7 @@
                                     </StackPanel>
                                 </ScrollViewer>
 
-            <ScrollViewer x:Name="SideRail" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
+            <ScrollViewer x:Name="SideRail" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed" ClipToBounds="True">
                 <StackPanel>
                     <Border Background="{DynamicResource PanelFill}" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="20" Padding="22,20,22,18">
                         <StackPanel>
@@ -1358,11 +1458,25 @@
                                     </Border>
                                 </Button>
                             </Grid>
-                            <TextBlock Text="DISCORD APPLICATION ID" Foreground="#AAA5B1" FontSize="9"  Margin="0,22,0,8" FontWeight="Bold"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="18" Padding="18,16" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="DISCORD" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold"/>
+                            <TextBlock Text="Presencia y conexión" Foreground="#F7F4FA" FontSize="16" FontWeight="SemiBold" Margin="0,4,0,10"/>
+                            <TextBlock Text="DISCORD APPLICATION ID" Foreground="#AAA5B1" FontSize="9"  Margin="0,0,0,8" FontWeight="Bold"/>
                             <TextBox x:Name="ClientIdBox" MaxLength="20" ToolTip="Application ID de Discord Developer Portal"/>
                             <TextBlock Text="Encuéntralo en Discord Developer Portal → General Information." Foreground="#777380" FontSize="10" TextWrapping="Wrap" Margin="1,8,0,0"/>
 
-                            <StackPanel Margin="0,16,0,0">
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="18" Padding="18,16" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="LETRAS" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold"/>
+                            <TextBlock Text="Sincronía de la letra" Foreground="#F7F4FA" FontSize="16" FontWeight="SemiBold" Margin="0,4,0,10"/>
+                            <StackPanel>
                                 <TextBlock Text="LETRAS SINCRONIZADAS" Foreground="#AAA5B1" FontSize="9" FontWeight="Bold"/>
                                 <TextBlock x:Name="SunoApiKeyStatus" Text="Clave opcional para sincronizar cada palabra con SunoAPI.org."
                                            Foreground="#8C8795" FontSize="9" TextWrapping="Wrap" Margin="0,5,0,8"/>
@@ -1379,8 +1493,14 @@
                                 <TextBlock Text="La clave se cifra con DPAPI. Si Suno no expone los IDs necesarios, se usa LRCLIB como alternativa."
                                            Foreground="#777380" FontSize="9" TextWrapping="Wrap" Margin="1,7,0,0"/>
                             </StackPanel>
+                        </StackPanel>
+                    </Border>
 
-                            <StackPanel Margin="0,15,0,0">
+                    <Border Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="18" Padding="18,16" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="INICIO" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold"/>
+                            <TextBlock Text="Discord y Windows" Foreground="#F7F4FA" FontSize="16" FontWeight="SemiBold" Margin="0,4,0,10"/>
+                            <StackPanel>
                                 <CheckBox x:Name="PresenceEnabled" IsChecked="True">
                                     <StackPanel>
                                         <TextBlock Text="Rich Presence" Foreground="#E5E0E8" FontSize="11" FontWeight="SemiBold"/>
@@ -1394,8 +1514,14 @@
                                     </StackPanel>
                                 </CheckBox>
                             </StackPanel>
+                        </StackPanel>
+                    </Border>
 
-                            <StackPanel Margin="0,15,0,0">
+                    <Border Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="18" Padding="18,16" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="AVISOS Y APARIENCIA" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold"/>
+                            <TextBlock Text="Notificaciones, color y privacidad" Foreground="#F7F4FA" FontSize="16" FontWeight="SemiBold" Margin="0,4,0,10"/>
+                            <StackPanel>
                                 <TextBlock Text="NOTIFICACIONES" Foreground="#AAA5B1" FontSize="9"  Margin="0,0,0,5" FontWeight="Bold"/>
                                 <CheckBox x:Name="NotifyOnUpdates" IsChecked="True">
                                     <StackPanel>
@@ -1427,11 +1553,47 @@
                                     <TextBox x:Name="QuietHoursStartBox" Text="23" MaxLength="2" Padding="8,6" ToolTip="Hora de inicio, 0 a 23"/>
                                     <TextBox x:Name="QuietHoursEndBox" Grid.Column="2" Text="8" MaxLength="2" Padding="8,6" ToolTip="Hora de fin, 0 a 23"/>
                                 </Grid>
-                                <CheckBox x:Name="CompactModeCheckBox" Content="Modo compacto" Foreground="#E5E0E8" FontSize="10" Margin="0,8,0,0"/>
+                                <Border Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="12,4" Margin="0,8,0,0">
+                                    <CheckBox x:Name="CompactModeCheckBox" Content="Modo compacto" Foreground="#E5E0E8" FontSize="10"/>
+                                </Border>
+                                <Border Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="12,4" Margin="0,8,0,0">
+                                    <CheckBox x:Name="CoverTintCheckBox" IsChecked="True">
+                                        <StackPanel>
+                                            <TextBlock Text="Color de la portada" Foreground="#E5E0E8" FontSize="11" FontWeight="SemiBold"/>
+                                            <TextBlock Text="Tiñe el fondo, la barra y los botones con la carátula" Foreground="#7E7A86" FontSize="9" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                    </CheckBox>
+                                </Border>
+                                <Border Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="12,4" Margin="0,8,0,0">
+                                    <CheckBox x:Name="PrivateModeCheckBox">
+                                        <StackPanel>
+                                            <TextBlock Text="Modo privado" Foreground="#E5E0E8" FontSize="11" FontWeight="SemiBold"/>
+                                            <TextBlock Text="Oculta el título en Discord y en los avisos" Foreground="#7E7A86" FontSize="9" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                    </CheckBox>
+                                </Border>
+                                <Border Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="12,4" Margin="0,8,0,0">
+                                    <CheckBox x:Name="DiscordSecondButtonCheckBox" IsChecked="True">
+                                        <StackPanel>
+                                            <TextBlock Text="Segundo botón de Discord" Foreground="#E5E0E8" FontSize="11" FontWeight="SemiBold"/>
+                                            <TextBlock Text="Añade «Ver perfil» junto a «Escuchar en Suno»" Foreground="#7E7A86" FontSize="9" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                    </CheckBox>
+                                </Border>
                                 <TextBlock Text="Guarda los avisos con «Guardar cambios»." Foreground="#777380" FontSize="9" TextWrapping="Wrap" Margin="1,6,0,0"/>
                             </StackPanel>
+                        </StackPanel>
+                    </Border>
 
-                            <StackPanel Margin="0,15,0,0">
+                    <Border Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="18" Padding="18,16" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="DISCORD AVANZADO" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="9" FontWeight="Bold"/>
+                            <TextBlock Text="Plantillas y prueba" Foreground="#F7F4FA" FontSize="16" FontWeight="SemiBold" Margin="0,4,0,4"/>
+                            <Expander Margin="0,8,0,0" IsExpanded="False" Foreground="#E5E0E8">
+                                <Expander.Header>
+                                    <TextBlock Text="Opciones avanzadas de Discord" FontSize="12" FontWeight="SemiBold" Foreground="#E5E0E8"/>
+                                </Expander.Header>
+                            <StackPanel Margin="0,10,0,0">
                                 <TextBlock Text="PLANTILLAS DE DISCORD" Foreground="#AAA5B1" FontSize="9"  Margin="0,0,0,8" FontWeight="Bold"/>
                                 <TextBlock Text="Reproduciendo · Detalles" Foreground="#8C8795" FontSize="9" Margin="0,0,0,5"/>
                                 <TextBox x:Name="PlayingDetailsTemplateBox" MaxLength="120" ToolTip="Primera línea de Rich Presence mientras se reproduce"/>
@@ -1453,6 +1615,7 @@
                                 </Border>
                                 <Button Click="ClearPresence_Click" Margin="0,8,0,0" Background="#26242D" BorderBrush="#34313B" Padding="12,9" Content="Limpiar presencia ahora"/>
                             </StackPanel>
+                            </Expander>
 
                             <Button x:Name="SaveButton" Click="SaveButton_Click" Background="{DynamicResource PrimaryFill}" BorderThickness="0" Margin="0,12,0,0" Padding="12,12">
                                 <Grid Width="230"><TextBlock Text="Guardar cambios" HorizontalAlignment="Center"/><Path Data="{StaticResource IconExternalLink}" Style="{StaticResource IconPathStyle}" Width="13" Height="13" Stroke="#F6D4E5" HorizontalAlignment="Right" Margin="0,0,2,0"/></Grid>
@@ -1506,7 +1669,7 @@
                     </Border>
                 </StackPanel>
             </ScrollViewer>
-            <ScrollViewer x:Name="MenuRail" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
+            <ScrollViewer x:Name="MenuRail" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed" ClipToBounds="True">
                 <StackPanel Margin="6">
                     <Border Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="18" Padding="16" Margin="0,0,0,2">
                         <Grid>
@@ -1565,7 +1728,9 @@
                         <Border Style="{StaticResource DrawerCardStyle}">
                             <StackPanel>
                                 <TextBlock Text="HISTORIAL RECIENTE" Style="{StaticResource DrawerEyebrowStyle}"/>
-                                <TextBlock Text="Las últimas canciones detectadas. Pulsa una para abrirla en Suno." Style="{StaticResource DrawerBodyStyle}" Margin="0,6,0,8"/>
+                                <TextBlock Text="Busca, fija o exporta las canciones detectadas." Style="{StaticResource DrawerBodyStyle}" Margin="0,6,0,8"/>
+                                <TextBox x:Name="SongHistorySearchBox" Padding="8,6" Margin="0,0,0,8" TextChanged="SongHistorySearchBox_TextChanged" ToolTip="Buscar por título o artista"/>
+                                <Button Content="Exportar historial" Click="ExportSongHistory_Click" Style="{StaticResource DrawerSubtleButtonStyle}" Margin="0,0,0,8"/>
                                 <Border x:Name="SongHistoryEmptyText" Background="{DynamicResource ThemeControlFillBrush}" CornerRadius="12" Padding="12">
                                     <TextBlock Text="Aún no hay historial. Cuando suene una canción, aparecerá aquí con su portada." Style="{StaticResource DrawerBodyStyle}"/>
                                 </Border>
@@ -1574,7 +1739,7 @@
                                         <DataTemplate>
                                             <Button Tag="{Binding PageUrl}" Click="OpenSongHistoryItem_Click" Style="{StaticResource DrawerSubtleButtonStyle}" Margin="0,6,0,0" HorizontalContentAlignment="Left">
                                                 <Grid>
-                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                     <Border Width="36" Height="36" CornerRadius="8" ClipToBounds="True" Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1">
                                                         <Grid>
                                                             <Path Data="{StaticResource IconMusicNote}" Style="{StaticResource IconPathStyle}" Width="16" Height="16" Stroke="{DynamicResource ThemeAccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -1584,10 +1749,33 @@
                                                     <StackPanel Grid.Column="1" Margin="8,0,0,0">
                                                         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                                         <TextBlock Text="{Binding Artist}" Foreground="#AAA4B1" FontSize="10" TextTrimming="CharacterEllipsis"/>
-                                                        <TextBlock Text="{Binding PlayedText}" Foreground="#7E7A8C" FontSize="9"/>
+                                                        <TextBlock Text="{Binding DayText}" Foreground="#7E7A8C" FontSize="9"/>
                                                     </StackPanel>
+                                                    <Button Grid.Column="2" Content="{Binding FavoriteLabel}" Tag="{Binding}" Click="ToggleSongFavorite_Click" Style="{StaticResource DrawerSubtleButtonStyle}" Padding="8,4" Margin="8,0,0,0" VerticalAlignment="Center"/>
                                                 </Grid>
                                             </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource DrawerCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="ESTADÍSTICAS LOCALES" Style="{StaticResource DrawerEyebrowStyle}"/>
+                                <TextBlock x:Name="StatsSummaryText" Text="Cuando escuches, aquí verás el tiempo de hoy y de la semana." Style="{StaticResource DrawerBodyStyle}" Margin="0,6,0,8"/>
+                                <ItemsControl x:Name="StatsTopList"/>
+                                <ItemsControl x:Name="StatsDaysList" Margin="0,8,0,0">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Width="22" Margin="0,0,4,0" VerticalAlignment="Bottom">
+                                                <Border Height="{Binding BarHeight}" Background="{DynamicResource ThemeAccentBrush}" CornerRadius="3" VerticalAlignment="Bottom"/>
+                                                <TextBlock Text="{Binding Label}" Foreground="#8C8795" FontSize="8" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                                            </StackPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -2482,8 +2670,10 @@
                 </Grid>
             </Border>
         </Grid>
+        </Grid>
 
-        <Border x:Name="CopySnackbar" Grid.RowSpan="3" Panel.ZIndex="70" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,28" Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="16" Padding="16,10" Visibility="Collapsed">
+        <Border x:Name="CopySnackbar" Grid.RowSpan="3" Panel.ZIndex="70" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,28" Background="{DynamicResource ThemeControlFillBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" CornerRadius="16" Padding="16,10" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5">
+            <Border.RenderTransform><TranslateTransform x:Name="CopySnackbarTransform" Y="0"/></Border.RenderTransform>
             <TextBlock x:Name="CopySnackbarText" Text="Copiado" Foreground="#F7F4FA" FontSize="12" FontWeight="SemiBold"/>
         </Border>
 
@@ -2508,6 +2698,10 @@
                     <TextBlock Text="Ctrl+Shift+C  ·  Copiar canción" Foreground="#F5F2F7" FontSize="12" Margin="0,6,0,0"/>
                     <TextBlock Text="Ctrl+Shift+O  ·  Abrir canción" Foreground="#F5F2F7" FontSize="12" Margin="0,6,0,0"/>
                     <TextBlock Text="Ctrl+Shift+L  ·  Copiar línea de la letra" Foreground="#F5F2F7" FontSize="12" Margin="0,6,0,0"/>
+                    <TextBlock Text="Ctrl+Shift+M  ·  Mini reproductor" Foreground="#F5F2F7" FontSize="12" Margin="0,6,0,0"/>
+                    <TextBlock Text="Ctrl+Shift+F  ·  Letras a pantalla completa" Foreground="#F5F2F7" FontSize="12" Margin="0,6,0,0"/>
+                    <TextBlock Text="Ctrl+Shift+G  ·  Letras flotantes" Foreground="#F5F2F7" FontSize="12" Margin="0,6,0,0"/>
+                    <TextBlock Text="Ctrl+Shift+H  ·  Modo privado" Foreground="#F5F2F7" FontSize="12" Margin="0,6,0,0"/>
                     <TextBlock Text="Esc  ·  Cerrar menú o panel" Foreground="#F5F2F7" FontSize="12" Margin="0,6,0,0"/>
                 </StackPanel>
             </Border>

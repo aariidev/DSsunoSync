@@ -48,6 +48,9 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _sunoFeedCheckTimer = new() { Interval = TimeSpan.FromMinutes(5) };
     private readonly DispatcherTimer _developerDaemonTimer = new() { Interval = TimeSpan.FromSeconds(15) };
     private LocalBridge? _bridge;
+    private readonly object _trackQueueGate = new();
+    private TrackInfo? _queuedTrack;
+    private bool _handlingTrack;
     private readonly PresenceCoordinator _presence = new();
     private readonly GitHubUpdateService _updateService = new();
     private readonly GitHubRepositoryService _githubRepositoryService = new();
@@ -83,6 +86,7 @@ public partial class MainWindow : Window
     private TrackInfo? _track;
     private readonly LyricsViewModel _lyricsViewModel = new();
     private readonly List<LyricWordVisual> _lyricWords = new();
+    private bool _lyricLiveAnimating;
     private DropShadowEffect? _lyricWordGlow;
     private string? _sunoApiKey;
     private string? _selectedSourceId;
@@ -95,6 +99,8 @@ public partial class MainWindow : Window
     private bool _closingToTray;
     private bool _menuScreenOpen;
     private bool _menuScreenAnimating;
+    private bool _menuScreenClosing;
+    private int _menuMotionGeneration;
     private DrawerSection _activeDrawerSection = DrawerSection.Home;
     private bool _equalizerAnimating;
     private bool _coverPulseAnimating;
@@ -213,7 +219,8 @@ public partial class MainWindow : Window
         UpdatePrivateDeveloperMenu(_presence.CurrentDiscordUserId);
         LyricsBox.DataContext = _lyricsViewModel;
         LyricsStatus.DataContext = _lyricsViewModel;
-        _lyricsViewModel.PositionProvider = GetElapsedTrackSeconds;
+        _lyricsViewModel.PositionProvider = () => GetElapsedTrackSeconds() + CurrentLyricsOffsetSeconds();
+        AlignedLyricsCache.Updated += OnAlignedLyricsCached;
         _lyricsViewModel.PropertyChanged += (_, args) =>
         {
             void ApplyLyricsPropertyChange()
@@ -232,12 +239,16 @@ public partial class MainWindow : Window
                 {
                     UpdateLyricWordStyles(animate: true);
                 }
-                else if (args.PropertyName is nameof(LyricsViewModel.HasLyrics) or nameof(LyricsViewModel.HasActiveTrack))
+                else if (args.PropertyName is nameof(LyricsViewModel.HasLyrics) or nameof(LyricsViewModel.HasActiveTrack)
+                    or nameof(LyricsViewModel.IsEstimated) or nameof(LyricsViewModel.IsWordSynced)
+                    or nameof(LyricsViewModel.LyricsMeta) or nameof(LyricsViewModel.Status))
                 {
                     LyricsBox.Visibility = _lyricsViewModel.HasLyrics ? Visibility.Visible : Visibility.Collapsed;
-                    LyricsStatus.Visibility = _lyricsViewModel.HasActiveTrack && !_lyricsViewModel.HasLyrics
+                    LyricsStatus.Visibility = _lyricsViewModel.HasActiveTrack
+                        && (!_lyricsViewModel.HasLyrics || _lyricsViewModel.Status.Contains("Inicia sesión", StringComparison.Ordinal))
                         ? Visibility.Visible
                         : Visibility.Collapsed;
+                    RefreshLyricLiveLabel();
                 }
             }
 
@@ -255,7 +266,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            if (args.Key == System.Windows.Input.Key.Escape && _menuScreenOpen && !_menuScreenAnimating)
+            if (args.Key == System.Windows.Input.Key.Escape && _menuScreenOpen)
             {
                 args.Handled = true;
                 CloseMenuScreen();
@@ -304,6 +315,30 @@ public partial class MainWindow : Window
                 return;
             }
 
+            if (System.Windows.Input.Keyboard.Modifiers == (System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift)
+                && args.Key == System.Windows.Input.Key.F)
+            {
+                args.Handled = true;
+                OpenFullscreenLyrics_Click(this, new RoutedEventArgs());
+                return;
+            }
+
+            if (System.Windows.Input.Keyboard.Modifiers == (System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift)
+                && args.Key == System.Windows.Input.Key.G)
+            {
+                args.Handled = true;
+                ToggleFloatingLyrics_Click(this, new RoutedEventArgs());
+                return;
+            }
+
+            if (System.Windows.Input.Keyboard.Modifiers == (System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift)
+                && args.Key == System.Windows.Input.Key.H)
+            {
+                args.Handled = true;
+                TogglePrivateMode();
+                return;
+            }
+
             if (System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control
                 && args.Key == System.Windows.Input.Key.K)
             {
@@ -334,6 +369,7 @@ public partial class MainWindow : Window
         LoadSongHistory();
         LoadToastHistory();
         LoadErrorLog();
+        InitializeListeningFeatures();
         RestoreWindowPlacement();
         PlayingDetailsTemplateBox.TextChanged += (_, _) => RefreshPresencePreview();
         PlayingStateTemplateBox.TextChanged += (_, _) => RefreshPresencePreview();
@@ -373,7 +409,7 @@ public partial class MainWindow : Window
         _copySnackbarTimer.Tick += (_, _) =>
         {
             _copySnackbarTimer.Stop();
-            CopySnackbar.Visibility = Visibility.Collapsed;
+            Motion.PlaySnackbarOut(CopySnackbar, CopySnackbarTransform, () => CopySnackbar.Visibility = Visibility.Collapsed);
         };
         _developerDaemonTimer.Tick += async (_, _) => await ProbeDeveloperDaemonAsync();
         _lyricsTimer.Tick += (_, _) => UpdateLyricsPosition();
@@ -405,6 +441,8 @@ public partial class MainWindow : Window
             RefreshSystemStatusUi();
             RefreshPresencePreview();
             if (_settings.MiniPlayerOpen) ToggleMiniPlayer();
+            if (_settings.FloatingLyricsOpen) ToggleFloatingLyrics_Click(this, new RoutedEventArgs());
+            MaybeShowOnboarding();
             _ = CheckForUpdatesAsync(_updateCheckCancellation.Token, automatic: true);
             _ = CheckSunoFeedAsync(_updateCheckCancellation.Token, automatic: true);
             _updateCheckTimer.Start();
@@ -501,6 +539,9 @@ public partial class MainWindow : Window
         QuietHoursStartBox.Text = _settings.QuietHoursStart.ToString();
         QuietHoursEndBox.Text = _settings.QuietHoursEnd.ToString();
         CompactModeCheckBox.IsChecked = _settings.CompactMode;
+        CoverTintCheckBox.IsChecked = _settings.CoverTintEnabled;
+        PrivateModeCheckBox.IsChecked = _settings.PrivateMode;
+        DiscordSecondButtonCheckBox.IsChecked = _settings.DiscordSecondButton;
         ApplyCompactMode();
         EnableChangelogsMenuCheckBox.IsChecked = _settings.DeveloperModeEnabled;
         OpenChangelogsMenuButton.IsEnabled = _settings.DeveloperModeEnabled;
@@ -773,14 +814,14 @@ public partial class MainWindow : Window
         var primaryEnd = ParseThemeColor(theme.PrimaryEnd);
         var progressStart = ParseThemeColor(theme.ProgressStart);
         var progressEnd = ParseThemeColor(theme.ProgressEnd);
-        if (!isCorsairRgb && artworkColor is { } sampledColor)
+        if (!isCorsairRgb && _settings.CoverTintEnabled && artworkColor is { } sampledColor)
         {
-            accentColor = BlendColors(accentColor, sampledColor, 0.38);
-            accentStrongColor = BlendColors(accentStrongColor, sampledColor, 0.30);
-            primaryStart = BlendColors(primaryStart, sampledColor, 0.26);
-            primaryEnd = BlendColors(primaryEnd, sampledColor, 0.32);
-            progressStart = BlendColors(progressStart, sampledColor, 0.28);
-            progressEnd = BlendColors(progressEnd, sampledColor, 0.38);
+            accentColor = BlendColors(accentColor, sampledColor, 0.52);
+            accentStrongColor = BlendColors(accentStrongColor, sampledColor, 0.46);
+            primaryStart = BlendColors(primaryStart, sampledColor, 0.40);
+            primaryEnd = BlendColors(primaryEnd, sampledColor, 0.46);
+            progressStart = BlendColors(progressStart, sampledColor, 0.44);
+            progressEnd = BlendColors(progressEnd, sampledColor, 0.52);
         }
 
         var primaryFill = isCorsairRgb
@@ -822,11 +863,11 @@ public partial class MainWindow : Window
         var glowPrimaryColor = ParseThemeColor(theme.GlowPrimary);
         var glowSecondaryColor = ParseThemeColor(theme.GlowSecondary);
         var glowTertiaryColor = ParseThemeColor(theme.GlowTertiary);
-        if (!isCorsairRgb && artworkColor is { } tintColor)
+        if (!isCorsairRgb && _settings.CoverTintEnabled && artworkColor is { } tintColor)
         {
-            glowPrimaryColor = BlendColors(glowPrimaryColor, tintColor, 0.22);
-            glowSecondaryColor = BlendColors(glowSecondaryColor, tintColor, 0.18);
-            glowTertiaryColor = BlendColors(glowTertiaryColor, tintColor, 0.16);
+            glowPrimaryColor = BlendColors(glowPrimaryColor, tintColor, 0.42);
+            glowSecondaryColor = BlendColors(glowSecondaryColor, tintColor, 0.34);
+            glowTertiaryColor = BlendColors(glowTertiaryColor, tintColor, 0.30);
         }
 
         AmbientGlow.Fill = CreateAmbientGlow(isCorsairRgb ? CorsairRainbowColors[0] : glowPrimaryColor, isCorsairRgb ? (byte)96 : (byte)78);
@@ -959,7 +1000,7 @@ public partial class MainWindow : Window
 
             var fadeOut = new DoubleAnimation(startingOpacity, 0.72, TimeSpan.FromMilliseconds(90))
             {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+                EasingFunction = Motion.EaseOut
             };
             fadeOut.Completed += (_, _) =>
             {
@@ -1034,7 +1075,7 @@ public partial class MainWindow : Window
         void ReturnToPlayerFromTray()
         {
             if (!IsVisible) ShowFromTray();
-            if (_menuScreenOpen && !_menuScreenAnimating) CloseMenuScreen();
+            if (_menuScreenOpen) CloseMenuScreen();
         }
 
         trayMenu.Items.Add(new Border
@@ -1077,7 +1118,7 @@ public partial class MainWindow : Window
             PresenceEnabled.IsChecked = !_settings.Enabled;
             _settings.Enabled = PresenceEnabled.IsChecked == true;
             SaveSettings();
-            _ = _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled, _settings.GetPresenceTemplates());
+            _ = _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled, _settings.GetPresenceTemplates(), options: CurrentPresenceOptions());
             UpdateTrayLabel();
         };
         trayMenu.Items.Add(_trayPresenceItem);
@@ -1154,7 +1195,7 @@ public partial class MainWindow : Window
         if (_trayTooltipTrack is null || _trayTooltipMeta is null) return;
         if (_track is { HasTrack: true } track)
         {
-            _trayTooltipTrack.Text = track.Title;
+            _trayTooltipTrack.Text = _settings.PrivateMode ? "Modo privado" : track.Title;
             var playback = track.IsPlaying ? "Reproduciendo" : "En pausa";
             var elapsed = FormatPlaybackTime(TimeSpan.FromSeconds(GetElapsedTrackSeconds()));
             _trayTooltipMeta.Text = track.DurationSeconds > 0
@@ -1270,9 +1311,9 @@ public partial class MainWindow : Window
 
         if (SystemParameters.ClientAreaAnimation)
         {
-            var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(220))
+            var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(160))
             {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+                EasingFunction = Motion.EaseOut
             };
             var completed = new TaskCompletionSource();
             fade.Completed += (_, _) => completed.TrySetResult();
@@ -1406,7 +1447,7 @@ public partial class MainWindow : Window
                     return;
                 }
 
-                var easing = new CubicEase { EasingMode = EasingMode.EaseIn };
+                var easing = Motion.EaseOut;
                 var fade = new DoubleAnimation(AnimatedRoot.Opacity, 0, TimeSpan.FromMilliseconds(185))
                 {
                     EasingFunction = easing
@@ -1451,7 +1492,8 @@ public partial class MainWindow : Window
             })), () => ThemePalettes.ContainsKey(_settings.Theme)
                 && (!string.Equals(_settings.Theme, CorsairRgbThemeName, StringComparison.OrdinalIgnoreCase) || IsExclusiveDeveloper)
                 ? _settings.Theme
-                : "rose");
+                : "rose",
+                OnAlignedLyricsReceived);
             await _bridge.StartAsync();
             SetAnimatedText(ConnectionText, "Puente local activo");
             StatusDot.Fill = new SolidColorBrush(MediaColor.FromRgb(115, 224, 176));
@@ -1460,7 +1502,7 @@ public partial class MainWindow : Window
             SetAnimatedText(LogText, "Esperando el primer mensaje de la extensión");
             SetAnimatedText(BrowserStatus, "Abre el popup de la extensión y pulsa «Conectar con SunoSync».");
             SetAnimatedText(BrowserDiagnostics, "Abre Suno, conecta la extensión desde su popup y recarga la pestaña con Ctrl+R.");
-            await _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled, _settings.GetPresenceTemplates());
+            await _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled, _settings.GetPresenceTemplates(), options: CurrentPresenceOptions());
             _ = ProbeDeveloperIdentityAsync();
             return true;
         }
@@ -1481,10 +1523,67 @@ public partial class MainWindow : Window
     private void OnTrackReceived(TrackInfo track)
     {
         if (_reallyExit) return;
-        Dispatcher.BeginInvoke(new Action(async () =>
+        lock (_trackQueueGate) _queuedTrack = track;
+        Dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(StartDrainTrackQueue));
+    }
+
+    private void StartDrainTrackQueue() => _ = DrainTrackQueueAsync();
+
+    private void OnAlignedLyricsReceived(string audioId, string json)
+    {
+        try
         {
-            if (!_reallyExit) await HandleTrackAsync(track);
+            if (json.Contains("\"status\":\"login\"", StringComparison.Ordinal))
+            {
+                Dispatcher.BeginInvoke(new Action(() => _lyricsViewModel.NoteSunoLoginRequired(audioId)));
+                return;
+            }
+            var parsed = SunoAlignedLyrics.Parse(json);
+            if (parsed.Lines.Count == 0) return;
+            AlignedLyricsCache.Set(audioId, parsed);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // Una respuesta incompleta de Suno no debe cortar la letra de respaldo.
+        }
+    }
+
+    private void OnAlignedLyricsCached(string audioId)
+    {
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_reallyExit) return;
+            if (_lyricsViewModel.TryApplyAligned(audioId))
+                UpdateLyricsPosition();
         }));
+    }
+
+    private async Task DrainTrackQueueAsync()
+    {
+        if (_handlingTrack) return;
+        _handlingTrack = true;
+        try
+        {
+            while (!_reallyExit)
+            {
+                TrackInfo? next;
+                lock (_trackQueueGate)
+                {
+                    next = _queuedTrack;
+                    _queuedTrack = null;
+                }
+                if (next is null) break;
+                await HandleTrackAsync(next);
+            }
+        }
+        finally
+        {
+            _handlingTrack = false;
+            var more = false;
+            lock (_trackQueueGate) more = _queuedTrack is not null;
+            if (more && !_reallyExit)
+                StartDrainTrackQueue();
+        }
     }
 
     private async Task HandleTrackAsync(TrackInfo incoming)
@@ -1648,6 +1747,7 @@ public partial class MainWindow : Window
             PlaybackDot.Fill = new SolidColorBrush(MediaColor.FromRgb(105, 103, 115));
             Equalizer.Opacity = 0.35;
             AnimateEqualizer(false);
+            AnimateLyricLiveDot(false);
             AnimateProgressTo(0);
             AnimateCoverPulse(false);
             UpdateTrayTooltip();
@@ -1656,7 +1756,10 @@ public partial class MainWindow : Window
             DurationText.Text = "--:--";
             _lastCoverUrl = null;
             ResetCoverArtwork();
-            await _presence.UpdateTrackAsync(new TrackInfo { HasTrack = false }, _settings.DiscordApplicationId, _settings.Enabled, _settings.GetPresenceTemplates());
+            _listeningStats.CloseOpen(DateTimeOffset.Now);
+            RefreshEmptyListenState();
+            RefreshTaskbar();
+            await _presence.UpdateTrackAsync(new TrackInfo { HasTrack = false }, _settings.DiscordApplicationId, _settings.Enabled, _settings.GetPresenceTemplates(), options: CurrentPresenceOptions());
             return;
         }
 
@@ -1689,6 +1792,9 @@ public partial class MainWindow : Window
         SetAnimatedText(TrackAlbum, string.IsNullOrWhiteSpace(track.Album)
             ? "Reproduciendo desde Suno"
             : track.Album);
+        ShowTrackStyle(track.Style);
+        RefreshEmptyListenState();
+        RefreshLyricsOffsetLabel();
         SourceText.Text = track.IsPlaying ? "EN VIVO" : "EN PAUSA";
         if (track.DurationSeconds > 0)
         {
@@ -1709,6 +1815,7 @@ public partial class MainWindow : Window
         Equalizer.Opacity = track.IsPlaying ? 1 : 0.35;
         AnimateEqualizer(track.IsPlaying);
         AnimateCoverPulse(track.IsPlaying);
+        AnimateLyricLiveDot(track.IsPlaying);
         var extensionVersionNotice = GetExtensionVersionNotice(
             track.ExtensionVersion,
             track.Source.Equals("suno", StringComparison.OrdinalIgnoreCase));
@@ -1718,13 +1825,16 @@ public partial class MainWindow : Window
             : MediaColor.FromRgb(201, 169, 96));
         if (changed)
             RememberSong(track);
+        NoteListening(track, changed);
+        if (changed)
+            _ = EnsureTrackStyleAsync(track);
         if (changed && track.IsPlaying && _settings.NotifyOnTrackChanges)
             _ = ShowTrackToastAndOpenAsync(track);
         RefreshMiniPlayer();
 
         // Publish metadata immediately; loading an artwork URL must never delay a song switch.
         var coverTask = UpdateCoverAsync(track.CoverUrl);
-        await _presence.UpdateTrackAsync(track, _settings.DiscordApplicationId, _settings.Enabled, _settings.GetPresenceTemplates());
+        await _presence.UpdateTrackAsync(track, _settings.DiscordApplicationId, _settings.Enabled, _settings.GetPresenceTemplates(), options: CurrentPresenceOptions());
         await coverTask;
     }
 
@@ -1860,13 +1970,13 @@ public partial class MainWindow : Window
         CoverImageScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
         CoverImageScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
         CoverImageSlide.BeginAnimation(TranslateTransform.XProperty, null);
-        CoverImageScale.ScaleX = 0.955;
-        CoverImageScale.ScaleY = 0.955;
-        CoverImageSlide.X = 34;
+        CoverImageScale.ScaleX = 0.96;
+        CoverImageScale.ScaleY = 0.96;
+        CoverImageSlide.X = 18;
 
-        var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(360))
+        var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220))
         {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            EasingFunction = Motion.EaseOut,
             FillBehavior = FillBehavior.Stop
         };
         fade.Completed += (_, _) =>
@@ -1877,9 +1987,9 @@ public partial class MainWindow : Window
         };
         CoverImage.BeginAnimation(OpacityProperty, fade);
 
-        var scaleX = new DoubleAnimation(0.955, 1, TimeSpan.FromMilliseconds(430))
+        var scaleX = new DoubleAnimation(0.96, 1, TimeSpan.FromMilliseconds(240))
         {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            EasingFunction = Motion.EaseOut,
             FillBehavior = FillBehavior.Stop
         };
         scaleX.Completed += (_, _) =>
@@ -1888,9 +1998,9 @@ public partial class MainWindow : Window
             CoverImageScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
             CoverImageScale.ScaleX = 1;
         };
-        var scaleY = new DoubleAnimation(0.955, 1, TimeSpan.FromMilliseconds(430))
+        var scaleY = new DoubleAnimation(0.96, 1, TimeSpan.FromMilliseconds(240))
         {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            EasingFunction = Motion.EaseOut,
             FillBehavior = FillBehavior.Stop
         };
         scaleY.Completed += (_, _) =>
@@ -1901,9 +2011,9 @@ public partial class MainWindow : Window
         };
         CoverImageScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleX);
         CoverImageScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleY);
-        var slide = new DoubleAnimation(34, 0, TimeSpan.FromMilliseconds(430))
+        var slide = new DoubleAnimation(18, 0, TimeSpan.FromMilliseconds(240))
         {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            EasingFunction = Motion.EaseOut,
             FillBehavior = FillBehavior.Stop
         };
         slide.Completed += (_, _) =>
@@ -2021,39 +2131,39 @@ public partial class MainWindow : Window
         LyricNextTransform.Y = 0;
         if (!SystemParameters.ClientAreaAnimation) return;
 
-        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var easing = Motion.EaseOut;
         LyricCurrentHost.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(0.25, 1, TimeSpan.FromMilliseconds(180))
+            new DoubleAnimation(0.72, 1, TimeSpan.FromMilliseconds(110))
             {
                 EasingFunction = easing,
                 FillBehavior = FillBehavior.Stop
             });
         LyricCurrentTransform.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(210))
+            new DoubleAnimation(5, 0, TimeSpan.FromMilliseconds(120))
             {
                 EasingFunction = easing,
                 FillBehavior = FillBehavior.Stop
             });
         LyricPrev.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(0.25, 1, TimeSpan.FromMilliseconds(220))
+            new DoubleAnimation(0.55, 1, TimeSpan.FromMilliseconds(120))
             {
                 EasingFunction = easing,
                 FillBehavior = FillBehavior.Stop
             });
         LyricPrevTransform.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(-5, 0, TimeSpan.FromMilliseconds(230))
+            new DoubleAnimation(-3, 0, TimeSpan.FromMilliseconds(120))
             {
                 EasingFunction = easing,
                 FillBehavior = FillBehavior.Stop
             });
         LyricNext.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(0.25, 1, TimeSpan.FromMilliseconds(220))
+            new DoubleAnimation(0.55, 1, TimeSpan.FromMilliseconds(120))
             {
                 EasingFunction = easing,
                 FillBehavior = FillBehavior.Stop
             });
         LyricNextTransform.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(6, 0, TimeSpan.FromMilliseconds(230))
+            new DoubleAnimation(3, 0, TimeSpan.FromMilliseconds(120))
             {
                 EasingFunction = easing,
                 FillBehavior = FillBehavior.Stop
@@ -2071,7 +2181,10 @@ public partial class MainWindow : Window
 
     private void UpdateLyricsPosition()
     {
-        if (_track is not null) _lyricsViewModel.UpdatePosition(GetElapsedTrackSeconds());
+        if (_track is not null) _lyricsViewModel.UpdatePosition(GetElapsedTrackSeconds() + CurrentLyricsOffsetSeconds());
+        RefreshLyricSurfaces();
+        RefreshMiniPlayer();
+        RefreshTaskbar();
     }
 
     private void RefreshPlaybackUi()
@@ -2101,7 +2214,7 @@ public partial class MainWindow : Window
         if (_track is null) return;
         var elapsed = TimeSpan.FromSeconds(GetElapsedTrackSeconds());
         var elapsedSeconds = elapsed.TotalSeconds;
-        _lyricsViewModel.UpdatePosition(elapsedSeconds);
+        _lyricsViewModel.UpdatePosition(elapsedSeconds + CurrentLyricsOffsetSeconds());
         ElapsedText.Text = FormatPlaybackTime(elapsed);
         if (_track.DurationSeconds > 0)
         {
@@ -2140,7 +2253,7 @@ public partial class MainWindow : Window
             var block = new TextBlock
             {
                 Text = word.Text,
-                FontSize = 22,
+                FontSize = 24,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = brush,
                 Margin = new Thickness(0, 0, 7, 2),
@@ -2183,7 +2296,7 @@ public partial class MainWindow : Window
         var passedColor = MediaColor.FromRgb(232, 226, 240);
         var futureColor = MediaColor.FromRgb(165, 159, 180);
         var activeIndex = _lyricsViewModel.ActiveWordIndex;
-        var canAnimate = animate && SystemParameters.ClientAreaAnimation;
+        var canAnimate = false;
 
         for (var index = 0; index < _lyricWords.Count; index++)
         {
@@ -2245,6 +2358,38 @@ public partial class MainWindow : Window
         LyricLineProgressScale.ScaleX = Math.Clamp(_lyricsViewModel.LineProgress, 0, 1);
     }
 
+    private void RefreshLyricLiveLabel()
+    {
+        if (LyricLiveLabel is null) return;
+        LyricLiveLabel.Text = !_lyricsViewModel.HasLyrics
+            ? "Letra en vivo"
+            : _lyricsViewModel.LyricsMeta.Contains("inicia sesión", StringComparison.OrdinalIgnoreCase)
+                ? "Inicia sesión en Suno"
+                : _lyricsViewModel.IsEstimated
+                    ? "Letra estimada"
+                    : _lyricsViewModel.IsWordSynced
+                        ? "Letra en vivo"
+                        : "Letra sincronizada";
+    }
+
+    private void AnimateLyricLiveDot(bool isPlaying)
+    {
+        if (LyricLiveDot is null) return;
+        if (_lyricLiveAnimating == isPlaying) return;
+        _lyricLiveAnimating = isPlaying;
+        LyricLiveDot.BeginAnimation(OpacityProperty, null);
+        LyricLiveDot.Opacity = 1;
+        if (!isPlaying || !Motion.AllowMovement) return;
+
+        var pulse = new DoubleAnimation(0.45, 1, TimeSpan.FromMilliseconds(900))
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+        };
+        LyricLiveDot.BeginAnimation(OpacityProperty, pulse);
+    }
+
     private void UpdateLyricsTheme(MediaColor accentColor, bool isCorsairRgb)
     {
         if (LyricsBox is null) return;
@@ -2269,6 +2414,7 @@ public partial class MainWindow : Window
             dotGlow.Freeze();
             LyricLiveDot.Effect = dotGlow;
         }
+        RefreshLyricLiveLabel();
         _lyricWordGlow = null;
         UpdateLyricWordStyles(animate: false);
     }
@@ -2917,7 +3063,11 @@ public partial class MainWindow : Window
         _settings.QuietHoursStart = ParseHour(QuietHoursStartBox.Text, 23);
         _settings.QuietHoursEnd = ParseHour(QuietHoursEndBox.Text, 8);
         _settings.CompactMode = CompactModeCheckBox.IsChecked == true;
+        _settings.CoverTintEnabled = CoverTintCheckBox.IsChecked == true;
+        _settings.PrivateMode = PrivateModeCheckBox.IsChecked == true;
+        _settings.DiscordSecondButton = DiscordSecondButtonCheckBox.IsChecked == true;
         ApplyCompactMode();
+        ApplyTheme(_settings.Theme);
         SaveSettings();
         UpdateStartupRegistration(_settings.StartWithWindows);
     }
@@ -3024,7 +3174,7 @@ public partial class MainWindow : Window
             System.Windows.MessageBox.Show($"No se pudo guardar la configuración: {ex.Message}", "SunoSync by aarideev", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
-        await _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled, _settings.GetPresenceTemplates());
+        await _presence.ConfigureAsync(_settings.DiscordApplicationId, _settings.Enabled, _settings.GetPresenceTemplates(), options: CurrentPresenceOptions());
         SetAnimatedText(LogText, "Configuración guardada y aplicada.");
     }
 
@@ -3177,11 +3327,11 @@ public partial class MainWindow : Window
             ApplyTheme(_settings.Theme);
         if (!authorized && _activeDrawerSection == DrawerSection.Developer)
         {
-            if (_menuScreenAnimating) SetMenuSection(DrawerSection.Home);
-            else if (_menuScreenOpen)
+            if (_menuScreenOpen)
             {
+                var previous = _activeDrawerSection;
                 SetMenuSection(DrawerSection.Home);
-                AnimateMenuPageTransition();
+                AnimateMenuPageTransition(previous, DrawerSection.Home);
             }
             else
             {
@@ -3375,8 +3525,8 @@ public partial class MainWindow : Window
     {
         Kind = "track",
         Eyebrow = "SUNOSYNC  ·  AHORA SUENA",
-        Title = track.Title,
-        Body = track.Artist,
+        Title = _settings.PrivateMode ? "Nueva canción detectada" : track.Title,
+        Body = _settings.PrivateMode ? "Modo privado" : track.Artist,
         ImageUrl = track.CoverUrl,
         PrimaryText = "Abrir en Suno",
         AutoCloseSeconds = 8
@@ -3866,15 +4016,16 @@ public partial class MainWindow : Window
                 ? Math.Clamp(elapsed.TotalSeconds / track.DurationSeconds * 100, 0, 100)
                 : 0;
             _miniPlayer.UpdateTrack(
-                track.Title,
-                track.Artist,
+                _settings.PrivateMode ? "Modo privado" : track.Title,
+                _settings.PrivateMode ? "SunoSync" : track.Artist,
                 CoverImage.Source as System.Windows.Media.Imaging.BitmapSource,
                 progress,
-                FormatPlaybackTime(elapsed));
+                FormatPlaybackTime(elapsed),
+                _lyricsViewModel.CurrentLine);
             return;
         }
 
-        _miniPlayer.UpdateTrack("Esperando una canción", "SunoSync", null, 0, "00:00");
+        _miniPlayer.UpdateTrack("Esperando una canción", "SunoSync", null, 0, "00:00", "");
     }
 
     private void RememberSong(TrackInfo track)
@@ -3889,9 +4040,10 @@ public partial class MainWindow : Window
             Artist = track.Artist,
             PageUrl = track.PageUrl,
             CoverUrl = track.CoverUrl,
+            Style = track.Style,
             PlayedAt = DateTimeOffset.Now
         });
-        if (_songHistory.Count > 12) _songHistory.RemoveRange(12, _songHistory.Count - 12);
+        if (_songHistory.Count > 80) _songHistory.RemoveRange(80, _songHistory.Count - 80);
         SaveSongHistory();
         RenderSongHistory();
     }
@@ -3905,7 +4057,7 @@ public partial class MainWindow : Window
             var items = JsonSerializer.Deserialize<List<SongHistoryItem>>(File.ReadAllText(path));
             if (items is null) return;
             _songHistory.Clear();
-            _songHistory.AddRange(items.Take(12));
+            _songHistory.AddRange(items.Take(80));
         }
         catch
         {
@@ -3930,9 +4082,10 @@ public partial class MainWindow : Window
     private void RenderSongHistory()
     {
         if (SongHistoryList is null) return;
+        var visible = VisibleSongHistory().ToList();
         SongHistoryList.ItemsSource = null;
-        SongHistoryList.ItemsSource = _songHistory.ToList();
-        SongHistoryEmptyText.Visibility = _songHistory.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SongHistoryList.ItemsSource = visible;
+        SongHistoryEmptyText.Visibility = visible.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OpenSongHistoryItem_Click(object sender, RoutedEventArgs e)
@@ -4291,6 +4444,7 @@ public partial class MainWindow : Window
         if (CopySnackbar is null) return;
         CopySnackbarText.Text = message;
         CopySnackbar.Visibility = Visibility.Visible;
+        Motion.PlaySnackbarIn(CopySnackbar, CopySnackbarTransform);
         _copySnackbarTimer.Stop();
         _copySnackbarTimer.Start();
     }
@@ -4339,6 +4493,9 @@ public partial class MainWindow : Window
         yield return "Copiar enlace";
         yield return "Copiar letra completa";
         yield return "Mini reproductor";
+        yield return "Letras a pantalla completa";
+        yield return "Letras flotantes";
+        yield return "Modo privado";
         foreach (var song in _songHistory.Take(6))
             yield return $"Canción · {song.Title} — {song.Artist}";
     }
@@ -4367,6 +4524,9 @@ public partial class MainWindow : Window
             case "Copiar enlace": CopyCurrentTrackLink(); break;
             case "Copiar letra completa": CopyFullLyrics(); break;
             case "Mini reproductor": ToggleMiniPlayer(); break;
+            case "Letras a pantalla completa": OpenFullscreenLyrics_Click(this, new RoutedEventArgs()); break;
+            case "Letras flotantes": ToggleFloatingLyrics_Click(this, new RoutedEventArgs()); break;
+            case "Modo privado": TogglePrivateMode(); break;
         }
     }
 
@@ -4438,8 +4598,7 @@ public partial class MainWindow : Window
 
     private void ToggleMenuScreen_Click(object sender, RoutedEventArgs e)
     {
-        if (_menuScreenAnimating) return;
-        if (_menuScreenOpen)
+        if (_menuScreenOpen && !_menuScreenClosing)
         {
             CloseMenuScreen();
             return;
@@ -5062,28 +5221,31 @@ public partial class MainWindow : Window
     private void OpenMenuScreen(DrawerSection section, bool toggle = false)
     {
         if (section == DrawerSection.Developer && !IsExclusiveDeveloper) return;
-        if (_menuScreenAnimating) return;
 
-        if (_menuScreenOpen)
+        if (_menuScreenOpen && !_menuScreenClosing)
         {
             if (_activeDrawerSection == section)
             {
                 if (toggle) CloseMenuScreen();
                 return;
             }
+            var previous = _activeDrawerSection;
             SetMenuSection(section);
-            AnimateMenuPageTransition();
+            AnimateMenuPageTransition(previous, section);
             return;
         }
 
+        var reversingClose = _menuScreenClosing;
+        var generation = ++_menuMotionGeneration;
         _activeDrawerSection = section;
         SetMenuSection(section);
         _menuScreenOpen = true;
+        _menuScreenClosing = false;
         _menuScreenAnimating = true;
         MenuScreen.Visibility = Visibility.Visible;
-        MenuScreen.IsHitTestVisible = false;
-        MenuGearButton.IsEnabled = false;
-        MenuGearButton.ToolTip = "Abriendo centro de menús…";
+        MenuScreen.IsHitTestVisible = true;
+        MenuGearButton.IsEnabled = true;
+        MenuGearButton.ToolTip = "Cerrar centro de menús";
 
         MenuScreen.UpdateLayout();
         var width = MenuScreen.ActualWidth;
@@ -5092,22 +5254,28 @@ public partial class MainWindow : Window
         var fullRadius = GetMenuRevealRadius(gearCenter, width, height);
 
         var clip = MenuScreenRevealClip;
+        var startRadiusX = reversingClose ? Math.Max(0, clip.RadiusX) : 0;
+        var startRadiusY = reversingClose ? Math.Max(0, clip.RadiusY) : 0;
+        var startOpacity = reversingClose ? MenuScreenContent.Opacity : 0;
+        var startX = reversingClose ? MenuScreenContentTransform.X : 18;
+        var startAngle = reversingClose ? MenuGearIconRotation.Angle : 0;
         clip.BeginAnimation(EllipseGeometry.CenterProperty, null);
         clip.BeginAnimation(EllipseGeometry.RadiusXProperty, null);
         clip.BeginAnimation(EllipseGeometry.RadiusYProperty, null);
         clip.Center = gearCenter;
-        clip.RadiusX = 0;
-        clip.RadiusY = 0;
+        clip.RadiusX = startRadiusX;
+        clip.RadiusY = startRadiusY;
 
         MenuScreenContent.BeginAnimation(OpacityProperty, null);
-        MenuScreenContent.Opacity = 0;
+        MenuScreenContent.Opacity = 1;
         MenuScreenContentTransform.BeginAnimation(TranslateTransform.XProperty, null);
-        MenuScreenContentTransform.X = 36;
+        MenuScreenContentTransform.X = 0;
         MenuGearIconRotation.BeginAnimation(RotateTransform.AngleProperty, null);
-        MenuGearIconRotation.Angle = 0;
+        MenuGearIconRotation.Angle = 90;
 
         void CompleteOpen()
         {
+            if (generation != _menuMotionGeneration || _menuScreenClosing) return;
             clip.BeginAnimation(EllipseGeometry.CenterProperty, null);
             clip.BeginAnimation(EllipseGeometry.RadiusXProperty, null);
             clip.BeginAnimation(EllipseGeometry.RadiusYProperty, null);
@@ -5132,32 +5300,28 @@ public partial class MainWindow : Window
             return;
         }
 
-        var revealDuration = TimeSpan.FromMilliseconds(520);
-        var revealEase = new QuarticEase { EasingMode = EasingMode.EaseOut };
-        var revealX = new DoubleAnimation(0, fullRadius, revealDuration) { EasingFunction = revealEase };
+        var revealDuration = TimeSpan.FromMilliseconds(260);
+        var revealX = new DoubleAnimation(startRadiusX, fullRadius, revealDuration) { EasingFunction = Motion.EaseOut };
         revealX.Completed += (_, _) => CompleteOpen();
         clip.BeginAnimation(EllipseGeometry.RadiusXProperty, revealX, HandoffBehavior.SnapshotAndReplace);
         clip.BeginAnimation(EllipseGeometry.RadiusYProperty,
-            new DoubleAnimation(0, fullRadius, revealDuration) { EasingFunction = revealEase },
+            new DoubleAnimation(startRadiusY, fullRadius, revealDuration) { EasingFunction = Motion.EaseOut },
             HandoffBehavior.SnapshotAndReplace);
 
-        var contentEase = new CubicEase { EasingMode = EasingMode.EaseOut };
         MenuScreenContent.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(300))
+            new DoubleAnimation(startOpacity, 1, TimeSpan.FromMilliseconds(180))
             {
-                BeginTime = TimeSpan.FromMilliseconds(130),
-                EasingFunction = contentEase
+                EasingFunction = Motion.EaseOut
             });
         MenuScreenContentTransform.BeginAnimation(TranslateTransform.XProperty,
-            new DoubleAnimation(36, 0, TimeSpan.FromMilliseconds(400))
+            new DoubleAnimation(startX, 0, TimeSpan.FromMilliseconds(220))
             {
-                BeginTime = TimeSpan.FromMilliseconds(110),
-                EasingFunction = contentEase
+                EasingFunction = Motion.EaseOut
             });
         MenuGearIconRotation.BeginAnimation(RotateTransform.AngleProperty,
-            new DoubleAnimation(0, 90, TimeSpan.FromMilliseconds(640))
+            new DoubleAnimation(startAngle, 90, TimeSpan.FromMilliseconds(220))
             {
-                EasingFunction = new QuinticEase { EasingMode = EasingMode.EaseOut }
+                EasingFunction = Motion.EaseOut
             });
         MenuGearHalo.BeginAnimation(OpacityProperty,
             new DoubleAnimation(0.24, 0.6, TimeSpan.FromMilliseconds(300))
@@ -5169,11 +5333,13 @@ public partial class MainWindow : Window
 
     private void CloseMenuScreen()
     {
-        if (!_menuScreenOpen || _menuScreenAnimating) return;
+        if (!_menuScreenOpen || _menuScreenClosing) return;
+        var generation = ++_menuMotionGeneration;
+        _menuScreenClosing = true;
         _menuScreenAnimating = true;
         MenuScreen.IsHitTestVisible = false;
-        MenuGearButton.IsEnabled = false;
-        MenuGearButton.ToolTip = "Cerrando centro de menús…";
+        MenuGearButton.IsEnabled = true;
+        MenuGearButton.ToolTip = "Abrir centro de menús";
 
         var width = MenuScreen.ActualWidth;
         var height = MenuScreen.ActualHeight;
@@ -5182,6 +5348,7 @@ public partial class MainWindow : Window
 
         void CompleteClose()
         {
+            if (generation != _menuMotionGeneration) return;
             MenuScreenRevealClip.BeginAnimation(EllipseGeometry.CenterProperty, null);
             MenuScreenRevealClip.BeginAnimation(EllipseGeometry.RadiusXProperty, null);
             MenuScreenRevealClip.BeginAnimation(EllipseGeometry.RadiusYProperty, null);
@@ -5191,16 +5358,17 @@ public partial class MainWindow : Window
             MenuScreenContent.BeginAnimation(OpacityProperty, null);
             MenuScreenContent.Opacity = 0;
             MenuScreenContentTransform.BeginAnimation(TranslateTransform.XProperty, null);
-            MenuScreenContentTransform.X = 36;
+            MenuScreenContentTransform.X = 16;
             MenuGearIconRotation.BeginAnimation(RotateTransform.AngleProperty, null);
             MenuGearIconRotation.Angle = 0;
             MenuGearHalo.BeginAnimation(OpacityProperty, null);
             MenuGearHalo.Opacity = 0.24;
             MenuScreen.Visibility = Visibility.Collapsed;
-            MenuScreen.IsHitTestVisible = true;
+            MenuScreen.IsHitTestVisible = false;
             MenuGearButton.IsEnabled = true;
             _menuScreenOpen = false;
             _menuScreenAnimating = false;
+            _menuScreenClosing = false;
             UpdateMenuNavButtonStates();
         }
 
@@ -5214,8 +5382,8 @@ public partial class MainWindow : Window
         var startRadiusY = MenuScreenRevealClip.RadiusY;
         if (double.IsNaN(startRadiusX) || startRadiusX < 1) startRadiusX = fullRadius;
         if (double.IsNaN(startRadiusY) || startRadiusY < 1) startRadiusY = fullRadius;
-        var duration = TimeSpan.FromMilliseconds(340);
-        var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+        var duration = TimeSpan.FromMilliseconds(180);
+        var ease = Motion.EaseOut;
         var concealX = new DoubleAnimation(startRadiusX, 0, duration) { EasingFunction = ease };
         concealX.Completed += (_, _) => CompleteClose();
         MenuScreenRevealClip.BeginAnimation(EllipseGeometry.RadiusXProperty, concealX, HandoffBehavior.SnapshotAndReplace);
@@ -5225,11 +5393,11 @@ public partial class MainWindow : Window
         MenuScreenContent.BeginAnimation(OpacityProperty,
             new DoubleAnimation(MenuScreenContent.Opacity, 0, TimeSpan.FromMilliseconds(190)) { EasingFunction = ease });
         MenuScreenContentTransform.BeginAnimation(TranslateTransform.XProperty,
-            new DoubleAnimation(MenuScreenContentTransform.X, 28, TimeSpan.FromMilliseconds(250)) { EasingFunction = ease });
+            new DoubleAnimation(MenuScreenContentTransform.X, 12, TimeSpan.FromMilliseconds(160)) { EasingFunction = ease });
         MenuGearIconRotation.BeginAnimation(RotateTransform.AngleProperty,
-            new DoubleAnimation(MenuGearIconRotation.Angle, 0, TimeSpan.FromMilliseconds(440))
+            new DoubleAnimation(MenuGearIconRotation.Angle, 0, TimeSpan.FromMilliseconds(180))
             {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                EasingFunction = Motion.EaseOut
             });
         MenuGearHalo.BeginAnimation(OpacityProperty,
             new DoubleAnimation(MenuGearHalo.Opacity, 0.24, TimeSpan.FromMilliseconds(280)) { EasingFunction = ease });
@@ -5299,37 +5467,50 @@ public partial class MainWindow : Window
         UpdateMenuNavButtonStates();
     }
 
-    private void AnimateMenuPageTransition()
+    private void AnimateMenuPageTransition(DrawerSection from, DrawerSection to)
     {
-        var content = _activeDrawerSection switch
+        ResetMenuContentMotion(MenuHomePanel);
+        ResetMenuContentMotion(SideRail);
+        ResetMenuContentMotion(MenuRail);
+
+        var content = to switch
         {
             DrawerSection.Home => (FrameworkElement)MenuHomePanel,
             DrawerSection.Settings => SideRail,
             _ => MenuRail
         };
-        if (content is null) return;
-        if (content.RenderTransform is not TranslateTransform transform)
-        {
-            transform = new TranslateTransform();
-            content.RenderTransform = transform;
-        }
-        content.BeginAnimation(OpacityProperty, null);
-        transform.BeginAnimation(TranslateTransform.XProperty, null);
-        content.Opacity = 0;
-        transform.X = 0;
-        if (!SystemParameters.ClientAreaAnimation)
-        {
-            content.Opacity = 1;
-            return;
-        }
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        content.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(240)) { EasingFunction = ease });
-        transform.X = 28;
-        transform.BeginAnimation(TranslateTransform.XProperty,
-            new DoubleAnimation(28, 0, TimeSpan.FromMilliseconds(320)) { EasingFunction = ease });
+        var direction = MenuSectionOrder(to) >= MenuSectionOrder(from) ? 1 : -1;
+        Motion.PlayMenuPage(content, direction * 22);
         UpdateMenuNavButtonStates();
     }
+
+    private static void ResetMenuContentMotion(FrameworkElement content)
+    {
+        content.BeginAnimation(OpacityProperty, null);
+        content.Opacity = 1;
+        if (content.RenderTransform is TranslateTransform transform)
+        {
+            transform.BeginAnimation(TranslateTransform.XProperty, null);
+            transform.X = 0;
+        }
+    }
+
+    private static int MenuSectionOrder(DrawerSection section) => section switch
+    {
+        DrawerSection.Home => 0,
+        DrawerSection.Settings => 1,
+        DrawerSection.Themes => 2,
+        DrawerSection.Player => 3,
+        DrawerSection.System => 4,
+        DrawerSection.Updates => 5,
+        DrawerSection.Notifications => 6,
+        DrawerSection.Functions => 7,
+        DrawerSection.About => 8,
+        DrawerSection.Developer => 9,
+        DrawerSection.Projects => 10,
+        DrawerSection.Tools => 11,
+        _ => 0
+    };
 
     private void UpdateMenuNavButtonStates()
     {
@@ -5537,6 +5718,15 @@ public sealed class AppSettings
     public int QuietHoursStart { get; set; } = 23;
     public int QuietHoursEnd { get; set; } = 8;
     public bool CompactMode { get; set; }
+    public bool CoverTintEnabled { get; set; } = true;
+    public bool PrivateMode { get; set; }
+    public bool DiscordSecondButton { get; set; } = true;
+    public bool OnboardingCompleted { get; set; }
+    public string MiniPlayerShape { get; set; } = "card";
+    public bool FloatingLyricsOpen { get; set; }
+    public string FloatingLyricsMode { get; set; } = "island";
+    public double? FloatingLyricsLeft { get; set; }
+    public double? FloatingLyricsTop { get; set; }
     public List<PrivateProject> Projects { get; set; } = new();
 
     public PresenceTemplates GetPresenceTemplates() => new()

@@ -246,6 +246,27 @@
     return clean(anchor?.innerText || anchor?.getAttribute("aria-label") || fromHref);
   };
 
+  const findCreatorHandle = root => {
+    const anchors = [...(root.querySelectorAll?.('a[href*="/@"]') || [])];
+    for (const anchor of anchors) {
+      const handle = (anchor.getAttribute("href") || "").match(/\/@([^/?#]+)/)?.[1] || "";
+      if (handle) return clean(handle).slice(0, 64);
+    }
+    return "";
+  };
+
+  const findStyle = root => {
+    const nodes = [...(root.querySelectorAll?.('a[href*="/style/"], [data-testid*="tag"], [class*="style-tag"], [class*="StyleTag"]') || [])];
+    const tags = [];
+    for (const node of nodes) {
+      const text = clean(node.textContent);
+      if (!text || text.length > 40 || tags.includes(text)) continue;
+      tags.push(text);
+      if (tags.length >= 6) break;
+    }
+    return tags.join(", ").slice(0, 100);
+  };
+
   const extract = () => {
     const session = readMediaSession();
     const mediaElements = collectMediaElements();
@@ -328,6 +349,8 @@
       const audioId = getAudioId(songUrl);
       const taskId = findTaskId(songUrl);
       const cover = getArtwork(session.metadata, playerRoot);
+      const style = findStyle(playerRoot) || findStyle(document);
+      const artistHandle = findCreatorHandle(playerRoot) || findCreatorHandle(document);
       const trackId = [
         clean(session.metadata?.title),
         clean(session.metadata?.artist),
@@ -335,7 +358,7 @@
         songUrl
       ].join("|");
 
-      cachedMetadata = { rawTitle, titleLooksGeneric, artist, album, songUrl, audioId, taskId, cover, trackId };
+      cachedMetadata = { rawTitle, titleLooksGeneric, artist, album, songUrl, audioId, taskId, cover, trackId, style, artistHandle };
       cachedMetadataKey = metadataKey;
       cachedMetadataAt = nowPerf;
       metadataDirty = false;
@@ -354,6 +377,8 @@
       title: trackTitle,
       artist: hasTrack ? meta.artist : "Suno",
       album: hasTrack ? meta.album : "",
+      style: hasTrack ? meta.style : "",
+      artistHandle: hasTrack ? meta.artistHandle : "",
       coverUrl: hasTrack ? meta.cover : null,
       trackId: hasTrack ? meta.trackId : "",
       pageUrl: meta.songUrl,
@@ -374,12 +399,98 @@
     };
   };
 
+  const lastCookie = name => {
+    const parts = String(document.cookie || "").split("; ");
+    let value = "";
+    for (const part of parts) {
+      if (part.startsWith(name + "=")) value = part.slice(name.length + 1);
+    }
+    return value;
+  };
+
+  const sunoAuthHeaders = async () => {
+    let token = "";
+    try {
+      token = await window.Clerk?.session?.getToken?.() || "";
+    } catch { /* La sesión de Clerk puede no estar lista todavía. */ }
+    if (!token) token = lastCookie("__session");
+    const headers = {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "browser-token": JSON.stringify({ token: btoa(JSON.stringify({ timestamp: Date.now() })) })
+    };
+    if (token) headers.Authorization = "Bearer " + token;
+    const deviceId = lastCookie("suno_device_id");
+    if (deviceId) headers["device-id"] = deviceId;
+    return headers;
+  };
+
+  let alignedSongId = "";
+  let alignedAttempts = 0;
+  let alignedInFlight = false;
+  let alignedRetryTimer = 0;
+  const requestAlignedLyrics = songId => {
+    if (!songId || alignedInFlight) return;
+    if (songId !== alignedSongId) {
+      alignedSongId = songId;
+      alignedAttempts = 0;
+      if (alignedRetryTimer) {
+        window.clearTimeout(alignedRetryTimer);
+        alignedRetryTimer = 0;
+      }
+    }
+    if (alignedAttempts >= 4) {
+      if (!alignedRetryTimer) {
+        alignedRetryTimer = window.setTimeout(() => {
+          alignedRetryTimer = 0;
+          if (alignedSongId !== songId) return;
+          alignedAttempts = 0;
+          requestAlignedLyrics(songId);
+        }, 8000);
+      }
+      return;
+    }
+    alignedInFlight = true;
+    alignedAttempts += 1;
+    (async () => {
+      try {
+        const headers = await sunoAuthHeaders();
+        const response = await fetch(
+          "https://studio-api.prod.suno.com/api/gen/" + encodeURIComponent(songId) + "/aligned_lyrics/v2/",
+          { method: "GET", credentials: "include", headers }
+        );
+        if (!response.ok) {
+          if (response.status === 401 || response.status === 403)
+            window.postMessage({ source: SOURCE + "_LYRICS", songId, status: "login" }, location.origin);
+          if (alignedSongId === songId && alignedAttempts < 4)
+            window.setTimeout(() => requestAlignedLyrics(songId), 1200 * alignedAttempts);
+          return;
+        }
+        const data = await response.json();
+        if (alignedSongId !== songId) return;
+        const payload = {
+          aligned_lyrics: Array.isArray(data?.aligned_lyrics) ? data.aligned_lyrics : [],
+          aligned_words: Array.isArray(data?.aligned_words) ? data.aligned_words : []
+        };
+        if (payload.aligned_lyrics.length === 0 && payload.aligned_words.length === 0) return;
+        alignedAttempts = 4;
+        window.postMessage({ source: SOURCE + "_LYRICS", songId, payload }, location.origin);
+      } catch {
+        if (alignedSongId === songId && alignedAttempts < 4)
+          window.setTimeout(() => requestAlignedLyrics(songId), 1200 * alignedAttempts);
+      } finally {
+        alignedInFlight = false;
+      }
+    })();
+  };
+
   let lastPayload = "";
   let lastPostAt = 0;
   let reportScheduled = false;
   const report = () => {
     try {
       const payload = extract();
+      if (payload.hasTrack && payload.audioId) requestAlignedLyrics(payload.audioId);
       // Ignore the capture timestamp when deciding whether anything changed.
       const serialized = JSON.stringify({ ...payload, capturedAtUnixMs: 0 });
       const now = Date.now();

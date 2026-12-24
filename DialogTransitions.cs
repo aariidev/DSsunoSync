@@ -168,7 +168,7 @@ public static class DialogTransitions
         const double exitOffset = -9;
         const double exitScale = 0.98;
         var duration = TimeSpan.FromMilliseconds(190);
-        var easing = new CubicEase { EasingMode = EasingMode.EaseIn };
+        var easing = Motion.EaseOut;
         var fade = new DoubleAnimation(window.Opacity, 0, duration) { EasingFunction = easing };
         fade.Completed += (_, _) => CompleteClose();
         window.BeginAnimation(UIElement.OpacityProperty, fade);

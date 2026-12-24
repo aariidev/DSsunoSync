@@ -10,13 +10,14 @@ namespace ArideevSunoPresence;
 /// </summary>
 public sealed class PlaybackClock
 {
-    // Las muestras llegan muy a menudo (~90 ms): si la deriva supera 100 ms se
+    // Las muestras llegan muy a menudo (~70 ms): si la deriva supera 100 ms se
     // corrige al instante y, por debajo, se converge en unas pocas muestras.
     private const double SnapThresholdSeconds = 0.10;
     private const double CorrectionHorizonSeconds = 0.12;
     private const double MaxCorrectionRate = 0.30;
     private const double DeadbandSeconds = 0.005;
-    private const double MaxSampleAgeSeconds = 1.5;
+    private const double MaxCompensationSeconds = 0.28;
+    private const double MaxTrustedAgeSeconds = 0.80;
 
     private bool _hasAnchor;
     private bool _playing;
@@ -24,6 +25,8 @@ public sealed class PlaybackClock
     private long _anchorTimestamp;
     private double _rate = 1.0;
     private double _durationSeconds;
+    private long _lastCapturedAtUnixMs;
+    private double _smoothedDelaySeconds = 0.035;
 
     public void Reset()
     {
@@ -33,6 +36,8 @@ public sealed class PlaybackClock
         _anchorTimestamp = 0;
         _rate = 1.0;
         _durationSeconds = 0;
+        _lastCapturedAtUnixMs = 0;
+        _smoothedDelaySeconds = 0.035;
     }
 
     /// <summary>
@@ -43,10 +48,14 @@ public sealed class PlaybackClock
     public void Update(double positionSeconds, bool isPlaying, double durationSeconds, long capturedAtUnixMs)
     {
         if (!double.IsFinite(positionSeconds)) return;
+        if (capturedAtUnixMs > 0 && _lastCapturedAtUnixMs > 0 && capturedAtUnixMs + 15 < _lastCapturedAtUnixMs)
+            return;
 
         var now = Stopwatch.GetTimestamp();
         var duration = double.IsFinite(durationSeconds) && durationSeconds > 0 ? durationSeconds : 0;
         _durationSeconds = duration;
+        if (capturedAtUnixMs > _lastCapturedAtUnixMs)
+            _lastCapturedAtUnixMs = capturedAtUnixMs;
 
         var position = Clamp(positionSeconds, duration);
         if (!isPlaying)
@@ -59,13 +68,18 @@ public sealed class PlaybackClock
             return;
         }
 
-        // Posición estimada en el instante actual usando la hora de captura del navegador.
+        // Compensa solo el retraso reciente del puente. Un desfase grande de reloj
+        // no debe adelantar la letra varios cientos de milisegundos.
         var sample = position;
         if (capturedAtUnixMs > 0)
         {
             var ageMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - capturedAtUnixMs;
-            if (ageMs > 0)
-                sample += Math.Min(ageMs / 1000.0, MaxSampleAgeSeconds);
+            if (ageMs >= 0 && ageMs <= MaxTrustedAgeSeconds * 1000)
+            {
+                var age = ageMs / 1000.0;
+                _smoothedDelaySeconds = (_smoothedDelaySeconds * 0.65) + (age * 0.35);
+            }
+            sample += Math.Clamp(_smoothedDelaySeconds, 0, MaxCompensationSeconds);
         }
         sample = Clamp(sample, duration);
 

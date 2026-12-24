@@ -1,6 +1,7 @@
 "use strict";
 
 const LOCAL_TRACK_URL = "http://127.0.0.1:47831/track";
+const LOCAL_LYRICS_URL = "http://127.0.0.1:47831/lyrics";
 const LOCAL_HEALTH_URL = "http://127.0.0.1:47831/health";
 const BRIDGE_AUTH_TOKEN = "__SUNOSYNC_BRIDGE_TOKEN__";
 const RETRY_ALARM = "ARIDEEV_RETRY_LATEST_TRACK";
@@ -13,6 +14,9 @@ const SESSION_KEYS = {
 };
 
 let trackQueue = Promise.resolve();
+let pendingTrackJob = null;
+let trackPump = null;
+const supersededTrackReplies = [];
 let appUpdateCheckInFlight = false;
 let reportsCache = null;
 let reportsPersistedAt = 0;
@@ -86,6 +90,24 @@ function scheduleAppUpdateCheck() {
 chrome.runtime.onInstalled.addListener(scheduleAppUpdateCheck);
 chrome.runtime.onStartup.addListener(scheduleAppUpdateCheck);
 scheduleAppUpdateCheck();
+
+async function postLyricsToDesktop(payload) {
+  const response = await fetch(LOCAL_LYRICS_URL, {
+    method: "POST",
+    mode: "cors",
+    headers: {
+      "Content-Type": "application/json",
+      "X-SunoSync-Token": BRIDGE_AUTH_TOKEN
+    },
+    body: JSON.stringify(payload),
+    cache: "no-store",
+    targetAddressSpace: "loopback"
+  });
+  if (!response.ok) {
+    const body = await response.text().catch(() => "");
+    throw new Error(`Puente local HTTP ${response.status}${body ? `: ${body.slice(0, 160)}` : ""}`);
+  }
+}
 
 async function postToDesktop(payload) {
   const response = await fetch(LOCAL_TRACK_URL, {
@@ -423,6 +445,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message?.type === "ARIDEEV_LYRICS" && message.payload) {
+    const tabUrl = sender.tab?.url || "";
+    if (!/^https:\/\/(?:[^/]+\.)?suno\.com\//i.test(tabUrl)) {
+      sendResponse({ ok: false, error: "Origen no permitido: abre Suno en una pestaña normal." });
+      return false;
+    }
+    postLyricsToDesktop(message.payload)
+      .then(() => sendResponse({ ok: true }))
+      .catch(error => sendResponse({ ok: false, error: String(error?.message || error) }));
+    return true;
+  }
+
   if (message?.type !== "ARIDEEV_TRACK" || !message.payload) return false;
 
   const tabUrl = sender.tab?.url || "";
@@ -431,13 +465,32 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return false;
   }
 
-  trackQueue = trackQueue
-    .then(() => processTrack(sender, message.payload))
-    .then(sendResponse)
-    .catch(error => {
-      const errorText = String(error?.message || error);
-      console.error("[Arideev Suno Presence] Error procesando el estado de Suno:", error);
-      sendResponse({ ok: false, error: errorText });
-    });
+  // Solo se entrega la muestra más reciente. Las anteriores se responden al momento
+  // para que una cola de posiciones viejas no retrase la letra.
+  if (pendingTrackJob) supersededTrackReplies.push(pendingTrackJob.sendResponse);
+  pendingTrackJob = { sender, payload: message.payload, sendResponse };
+  if (!trackPump) trackPump = pumpLatestTrack();
   return true;
 });
+
+async function pumpLatestTrack() {
+  try {
+    while (pendingTrackJob) {
+      const job = pendingTrackJob;
+      pendingTrackJob = null;
+      while (supersededTrackReplies.length)
+        supersededTrackReplies.shift()({ ok: true, superseded: true });
+      try {
+        const result = await processTrack(job.sender, job.payload);
+        job.sendResponse(result);
+      } catch (error) {
+        const errorText = String(error?.message || error);
+        console.error("[Arideev Suno Presence] Error procesando el estado de Suno:", error);
+        job.sendResponse({ ok: false, error: errorText });
+      }
+    }
+  } finally {
+    trackPump = null;
+    if (pendingTrackJob) trackPump = pumpLatestTrack();
+  }
+}

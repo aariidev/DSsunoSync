@@ -1,0 +1,29 @@
+<Window x:Class="ArideevSunoPresence.ShareCardWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Tarjeta para compartir" Width="460" Height="620"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        Background="#100E16" Foreground="#F7F4FA" FontFamily="Segoe UI">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="TARJETA" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="10" FontWeight="Bold"/>
+            <TextBlock Text="Comparte la canción o unas líneas" FontSize="20" FontWeight="SemiBold" Margin="0,6,0,0"/>
+            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                <RadioButton x:Name="SquareOption" Content="Cuadrada" IsChecked="True" Foreground="#F7F4FA" Margin="0,0,16,0" Checked="Format_Changed"/>
+                <RadioButton x:Name="StoryOption" Content="Historia" Foreground="#F7F4FA" Checked="Format_Changed"/>
+            </StackPanel>
+        </StackPanel>
+        <Border Grid.Row="1" Margin="0,14,0,14" Background="#1A1620" CornerRadius="16" ClipToBounds="True">
+            <Image x:Name="PreviewImage" Stretch="Uniform"/>
+        </Border>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="Copiar imagen" Click="Copy_Click" Padding="12,8" Margin="0,0,8,0"/>
+            <Button Content="Guardar PNG" Click="Save_Click" Padding="12,8"/>
+        </StackPanel>
+    </Grid>
+</Window>

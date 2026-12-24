@@ -12,6 +12,9 @@ public partial class LyricsViewModel : ObservableObject
     private IReadOnlyList<LyricLine> _lines = Array.Empty<LyricLine>();
     private CancellationTokenSource? _request;
     private string? _trackKey;
+    private string _loadedAudioId = "";
+    private bool _usingAligned;
+    private bool _sunoLoginRequired;
     private int _lineIndex = -2;
 
     [ObservableProperty]
@@ -54,6 +57,11 @@ public partial class LyricsViewModel : ObservableObject
     public string GetFullLyricsText() =>
         string.Join(Environment.NewLine, _lines.Select(line => line.Text).Where(text => !string.IsNullOrWhiteSpace(text)));
 
+    public IReadOnlyList<string> GetLyricLines() =>
+        _lines.Select(line => line.Text).Where(text => !string.IsNullOrWhiteSpace(text)).ToList();
+
+    public int ActiveLineIndex => _lineIndex;
+
     public IReadOnlyList<LyricWord> CurrentWords
     {
         get => _currentWords;
@@ -75,6 +83,9 @@ public partial class LyricsViewModel : ObservableObject
             : LyricsService.ExtractAudioIdFromUrl(track.PageUrl) ?? "";
         var key = $"{track.Artist.Trim()}|{track.Title.Trim()}|{track.DurationSeconds}|{track.TaskId}|{resolvedAudioId}".ToLowerInvariant();
         _trackKey = key;
+        _loadedAudioId = resolvedAudioId;
+        _usingAligned = false;
+        _sunoLoginRequired = false;
         CancelCurrentRequest();
 
         var request = new CancellationTokenSource();
@@ -98,6 +109,8 @@ public partial class LyricsViewModel : ObservableObject
 
         try
         {
+            if (TryApplyAligned(resolvedAudioId)) return;
+
             IReadOnlyList<LyricLine> lines = Array.Empty<LyricLine>();
             var sourceLabel = "";
             var isEstimated = false;
@@ -207,35 +220,10 @@ public partial class LyricsViewModel : ObservableObject
                 }
             }
 
-            if (token.IsCancellationRequested || !string.Equals(key, _trackKey, StringComparison.Ordinal)) return;
+            if (token.IsCancellationRequested || !string.Equals(key, _trackKey, StringComparison.Ordinal) || _usingAligned) return;
+            if (TryApplyAligned(resolvedAudioId)) return;
 
-            _lines = lines;
-            HasLyrics = lines.Count > 0;
-            IsEstimated = HasLyrics && isEstimated;
-            IsWordSynced = HasLyrics && lines.Any(line => line.Words is { Count: > 0 });
-            if (HasLyrics)
-            {
-                LyricsMeta = IsWordSynced
-                    ? $"{sourceLabel} · palabra a palabra"
-                    : isEstimated
-                        ? $"{sourceLabel} · tiempos estimados"
-                        : $"{sourceLabel} · sincronizada";
-                var modeLabel = IsWordSynced
-                    ? $"Letra sincronizada palabra a palabra · {sourceLabel}"
-                    : isEstimated
-                        ? $"Letra cargada · {sourceLabel} (avance estimado)"
-                        : $"Letra sincronizada · {sourceLabel}";
-                Status = modeLabel;
-                var livePosition = PositionProvider?.Invoke() ?? track.PositionSeconds;
-                UpdatePosition(livePosition);
-            }
-            else
-            {
-                LyricsMeta = string.Empty;
-                Status = providerNote is null
-                    ? "Sin letra disponible para esta canción."
-                    : $"Sin letra disponible · {providerNote}.";
-            }
+            ApplyLines(lines, sourceLabel, isEstimated, providerNote, PositionProvider?.Invoke() ?? track.PositionSeconds);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -311,6 +299,9 @@ public partial class LyricsViewModel : ObservableObject
     {
         CancelCurrentRequest();
         _trackKey = null;
+        _loadedAudioId = "";
+        _usingAligned = false;
+        _sunoLoginRequired = false;
         _lines = Array.Empty<LyricLine>();
         _lineIndex = -2;
         _durationSeconds = 0;
@@ -326,6 +317,70 @@ public partial class LyricsViewModel : ObservableObject
         IsEstimated = false;
         IsWordSynced = false;
         Status = "La letra aparecerá aquí";
+    }
+
+    public void NoteSunoLoginRequired(string audioId)
+    {
+        if (string.IsNullOrWhiteSpace(audioId)
+            || !string.Equals(audioId, _loadedAudioId, StringComparison.OrdinalIgnoreCase)
+            || _usingAligned)
+            return;
+        _sunoLoginRequired = true;
+        if (!IsEstimated) return;
+        LyricsMeta = "Suno · inicia sesión para la letra en vivo";
+        Status = "Inicia sesión en Suno para ver la letra en vivo.";
+    }
+
+    public bool TryApplyAligned(string audioId)
+    {
+        if (string.IsNullOrWhiteSpace(audioId)
+            || !string.Equals(audioId, _loadedAudioId, StringComparison.OrdinalIgnoreCase)
+            || !AlignedLyricsCache.TryGet(audioId, out var aligned))
+            return false;
+
+        _usingAligned = true;
+        _sunoLoginRequired = false;
+        ApplyLines(aligned.Lines, "Suno", isEstimated: false, providerNote: null, PositionProvider?.Invoke() ?? 0);
+        return true;
+    }
+
+    private void ApplyLines(
+        IReadOnlyList<LyricLine> lines,
+        string sourceLabel,
+        bool isEstimated,
+        string? providerNote,
+        double livePosition)
+    {
+        _lines = lines;
+        _lineIndex = -2;
+        HasLyrics = lines.Count > 0;
+        IsEstimated = HasLyrics && isEstimated;
+        IsWordSynced = HasLyrics && lines.Any(line => line.Words is { Count: > 0 });
+        if (HasLyrics)
+        {
+            LyricsMeta = IsWordSynced
+                ? $"{sourceLabel} · palabra a palabra"
+                : isEstimated && _sunoLoginRequired
+                    ? "Suno · inicia sesión para la letra en vivo"
+                    : isEstimated
+                        ? $"{sourceLabel} · tiempos estimados"
+                        : $"{sourceLabel} · sincronizada";
+            Status = IsWordSynced
+                ? $"Letra sincronizada palabra a palabra · {sourceLabel}"
+                : isEstimated && _sunoLoginRequired
+                    ? "Inicia sesión en Suno para ver la letra en vivo."
+                    : isEstimated
+                        ? $"Letra cargada · {sourceLabel} (avance estimado)"
+                        : $"Letra sincronizada · {sourceLabel}";
+            UpdatePosition(livePosition);
+        }
+        else
+        {
+            LyricsMeta = string.Empty;
+            Status = providerNote is null
+                ? "Sin letra disponible para esta canción."
+                : $"Sin letra disponible · {providerNote}.";
+        }
     }
 
     private static int FindActiveWordIndex(IReadOnlyList<LyricWord>? words, double seconds)

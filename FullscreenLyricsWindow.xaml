@@ -1,0 +1,41 @@
+<Window x:Class="ArideevSunoPresence.FullscreenLyricsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Letras" WindowStyle="None" WindowState="Maximized"
+        Background="#09080D" Foreground="#F7F4FA" FontFamily="Segoe UI"
+        KeyDown="Window_KeyDown">
+    <Grid>
+        <Image x:Name="BackdropImage" Stretch="UniformToFill" Opacity="0.42">
+            <Image.Effect><BlurEffect Radius="48"/></Image.Effect>
+        </Image>
+        <Border Background="#B008070C"/>
+        <Grid Margin="48,36,48,28">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid>
+                <TextBlock Text="Letras a pantalla completa" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="13" FontWeight="Bold"/>
+                <Button Content="Cerrar" Click="Close_Click" HorizontalAlignment="Right" Padding="14,7"
+                        Background="{DynamicResource ThemeControlFillBrush}" Foreground="{DynamicResource ThemeAccentStrongBrush}" BorderBrush="{DynamicResource ThemeAccentBrush}"/>
+            </Grid>
+            <Grid Grid.Row="1" Margin="0,24,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="340"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                    <Border Width="280" Height="280" CornerRadius="24" ClipToBounds="True" BorderBrush="{DynamicResource ThemeAccentBrush}" BorderThickness="1" Background="{DynamicResource ThemeControlFillBrush}">
+                        <Image x:Name="CoverImage" Stretch="UniformToFill"/>
+                    </Border>
+                    <TextBlock x:Name="TitleText" Text="Sin canción" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,22,24,0"/>
+                    <TextBlock x:Name="ArtistText" Text="SunoSync" Foreground="#C9C4D0" FontSize="16" Margin="0,8,24,0"/>
+                    <TextBlock x:Name="StyleText" Text="" Foreground="{DynamicResource ThemeAccentStrongBrush}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,24,0"/>
+                </StackPanel>
+                <ScrollViewer x:Name="LyricsScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="24,0,0,0">
+                    <StackPanel x:Name="LyricsPanel"/>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

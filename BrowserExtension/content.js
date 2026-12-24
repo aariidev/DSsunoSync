@@ -39,6 +39,25 @@
       return;
     }
 
+    if (event.data.source === SOURCE + "_LYRICS") {
+      const songId = String(event.data.songId || "").slice(0, 128);
+      const status = String(event.data.status || "ok").slice(0, 16);
+      const payload = event.data.payload && typeof event.data.payload === "object" ? event.data.payload : {};
+      if (!songId) return;
+      chrome.runtime.sendMessage({
+        type: "ARIDEEV_LYRICS",
+        payload: {
+          audioId: songId,
+          status,
+          payload: {
+            aligned_lyrics: Array.isArray(payload.aligned_lyrics) ? payload.aligned_lyrics.slice(0, 400) : [],
+            aligned_words: Array.isArray(payload.aligned_words) ? payload.aligned_words.slice(0, 4000) : []
+          }
+        }
+      }).catch(() => {});
+      return;
+    }
+
     if (event.data.source !== SOURCE) return;
     const payload = event.data.payload;
     if (!payload || typeof payload !== "object") return;
@@ -59,6 +78,8 @@
       title: String(payload.title || "Canción desconocida").slice(0, 120),
       artist: String(payload.artist || "Artista desconocido").slice(0, 100),
       album: String(payload.album || "").slice(0, 100),
+      style: String(payload.style || "").slice(0, 100),
+      artistHandle: String(payload.artistHandle || "").slice(0, 64),
       coverUrl: typeof payload.coverUrl === "string" ? payload.coverUrl.slice(0, 2048) : null,
       trackId: String(payload.trackId || "").slice(0, 300),
       pageUrl: songPageUrl,
