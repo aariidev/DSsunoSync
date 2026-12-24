@@ -186,6 +186,64 @@
   let cachedMetadataKey = "";
   let cachedMetadataAt = -Infinity;
   let metadataDirty = true;
+  let sampleSongId = "";
+  let sampleKnown = false;
+  let sampleInFlight = false;
+
+  const sampleLabel = value => /^(sound|sounds|sample|samples|sfx)$/i.test(clean(value));
+
+  const clipLooksLikeSample = data => {
+    const metadata = data?.metadata || {};
+    if (metadata.sound_configs || metadata.soundConfigs || data?.sound_configs) return true;
+    if (sampleLabel(metadata.type) || sampleLabel(metadata.task) || sampleLabel(data?.type)) return true;
+    const badges = Array.isArray(metadata.secondary_badges) ? metadata.secondary_badges : [];
+    return badges.some(badge => sampleLabel(badge?.display_name));
+  };
+
+  const pageLooksLikeSample = playerRoot => {
+    if (/\/(sound|sounds|sample|samples)\//i.test(location.pathname)) return true;
+    const roots = playerRoot && playerRoot !== document ? [playerRoot, document] : [document];
+    for (const root of roots) {
+      const nodes = root.querySelectorAll?.("[data-testid*='sound'], [data-testid*='sample'], [aria-label*='Sound'], [aria-label*='Sample']") || [];
+      if (nodes.length) return true;
+    }
+    return false;
+  };
+
+  const requestSampleKind = songId => {
+    if (!songId || sampleInFlight) return;
+    if (songId === sampleSongId && sampleKnown) return;
+    if (songId !== sampleSongId) {
+      sampleSongId = songId;
+      sampleKnown = false;
+    }
+    sampleInFlight = true;
+    (async () => {
+      try {
+        const headers = await sunoAuthHeaders();
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 8000);
+        const response = await fetch(
+          "https://studio-api.prod.suno.com/api/clip/" + encodeURIComponent(songId),
+          { method: "GET", credentials: "include", headers, signal: controller.signal }
+        );
+        window.clearTimeout(timer);
+        if (!response.ok || sampleSongId !== songId) return;
+        const data = await response.json();
+        if (sampleSongId !== songId) return;
+        sampleKnown = true;
+        if (cachedMetadata && cachedMetadata.audioId === songId) {
+          cachedMetadata.isSample = clipLooksLikeSample(data);
+          metadataDirty = true;
+          reportSoon();
+        }
+      } catch {
+        /* El clip puede no estar disponible todavía. */
+      } finally {
+        sampleInFlight = false;
+      }
+    })();
+  };
   const invalidateMetadata = () => {
     metadataDirty = true;
   };
@@ -351,6 +409,9 @@
       const cover = getArtwork(session.metadata, playerRoot);
       const style = findStyle(playerRoot) || findStyle(document);
       const artistHandle = findCreatorHandle(playerRoot) || findCreatorHandle(document);
+      const isSample = sampleKnown && audioId && audioId === sampleSongId
+        ? !!cachedMetadata?.isSample
+        : pageLooksLikeSample(playerRoot);
       const trackId = [
         clean(session.metadata?.title),
         clean(session.metadata?.artist),
@@ -358,7 +419,7 @@
         songUrl
       ].join("|");
 
-      cachedMetadata = { rawTitle, titleLooksGeneric, artist, album, songUrl, audioId, taskId, cover, trackId, style, artistHandle };
+      cachedMetadata = { rawTitle, titleLooksGeneric, artist, album, songUrl, audioId, taskId, cover, trackId, style, artistHandle, isSample };
       cachedMetadataKey = metadataKey;
       cachedMetadataAt = nowPerf;
       metadataDirty = false;
@@ -378,6 +439,7 @@
       artist: hasTrack ? meta.artist : "Suno",
       album: hasTrack ? meta.album : "",
       style: hasTrack ? meta.style : "",
+      isSample: hasTrack ? !!meta.isSample : false,
       artistHandle: hasTrack ? meta.artistHandle : "",
       coverUrl: hasTrack ? meta.cover : null,
       trackId: hasTrack ? meta.trackId : "",
@@ -411,7 +473,13 @@
   const sunoAuthHeaders = async () => {
     let token = "";
     try {
-      token = await window.Clerk?.session?.getToken?.() || "";
+      const pending = window.Clerk?.session?.getToken?.();
+      if (pending) {
+        token = await Promise.race([
+          pending,
+          new Promise(resolve => setTimeout(() => resolve(""), 1500))
+        ]) || "";
+      }
     } catch { /* La sesión de Clerk puede no estar lista todavía. */ }
     if (!token) token = lastCookie("__session");
     const headers = {
@@ -440,6 +508,7 @@
       }
     }
     if (alignedAttempts >= 4) {
+      window.postMessage({ source: SOURCE + "_LYRICS", songId, status: "missing" }, location.origin);
       if (!alignedRetryTimer) {
         alignedRetryTimer = window.setTimeout(() => {
           alignedRetryTimer = 0;
@@ -455,10 +524,13 @@
     (async () => {
       try {
         const headers = await sunoAuthHeaders();
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 8000);
         const response = await fetch(
           "https://studio-api.prod.suno.com/api/gen/" + encodeURIComponent(songId) + "/aligned_lyrics/v2/",
-          { method: "GET", credentials: "include", headers }
+          { method: "GET", credentials: "include", headers, signal: controller.signal }
         );
+        window.clearTimeout(timer);
         if (!response.ok) {
           if (response.status === 401 || response.status === 403)
             window.postMessage({ source: SOURCE + "_LYRICS", songId, status: "login" }, location.origin);
@@ -490,7 +562,10 @@
   const report = () => {
     try {
       const payload = extract();
-      if (payload.hasTrack && payload.audioId) requestAlignedLyrics(payload.audioId);
+      if (payload.hasTrack && payload.audioId) {
+        requestAlignedLyrics(payload.audioId);
+        requestSampleKind(payload.audioId);
+      }
       // Ignore the capture timestamp when deciding whether anything changed.
       const serialized = JSON.stringify({ ...payload, capturedAtUnixMs: 0 });
       const now = Date.now();

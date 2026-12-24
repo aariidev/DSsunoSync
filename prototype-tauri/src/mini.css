@@ -1,0 +1,101 @@
+html, body.mini-body {
+  overflow: hidden;
+  background: #100e16;
+}
+
+.mini-app {
+  height: 100vh;
+  padding: 0;
+  background: linear-gradient(160deg, color-mix(in srgb, #211728 72%, transparent), color-mix(in srgb, #0b0b10 78%, transparent));
+}
+
+.mini-card {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, white 8%);
+  background: color-mix(in srgb, var(--panel) 62%, transparent);
+  backdrop-filter: blur(18px);
+}
+
+.mini-cover {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+.mini-copy { min-width: 0; }
+
+.mini-top, .mini-progress, .mini-actions, .mini-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mini-top { justify-content: space-between; }
+
+.mini-kicker, .mini-artist, .mini-time {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mini-kicker { color: var(--accent-strong); font-weight: 700; }
+
+.mini-title, .mini-lyric {
+  margin: 4px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mini-title { font-size: 14px; font-weight: 700; }
+.mini-lyric { color: var(--accent-strong); font-size: 12px; font-weight: 650; min-height: 1.2em; }
+
+.mini-progress { margin-top: 8px; }
+.mini-progress .timeline-bar { flex: 1; height: 5px; }
+.mini-time { font-variant-numeric: tabular-nums; font-weight: 700; }
+
+.mini-actions { margin-top: 8px; }
+
+.mini-btn {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: #26222e;
+  color: var(--text);
+  border-radius: 10px;
+  min-height: 28px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mini-close { width: 28px; padding: 0; }
+
+.mini-app[data-shape="bar"] .mini-card { grid-template-columns: 56px 1fr; }
+.mini-app[data-shape="bar"] .mini-cover { width: 56px; height: 56px; }
+.mini-app[data-shape="bar"] .mini-lyric,
+.mini-app[data-shape="bar"] .mini-actions { display: none; }
+
+.mini-app[data-shape="cover"] .mini-card {
+  grid-template-columns: 1fr;
+  padding: 10px;
+}
+.mini-app[data-shape="cover"] .mini-copy { display: none; }
+.mini-app[data-shape="cover"] .mini-cover {
+  width: 100%;
+  height: 100%;
+  border-radius: 16px;
+}
+
+.mini-btn:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+
+@media (hover: hover) and (pointer: fine) {
+  .mini-btn:hover { border-color: var(--accent); }
+}

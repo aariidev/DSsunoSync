@@ -8,3 +8,6 @@ dist/
 *.suo
 *.pfx
 *.p12
+prototype-tauri/node_modules/
+prototype-tauri/dist/
+prototype-tauri/src-tauri/target/

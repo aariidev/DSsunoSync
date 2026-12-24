@@ -79,6 +79,7 @@
       artist: String(payload.artist || "Artista desconocido").slice(0, 100),
       album: String(payload.album || "").slice(0, 100),
       style: String(payload.style || "").slice(0, 100),
+      isSample: !!payload.isSample,
       artistHandle: String(payload.artistHandle || "").slice(0, 64),
       coverUrl: typeof payload.coverUrl === "string" ? payload.coverUrl.slice(0, 2048) : null,
       trackId: String(payload.trackId || "").slice(0, 300),

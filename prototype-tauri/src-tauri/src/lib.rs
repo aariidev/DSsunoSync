@@ -1,0 +1,2314 @@
+mod bridge;
+mod clock;
+mod discord;
+mod errors;
+mod extension;
+mod history;
+mod install;
+mod lyrics;
+mod lyrics_cache;
+mod lyrics_fetch;
+mod notices;
+mod offsets;
+mod projects;
+mod qr;
+mod settings;
+mod startup;
+mod stats;
+mod suno_feed;
+mod timeutil;
+mod track;
+mod updater;
+mod updates;
+
+use bridge::{BridgeConfig, BridgeEvent, run_bridge};
+use clock::PlaybackClock;
+use discord::DiscordClient;
+use errors::{load_errors, remember_error};
+use history::{
+    HistoryView, SongHistoryItem, load_history, remember_song, toggle_favorite, visible_history,
+};
+use lyrics::{LyricLine, MUSIC_NOTE, lyric_cursor, parse_aligned};
+use lyrics_cache::LyricsCache;
+use lyrics_fetch::{fetch_clip_info, fetch_fallback};
+use notices::{
+    ToastHistoryItem, ToastView, load_toasts, quiet_hours_active, remember_toast, toast_views,
+};
+use offsets::{LyricsOffsetStore, lyrics_key};
+use projects::{
+    PrivateProject, ProjectDraft, ProjectView, delete_project, duplicate_project, load_projects,
+    project_views, toggle_pin, upsert_project, write_projects,
+};
+use qr::{QrMatrix, qr_matrix};
+use serde::{Deserialize, Serialize};
+use settings::{
+    AppSettings, SettingsStore, load_store, normalize_float_mode, normalize_shape,
+    normalize_toast_duration, save_store, token_is_valid, valid_theme,
+};
+use stats::{ListeningStats, StatsView};
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
+use suno_feed::{SunoFeedView, cached_feed, check_feed, mark_all_read};
+use tauri::{
+    Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    window::{ProgressBarState, ProgressBarStatus},
+};
+use tokio::sync::{mpsc, watch};
+use track::TrackInfo;
+use updates::{ReleaseNote, RepoCard, UpdateStatus, about_repos, check_updates, recent_notes};
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Snapshot {
+    bridge: String,
+    discord: String,
+    theme: String,
+    enabled: bool,
+    private_mode: bool,
+    discord_second_button: bool,
+    discord_application_id: String,
+    playing_details_template: String,
+    playing_state_template: String,
+    paused_details_template: String,
+    paused_presence_text: String,
+    mini_player_open: bool,
+    mini_player_shape: String,
+    floating_lyrics_open: bool,
+    floating_lyrics_mode: String,
+    notify_on_track_changes: bool,
+    notify_on_updates: bool,
+    notify_on_errors: bool,
+    start_with_windows: bool,
+    compact_mode: bool,
+    cover_tint_enabled: bool,
+    quiet_hours_enabled: bool,
+    quiet_hours_start: i32,
+    quiet_hours_end: i32,
+    notices_muted: bool,
+    onboarding_completed: bool,
+    lyrics_offset_ms: i32,
+    toast_duration: String,
+    notify_on_suno_uploads: bool,
+    preferred_source_id: String,
+    sources: Vec<SourceView>,
+    last_report: String,
+    errors: Vec<String>,
+    projects: Vec<ProjectView>,
+    has_track: bool,
+    title: String,
+    artist: String,
+    album: String,
+    style: String,
+    is_sample: bool,
+    cover_url: Option<String>,
+    page_url: Option<String>,
+    playing: bool,
+    position: f64,
+    duration: f64,
+    lyrics_status: String,
+    current_lyric: String,
+    next_lyric: String,
+    lines: Vec<LyricLine>,
+    history: Vec<HistoryView>,
+    toasts: Vec<ToastView>,
+    stats: StatsView,
+    session_started: String,
+    developer_authorized: bool,
+    extension_version: String,
+    browser_diagnosis: String,
+    extension_warning: String,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SourceView {
+    id: String,
+    label: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SettingsPatch {
+    theme: Option<String>,
+    enabled: Option<bool>,
+    private_mode: Option<bool>,
+    discord_second_button: Option<bool>,
+    discord_application_id: Option<String>,
+    playing_details_template: Option<String>,
+    playing_state_template: Option<String>,
+    paused_details_template: Option<String>,
+    paused_presence_text: Option<String>,
+    mini_player_shape: Option<String>,
+    floating_lyrics_mode: Option<String>,
+    notify_on_track_changes: Option<bool>,
+    notify_on_updates: Option<bool>,
+    notify_on_errors: Option<bool>,
+    start_with_windows: Option<bool>,
+    compact_mode: Option<bool>,
+    cover_tint_enabled: Option<bool>,
+    quiet_hours_enabled: Option<bool>,
+    quiet_hours_start: Option<i32>,
+    quiet_hours_end: Option<i32>,
+    onboarding_completed: Option<bool>,
+    toast_duration: Option<String>,
+    notify_on_suno_uploads: Option<bool>,
+    preferred_source_id: Option<String>,
+}
+
+struct Engine {
+    store: SettingsStore,
+    track: TrackInfo,
+    clock: PlaybackClock,
+    lines: Vec<LyricLine>,
+    lyrics_audio_id: String,
+    lyrics_status: String,
+    bridge: String,
+    discord: String,
+    last_fingerprint: String,
+    history: Vec<SongHistoryItem>,
+    offsets: LyricsOffsetStore,
+    toasts: Vec<ToastHistoryItem>,
+    stats: ListeningStats,
+    lyrics_cache: LyricsCache,
+    session_started: String,
+    lyrics_wait_started: Option<std::time::Instant>,
+    lyrics_fetch_id: u64,
+    lyrics_word_synced: bool,
+    lyrics_fallback_pending: bool,
+    last_report: String,
+    errors: Vec<String>,
+    projects: Vec<PrivateProject>,
+    sources: Vec<(String, TrackInfo)>,
+    discord_user_id: String,
+    bridge_theme: Arc<Mutex<String>>,
+    live_extension_version: String,
+    last_update_notice_version: String,
+}
+
+impl Engine {
+    fn settings(&self) -> &AppSettings {
+        &self.store.values
+    }
+
+    fn lyrics_offset_ms(&self) -> i32 {
+        if !self.track.has_track {
+            return 0;
+        }
+        self.offsets.get(&lyrics_key(
+            self.track.audio_id.as_deref(),
+            &self.track.title,
+            &self.track.artist,
+        ))
+    }
+
+    fn lyric_position(&self) -> f64 {
+        self.clock.position() + self.lyrics_offset_ms() as f64 / 1000.0
+    }
+
+    fn current_lyric(&self) -> String {
+        if !self.track.has_track {
+            return String::new();
+        }
+        if self.lines.is_empty() {
+            if self.track.is_sample
+                || self.lyrics_status.starts_with("Sample")
+                || self.lyrics_status.starts_with("Solo instrumental")
+                || self.lyrics_status.starts_with("No llegó la letra")
+            {
+                return MUSIC_NOTE.into();
+            }
+            return String::new();
+        }
+        let (index, gap) = lyric_cursor(&self.lines, self.lyric_position());
+        if gap {
+            return MUSIC_NOTE.into();
+        }
+        index
+            .and_then(|index| self.lines.get(index).map(|line| line.text.clone()))
+            .unwrap_or_else(|| MUSIC_NOTE.into())
+    }
+
+    fn next_lyric(&self) -> String {
+        if self.lines.is_empty() {
+            return String::new();
+        }
+        let (index, gap) = lyric_cursor(&self.lines, self.lyric_position());
+        let next = if gap {
+            index.map(|value| value + 1).or(Some(0))
+        } else {
+            index.map(|value| value + 1)
+        };
+        next.and_then(|index| self.lines.get(index).map(|line| line.text.clone()))
+            .unwrap_or_default()
+    }
+
+    fn notices_muted(&self) -> bool {
+        let settings = self.settings();
+        mute_active(&settings.notifications_muted_until)
+            || quiet_hours_active(
+                settings.quiet_hours_enabled,
+                settings.quiet_hours_start,
+                settings.quiet_hours_end,
+            )
+    }
+
+    fn snapshot(&self) -> Snapshot {
+        let settings = self.settings();
+        Snapshot {
+            bridge: self.bridge.clone(),
+            discord: self.discord.clone(),
+            theme: settings.theme.clone(),
+            enabled: settings.enabled,
+            private_mode: settings.private_mode,
+            discord_second_button: settings.discord_second_button,
+            discord_application_id: settings.discord_application_id.clone(),
+            playing_details_template: settings.playing_details_template.clone(),
+            playing_state_template: settings.playing_state_template.clone(),
+            paused_details_template: settings.paused_details_template.clone(),
+            paused_presence_text: settings.paused_presence_text.clone(),
+            mini_player_open: settings.mini_player_open,
+            mini_player_shape: normalize_shape(&settings.mini_player_shape),
+            floating_lyrics_open: settings.floating_lyrics_open,
+            floating_lyrics_mode: normalize_float_mode(&settings.floating_lyrics_mode),
+            notify_on_track_changes: settings.notify_on_track_changes,
+            notify_on_updates: settings.notify_on_updates,
+            notify_on_errors: settings.notify_on_errors,
+            start_with_windows: settings.start_with_windows,
+            compact_mode: settings.compact_mode,
+            cover_tint_enabled: settings.cover_tint_enabled,
+            quiet_hours_enabled: settings.quiet_hours_enabled,
+            quiet_hours_start: settings.quiet_hours_start,
+            quiet_hours_end: settings.quiet_hours_end,
+            notices_muted: self.notices_muted(),
+            onboarding_completed: settings.onboarding_completed,
+            lyrics_offset_ms: self.lyrics_offset_ms(),
+            toast_duration: normalize_toast_duration(&settings.toast_duration),
+            notify_on_suno_uploads: settings.notify_on_suno_uploads,
+            preferred_source_id: settings.preferred_source_id.clone(),
+            sources: self
+                .sources
+                .iter()
+                .map(|(id, track)| SourceView {
+                    id: id.clone(),
+                    label: if track.has_track {
+                        format!("{} · {}", track.title, track.artist)
+                    } else {
+                        format!("Pestaña {id}")
+                    },
+                })
+                .collect(),
+            last_report: if self.last_report.is_empty() {
+                "Nunca".into()
+            } else {
+                self.last_report.clone()
+            },
+            errors: self.errors.clone(),
+            projects: project_views(&self.projects),
+            has_track: self.track.has_track,
+            title: if self.track.has_track {
+                self.track.title.clone()
+            } else {
+                "Pon una canción y la detecto".into()
+            },
+            artist: if self.track.has_track {
+                self.track.artist.clone()
+            } else {
+                "Abre Suno en Brave, Chrome o Edge".into()
+            },
+            album: self.track.album.clone(),
+            style: self.track.style.clone(),
+            is_sample: self.track.is_sample,
+            cover_url: self.track.cover_url.clone(),
+            page_url: self.track.page_url.clone(),
+            playing: self.track.is_playing,
+            position: self.clock.position(),
+            duration: self.track.duration_seconds as f64,
+            lyrics_status: self.lyrics_status.clone(),
+            current_lyric: self.current_lyric(),
+            next_lyric: self.next_lyric(),
+            lines: self.lines.clone(),
+            history: visible_history(&self.history),
+            toasts: toast_views(&self.toasts),
+            stats: self.stats.snapshot(),
+            session_started: self.session_started.clone(),
+            developer_authorized: developer_authorized(&self.discord_user_id),
+            extension_version: self.reported_extension_version(),
+            browser_diagnosis: browser_diagnosis(self),
+            extension_warning: extension_version_notice(&self.reported_extension_version(), false)
+                .unwrap_or_default(),
+        }
+    }
+
+    fn reported_extension_version(&self) -> String {
+        if !self.live_extension_version.trim().is_empty() {
+            self.live_extension_version.clone()
+        } else {
+            extension::manifest_version()
+        }
+    }
+}
+
+fn mute_active(until: &Option<String>) -> bool {
+    let Some(until) = until.as_deref() else {
+        return false;
+    };
+    until > timeutil::rfc3339_localish().as_str()
+}
+
+fn engine_state(app: &tauri::AppHandle) -> tauri::State<'_, Arc<Mutex<Engine>>> {
+    app.state::<Arc<Mutex<Engine>>>()
+}
+
+fn persist(engine: &mut Engine) -> Result<(), String> {
+    save_store(&mut engine.store)
+}
+
+fn safe_suno_url(url: &str) -> Result<String, String> {
+    let url = url.trim();
+    if url == "https://suno.com"
+        || url.starts_with("https://suno.com/")
+        || url.starts_with("https://www.suno.com/")
+    {
+        Ok(url.to_string())
+    } else {
+        Err("Solo se abre una página de Suno.".into())
+    }
+}
+
+fn open_url(url: &str) -> Result<(), String> {
+    let url = safe_suno_url(url)?;
+    launch_url(&url)
+}
+
+fn launch_url(url: &str) -> Result<(), String> {
+    std::process::Command::new("cmd")
+        .args(["/C", "start", "", url])
+        .spawn()
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn apply_mini_shape(app: &tauri::AppHandle, shape: &str) {
+    let Some(window) = app.get_webview_window("mini") else {
+        return;
+    };
+    let (width, height) = match shape {
+        "bar" => (420.0, 124.0),
+        "cover" => (168.0, 168.0),
+        _ => (360.0, 188.0),
+    };
+    let _ = window.set_size(LogicalSize::new(width, height));
+}
+
+fn apply_float_mode(app: &tauri::AppHandle, mode: &str) {
+    let Some(window) = app.get_webview_window("float") else {
+        return;
+    };
+    let (width, height) = match mode {
+        "bar" => (640.0, 64.0),
+        "card" => (380.0, 128.0),
+        _ => (520.0, 92.0),
+    };
+    let _ = window.set_size(LogicalSize::new(width, height));
+}
+
+fn remember_window_position(app: &tauri::AppHandle, engine: &Arc<Mutex<Engine>>, label: &str) {
+    let Some(window) = app.get_webview_window(label) else {
+        return;
+    };
+    let Ok(position) = window.outer_position() else {
+        return;
+    };
+    let Ok(scale) = window.scale_factor() else {
+        return;
+    };
+    let mut state = engine.lock().expect("engine");
+    let left = Some(position.x as f64 / scale);
+    let top = Some(position.y as f64 / scale);
+    match label {
+        "mini" => {
+            state.store.values.mini_player_left = left;
+            state.store.values.mini_player_top = top;
+        }
+        "float" => {
+            state.store.values.floating_lyrics_left = left;
+            state.store.values.floating_lyrics_top = top;
+        }
+        "main" => {
+            let maximized = window.is_maximized().unwrap_or(false);
+            state.store.values.window_maximized = maximized;
+            if maximized {
+                return;
+            }
+            state.store.values.window_left = left;
+            state.store.values.window_top = top;
+            if let Ok(size) = window.outer_size() {
+                state.store.values.window_width = Some(size.width as f64 / scale);
+                state.store.values.window_height = Some(size.height as f64 / scale);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn show_mini_player(app: &tauri::AppHandle, engine: &Arc<Mutex<Engine>>) {
+    let (shape, left, top) = {
+        let mut state = engine.lock().expect("engine");
+        state.store.values.mini_player_open = true;
+        let _ = persist(&mut state);
+        (
+            normalize_shape(&state.store.values.mini_player_shape),
+            state.store.values.mini_player_left,
+            state.store.values.mini_player_top,
+        )
+    };
+    apply_mini_shape(app, &shape);
+    if let Some(window) = app.get_webview_window("mini") {
+        if let (Some(left), Some(top)) = (left, top) {
+            let _ = window.set_position(LogicalPosition::new(left, top));
+        }
+        let _ = window.show();
+        let _ = window.set_always_on_top(true);
+    }
+    let _ = app.emit("playback", engine.lock().expect("engine").snapshot());
+}
+
+fn hide_mini_player(app: &tauri::AppHandle, engine: &Arc<Mutex<Engine>>, persist_closed: bool) {
+    remember_window_position(app, engine, "mini");
+    if let Some(window) = app.get_webview_window("mini") {
+        let _ = window.hide();
+    }
+    if persist_closed {
+        let mut state = engine.lock().expect("engine");
+        state.store.values.mini_player_open = false;
+        let _ = persist(&mut state);
+    }
+}
+
+#[cfg(desktop)]
+fn register_mini_hotkey(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    use tauri_plugin_global_shortcut::{
+        Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState,
+    };
+
+    let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyM);
+    let handle = app.clone();
+    app.plugin(
+        tauri_plugin_global_shortcut::Builder::new()
+            .with_handler(move |_app, pressed, event| {
+                if pressed == &shortcut && event.state() == ShortcutState::Pressed {
+                    toggle_mini_player(&handle);
+                }
+            })
+            .build(),
+    )?;
+    if let Err(error) = app.global_shortcut().register(shortcut) {
+        eprintln!("No se pudo registrar Ctrl+Shift+M: {error}");
+    }
+    Ok(())
+}
+
+fn toggle_mini_player(app: &tauri::AppHandle) {
+    let engine = engine_state(app).inner().clone();
+    let open = engine.lock().expect("engine").store.values.mini_player_open;
+    if open {
+        hide_mini_player(app, &engine, true);
+    } else {
+        show_mini_player(app, &engine);
+    }
+}
+
+fn show_floating_lyrics(app: &tauri::AppHandle, engine: &Arc<Mutex<Engine>>) {
+    let (mode, left, top) = {
+        let mut state = engine.lock().expect("engine");
+        state.store.values.floating_lyrics_open = true;
+        let _ = persist(&mut state);
+        (
+            normalize_float_mode(&state.store.values.floating_lyrics_mode),
+            state.store.values.floating_lyrics_left,
+            state.store.values.floating_lyrics_top,
+        )
+    };
+    apply_float_mode(app, &mode);
+    if let Some(window) = app.get_webview_window("float") {
+        if let (Some(left), Some(top)) = (left, top) {
+            let _ = window.set_position(LogicalPosition::new(left, top));
+        }
+        let _ = window.show();
+        let _ = window.set_always_on_top(true);
+    }
+    let _ = app.emit("playback", engine.lock().expect("engine").snapshot());
+}
+
+fn hide_floating_lyrics(app: &tauri::AppHandle, engine: &Arc<Mutex<Engine>>, persist_closed: bool) {
+    remember_window_position(app, engine, "float");
+    if let Some(window) = app.get_webview_window("float") {
+        let _ = window.hide();
+    }
+    if persist_closed {
+        let mut state = engine.lock().expect("engine");
+        state.store.values.floating_lyrics_open = false;
+        let _ = persist(&mut state);
+    }
+}
+
+fn toggle_floating_lyrics(app: &tauri::AppHandle) {
+    let engine = engine_state(app).inner().clone();
+    let open = engine
+        .lock()
+        .expect("engine")
+        .store
+        .values
+        .floating_lyrics_open;
+    if open {
+        hide_floating_lyrics(app, &engine, true);
+    } else {
+        show_floating_lyrics(app, &engine);
+    }
+}
+
+fn tray_tooltip(engine: &Engine) -> String {
+    if !engine.track.has_track {
+        return "SunoSync by aarideev".into();
+    }
+    let title = if engine.settings().private_mode {
+        "Canción de Suno".to_string()
+    } else {
+        engine.track.title.clone()
+    };
+    let artist = if engine.settings().private_mode {
+        "SunoSync".to_string()
+    } else {
+        engine.track.artist.clone()
+    };
+    let state = if engine.track.is_playing {
+        "Reproduciendo"
+    } else {
+        "En pausa"
+    };
+    let position = engine.clock.position().max(0.0) as i32;
+    let elapsed = format!("{:02}:{:02}", position / 60, position % 60);
+    if engine.track.duration_seconds > 0 {
+        let duration = engine.track.duration_seconds;
+        format!(
+            "{state} · {title} · {artist} · {elapsed}/{:02}:{:02}",
+            duration / 60,
+            duration % 60
+        )
+    } else {
+        format!("{state} · {title} · {artist} · {elapsed}")
+    }
+}
+
+fn notice_media(
+    engine: &Arc<Mutex<Engine>>,
+    kind: &str,
+    body: &str,
+) -> (Option<String>, Option<String>) {
+    match kind {
+        "track" => {
+            let state = engine.lock().expect("engine");
+            (state.track.cover_url.clone(), state.track.page_url.clone())
+        }
+        "upload" => {
+            let feed = cached_feed();
+            if let Some(item) = feed.items.iter().find(|item| item.title == body) {
+                (item.image_url.clone(), Some(item.song_url.clone()))
+            } else {
+                (None, Some("https://suno.com/@aarideev".into()))
+            }
+        }
+        _ => (None, None),
+    }
+}
+
+fn record_notice(
+    app: &tauri::AppHandle,
+    engine: &Arc<Mutex<Engine>>,
+    kind: &str,
+    title: &str,
+    body: &str,
+) {
+    let muted = {
+        let mut state = engine.lock().expect("engine");
+        remember_toast(&mut state.toasts, kind, title, body);
+        state.notices_muted()
+    };
+    if !muted {
+        let (cover_url, action_url) = notice_media(engine, kind, body);
+        let version = if kind == "update" {
+            app.try_state::<PendingUpdate>()
+                .and_then(|pending| pending.version.lock().ok().and_then(|value| value.clone()))
+        } else {
+            None
+        };
+        let _ = app.emit(
+            "notice",
+            serde_json::json!({
+                "kind": kind,
+                "title": title,
+                "body": body,
+                "coverUrl": cover_url,
+                "actionUrl": action_url,
+                "version": version
+            }),
+        );
+    }
+}
+
+#[tauri::command]
+fn get_snapshot(engine: tauri::State<Arc<Mutex<Engine>>>) -> Snapshot {
+    engine.lock().expect("engine").snapshot()
+}
+
+#[tauri::command]
+fn open_song(engine: tauri::State<Arc<Mutex<Engine>>>) -> Result<(), String> {
+    let url = engine
+        .lock()
+        .expect("engine")
+        .track
+        .page_url
+        .clone()
+        .unwrap_or_else(|| "https://suno.com".into());
+    open_url(&url)
+}
+
+#[tauri::command]
+fn open_history_song(page_url: String) -> Result<(), String> {
+    open_url(&page_url)
+}
+
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+    let url = url.trim();
+    let allowed = url.starts_with("https://github.com/")
+        || url.starts_with("https://discord.com/")
+        || url.starts_with("https://suno.com")
+        || url == "https://suno.com";
+    if !allowed {
+        return Err("Esa dirección no está permitida.".into());
+    }
+    launch_url(url)
+}
+
+#[tauri::command]
+fn save_settings(
+    app: tauri::AppHandle,
+    engine: tauri::State<Arc<Mutex<Engine>>>,
+    patch: SettingsPatch,
+) -> Result<Snapshot, String> {
+    {
+        let mut state = engine.lock().expect("engine");
+        if let Some(theme) = patch.theme {
+            if !valid_theme(&theme) {
+                return Err("Ese tema no está disponible.".into());
+            }
+            if theme == "corsair-rgb" && !developer_authorized(&state.discord_user_id) {
+                return Err(
+                    "Lucecitas to guapas solo está disponible en la sesión de desarrollador."
+                        .into(),
+                );
+            }
+            state.store.values.theme = theme.clone();
+            if let Ok(mut live) = state.bridge_theme.lock() {
+                *live = theme;
+            }
+        }
+        if let Some(enabled) = patch.enabled {
+            state.store.values.enabled = enabled;
+        }
+        if let Some(private_mode) = patch.private_mode {
+            state.store.values.private_mode = private_mode;
+        }
+        if let Some(second) = patch.discord_second_button {
+            state.store.values.discord_second_button = second;
+        }
+        if let Some(app_id) = patch.discord_application_id {
+            let trimmed = app_id.trim().to_string();
+            if !trimmed.is_empty()
+                && !(trimmed.len() >= 17
+                    && trimmed.len() <= 20
+                    && trimmed.bytes().all(|byte| byte.is_ascii_digit()))
+            {
+                return Err(
+                    "El Application ID de Discord debe tener entre 17 y 20 dígitos.".into(),
+                );
+            }
+            state.store.values.discord_application_id = trimmed;
+        }
+        if let Some(value) = patch.playing_details_template {
+            state.store.values.playing_details_template = clip_template(&value);
+        }
+        if let Some(value) = patch.playing_state_template {
+            state.store.values.playing_state_template = clip_template(&value);
+        }
+        if let Some(value) = patch.paused_details_template {
+            state.store.values.paused_details_template = clip_template(&value);
+        }
+        if let Some(value) = patch.paused_presence_text {
+            state.store.values.paused_presence_text = clip_template(&value);
+        }
+        if let Some(shape) = patch.mini_player_shape {
+            state.store.values.mini_player_shape = normalize_shape(&shape);
+        }
+        if let Some(mode) = patch.floating_lyrics_mode {
+            state.store.values.floating_lyrics_mode = normalize_float_mode(&mode);
+        }
+        if let Some(notify) = patch.notify_on_track_changes {
+            state.store.values.notify_on_track_changes = notify;
+        }
+        if let Some(notify) = patch.notify_on_updates {
+            state.store.values.notify_on_updates = notify;
+        }
+        if let Some(notify) = patch.notify_on_errors {
+            state.store.values.notify_on_errors = notify;
+        }
+        if let Some(start) = patch.start_with_windows {
+            state.store.values.start_with_windows = start;
+            startup::apply_start_with_windows(start)?;
+        }
+        if let Some(compact) = patch.compact_mode {
+            state.store.values.compact_mode = compact;
+        }
+        if let Some(tint) = patch.cover_tint_enabled {
+            state.store.values.cover_tint_enabled = tint;
+        }
+        if let Some(enabled) = patch.quiet_hours_enabled {
+            state.store.values.quiet_hours_enabled = enabled;
+        }
+        if let Some(hour) = patch.quiet_hours_start {
+            state.store.values.quiet_hours_start = hour.clamp(0, 23);
+        }
+        if let Some(hour) = patch.quiet_hours_end {
+            state.store.values.quiet_hours_end = hour.clamp(0, 23);
+        }
+        if let Some(done) = patch.onboarding_completed {
+            state.store.values.onboarding_completed = done;
+        }
+        if let Some(duration) = patch.toast_duration {
+            state.store.values.toast_duration = normalize_toast_duration(&duration);
+        }
+        if let Some(notify) = patch.notify_on_suno_uploads {
+            state.store.values.notify_on_suno_uploads = notify;
+        }
+        if let Some(source) = patch.preferred_source_id {
+            state.store.values.preferred_source_id = source.chars().take(64).collect();
+            apply_preferred_source(&mut state);
+        }
+        persist(&mut state)?;
+        state.last_fingerprint.clear();
+    }
+    let snapshot = engine.lock().expect("engine").snapshot();
+    apply_mini_shape(&app, &snapshot.mini_player_shape);
+    apply_float_mode(&app, &snapshot.floating_lyrics_mode);
+    let _ = app.emit("playback", &snapshot);
+    Ok(snapshot)
+}
+
+#[tauri::command]
+fn toggle_mini(app: tauri::AppHandle) {
+    toggle_mini_player(&app);
+}
+
+#[tauri::command]
+fn close_mini(app: tauri::AppHandle, engine: tauri::State<Arc<Mutex<Engine>>>) {
+    hide_mini_player(&app, engine.inner(), true);
+    let _ = app.emit("playback", engine.lock().expect("engine").snapshot());
+}
+
+#[tauri::command]
+fn toggle_float(app: tauri::AppHandle) {
+    toggle_floating_lyrics(&app);
+}
+
+#[tauri::command]
+fn close_float(app: tauri::AppHandle, engine: tauri::State<Arc<Mutex<Engine>>>) {
+    hide_floating_lyrics(&app, engine.inner(), true);
+    let _ = app.emit("playback", engine.lock().expect("engine").snapshot());
+}
+
+#[tauri::command]
+fn cycle_float_mode(
+    app: tauri::AppHandle,
+    engine: tauri::State<Arc<Mutex<Engine>>>,
+) -> Result<Snapshot, String> {
+    {
+        let mut state = engine.lock().expect("engine");
+        state.store.values.floating_lyrics_mode =
+            match normalize_float_mode(&state.store.values.floating_lyrics_mode).as_str() {
+                "island" => "bar".into(),
+                "bar" => "card".into(),
+                _ => "island".into(),
+            };
+        persist(&mut state)?;
+    }
+    let snapshot = engine.lock().expect("engine").snapshot();
+    apply_float_mode(&app, &snapshot.floating_lyrics_mode);
+    let _ = app.emit("playback", &snapshot);
+    Ok(snapshot)
+}
+
+#[tauri::command]
+fn show_main(app: tauri::AppHandle) {
+    show_main_window(&app);
+}
+
+#[tauri::command]
+fn cycle_mini_shape(
+    app: tauri::AppHandle,
+    engine: tauri::State<Arc<Mutex<Engine>>>,
+) -> Result<Snapshot, String> {
+    {
+        let mut state = engine.lock().expect("engine");
+        state.store.values.mini_player_shape =
+            match normalize_shape(&state.store.values.mini_player_shape).as_str() {
+                "card" => "bar".into(),
+                "bar" => "cover".into(),
+                _ => "card".into(),
+            };
+        persist(&mut state)?;
+    }
+    let snapshot = engine.lock().expect("engine").snapshot();
+    apply_mini_shape(&app, &snapshot.mini_player_shape);
+    let _ = app.emit("playback", &snapshot);
+    Ok(snapshot)
+}
+
+#[tauri::command]
+fn nudge_lyrics(engine: tauri::State<Arc<Mutex<Engine>>>, delta_ms: i32) -> Snapshot {
+    let mut state = engine.lock().expect("engine");
+    if state.track.has_track {
+        let key = lyrics_key(
+            state.track.audio_id.as_deref(),
+            &state.track.title,
+            &state.track.artist,
+        );
+        state.offsets.nudge(&key, delta_ms);
+    }
+    state.snapshot()
+}
+
+#[tauri::command]
+fn toggle_history_favorite(
+    engine: tauri::State<Arc<Mutex<Engine>>>,
+    title: String,
+    artist: String,
+    page_url: Option<String>,
+) -> Snapshot {
+    let mut state = engine.lock().expect("engine");
+    if toggle_favorite(&mut state.history, &title, &artist, page_url.as_deref()) {
+        history::save_history(&state.history);
+    }
+    state.snapshot()
+}
+
+#[tauri::command]
+fn mute_notices(
+    engine: tauri::State<Arc<Mutex<Engine>>>,
+    minutes: i64,
+) -> Result<Snapshot, String> {
+    let mut state = engine.lock().expect("engine");
+    if minutes <= 0 {
+        state.store.values.notifications_muted_until = None;
+    } else {
+        state.store.values.notifications_muted_until = Some(timeutil::local_plus_minutes(minutes));
+    }
+    persist(&mut state)?;
+    Ok(state.snapshot())
+}
+
+#[tauri::command]
+fn export_history(engine: tauri::State<Arc<Mutex<Engine>>>) -> Result<String, String> {
+    let state = engine.lock().expect("engine");
+    let mut csv = String::from("titulo,artista,estilo,fecha,enlace,fijada\n");
+    for song in &state.history {
+        csv.push_str(&format!(
+            "\"{}\",\"{}\",\"{}\",\"{}\",\"{}\",{}\n",
+            song.title.replace('"', "\"\""),
+            song.artist.replace('"', "\"\""),
+            song.style.replace('"', "\"\""),
+            song.played_at.replace('"', "\"\""),
+            song.page_url.as_deref().unwrap_or("").replace('"', "\"\""),
+            if song.is_favorite { "si" } else { "no" }
+        ));
+    }
+    let downloads = std::env::var_os("USERPROFILE")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
+        .join("Downloads");
+    let _ = std::fs::create_dir_all(&downloads);
+    let path = downloads.join("sunosync-historial.csv");
+    std::fs::write(&path, csv).map_err(|error| error.to_string())?;
+    Ok(path.display().to_string())
+}
+
+#[tauri::command]
+async fn check_for_updates() -> UpdateStatus {
+    check_updates().await
+}
+
+#[tauri::command]
+async fn load_release_notes() -> Vec<ReleaseNote> {
+    recent_notes().await
+}
+
+#[tauri::command]
+async fn load_about_repos() -> Vec<RepoCard> {
+    about_repos().await
+}
+
+#[tauri::command]
+fn save_project(
+    engine: tauri::State<Arc<Mutex<Engine>>>,
+    draft: ProjectDraft,
+) -> Result<Snapshot, String> {
+    let mut state = engine.lock().expect("engine");
+    upsert_project(&mut state.projects, draft)?;
+    persist_projects(&mut state)?;
+    Ok(state.snapshot())
+}
+
+#[tauri::command]
+fn delete_saved_project(
+    engine: tauri::State<Arc<Mutex<Engine>>>,
+    id: String,
+) -> Result<Snapshot, String> {
+    let mut state = engine.lock().expect("engine");
+    delete_project(&mut state.projects, &id);
+    persist_projects(&mut state)?;
+    Ok(state.snapshot())
+}
+
+#[tauri::command]
+fn toggle_project_pin(
+    engine: tauri::State<Arc<Mutex<Engine>>>,
+    id: String,
+) -> Result<Snapshot, String> {
+    let mut state = engine.lock().expect("engine");
+    toggle_pin(&mut state.projects, &id);
+    persist_projects(&mut state)?;
+    Ok(state.snapshot())
+}
+
+#[tauri::command]
+fn duplicate_saved_project(
+    engine: tauri::State<Arc<Mutex<Engine>>>,
+    id: String,
+) -> Result<Snapshot, String> {
+    let mut state = engine.lock().expect("engine");
+    duplicate_project(&mut state.projects, &id);
+    persist_projects(&mut state)?;
+    Ok(state.snapshot())
+}
+
+#[tauri::command]
+fn make_qr(payload: String) -> Result<QrMatrix, String> {
+    qr_matrix(&payload)
+}
+
+#[tauri::command]
+fn load_suno_feed() -> SunoFeedView {
+    cached_feed()
+}
+
+#[tauri::command]
+async fn check_suno_feed(
+    app: tauri::AppHandle,
+    engine: tauri::State<'_, Arc<Mutex<Engine>>>,
+) -> Result<SunoFeedView, String> {
+    Ok(run_suno_feed_check(&app, engine.inner()).await)
+}
+
+#[tauri::command]
+fn mark_suno_feed_read() -> SunoFeedView {
+    mark_all_read()
+}
+
+#[tauri::command]
+fn restart_bridge(
+    app: tauri::AppHandle,
+    engine: tauri::State<Arc<Mutex<Engine>>>,
+) -> Result<(), String> {
+    let token = engine
+        .lock()
+        .expect("engine")
+        .settings()
+        .bridge_token
+        .clone();
+    let _ = extension::extract_extension(&token);
+    let restart = app.state::<watch::Sender<u64>>();
+    let next = restart.borrow().wrapping_add(1);
+    restart.send(next).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn open_extension_folder(engine: tauri::State<Arc<Mutex<Engine>>>) -> Result<(), String> {
+    let token = engine
+        .lock()
+        .expect("engine")
+        .settings()
+        .bridge_token
+        .clone();
+    extension::extract_extension(&token)?;
+    open_folder(extension::extension_dir())
+}
+
+#[tauri::command]
+fn open_browser_extensions() -> Result<(), String> {
+    for url in [
+        "brave://extensions",
+        "chrome://extensions",
+        "edge://extensions",
+    ] {
+        if std::process::Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .spawn()
+            .is_ok()
+        {
+            return Ok(());
+        }
+    }
+    Err("No se pudo abrir la página de extensiones.".into())
+}
+
+#[tauri::command]
+fn open_project_link(url: String) -> Result<(), String> {
+    let url = url.trim();
+    if url.starts_with("https://") && !url.contains('@') && url.len() <= 512 {
+        launch_url(url)
+    } else {
+        Err("Ese enlace no se puede abrir.".into())
+    }
+}
+
+#[tauri::command]
+async fn test_discord(engine: tauri::State<'_, Arc<Mutex<Engine>>>) -> Result<String, String> {
+    let app_id = engine
+        .lock()
+        .expect("engine")
+        .settings()
+        .discord_application_id
+        .clone();
+    let mut client = DiscordClient::new();
+    client.test_connection(app_id.trim()).await
+}
+
+#[tauri::command]
+async fn clear_presence(engine: tauri::State<'_, Arc<Mutex<Engine>>>) -> Result<String, String> {
+    let app_id = engine
+        .lock()
+        .expect("engine")
+        .settings()
+        .discord_application_id
+        .clone();
+    let mut client = DiscordClient::new();
+    client.test_connection(app_id.trim()).await?;
+    client.clear_now().await
+}
+
+fn persist_projects(state: &mut Engine) -> Result<(), String> {
+    write_projects(&mut state.store, &state.projects);
+    persist(state)
+}
+
+fn apply_preferred_source(state: &mut Engine) {
+    let preferred = state.store.values.preferred_source_id.clone();
+    if preferred.is_empty() {
+        return;
+    }
+    if let Some((_, track)) = state.sources.iter().find(|(id, _)| id == &preferred) {
+        state.track = track.clone();
+    }
+}
+
+fn remember_source(state: &mut Engine, track: &TrackInfo) {
+    let id = track.source_id.clone().unwrap_or_else(|| "unknown".into());
+    if let Some(existing) = state.sources.iter_mut().find(|(source, _)| source == &id) {
+        existing.1 = track.clone();
+    } else {
+        state.sources.push((id, track.clone()));
+        if state.sources.len() > 8 {
+            state.sources.remove(0);
+        }
+    }
+}
+
+fn update_taskbar(app: &tauri::AppHandle, snapshot: &Snapshot) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let status = if !snapshot.has_track {
+        ProgressBarStatus::None
+    } else if snapshot.playing {
+        ProgressBarStatus::Normal
+    } else {
+        ProgressBarStatus::Paused
+    };
+    let progress = if snapshot.duration > 0.0 {
+        ((snapshot.position / snapshot.duration) * 100.0).clamp(0.0, 100.0) as u64
+    } else {
+        0
+    };
+    let _ = window.set_progress_bar(ProgressBarState {
+        status: Some(status),
+        progress: Some(progress),
+    });
+}
+
+fn clip_template(value: &str) -> String {
+    value.replace(['\r', '\n'], " ").chars().take(80).collect()
+}
+
+fn developer_authorized(user_id: &str) -> bool {
+    let expected = std::env::var("SUNOSYNC_DEVELOPER_DISCORD_USER_ID").unwrap_or_default();
+    let expected = expected.trim();
+    expected.len() >= 17
+        && expected.len() <= 20
+        && expected.bytes().all(|byte| byte.is_ascii_digit())
+        && user_id == expected
+}
+
+fn require_developer(engine: &Arc<Mutex<Engine>>) -> Result<(), String> {
+    let state = engine.lock().expect("engine");
+    if developer_authorized(&state.discord_user_id) {
+        Ok(())
+    } else {
+        Err("Esta sesión de desarrollador no está autorizada.".into())
+    }
+}
+
+fn extension_manifest_path() -> PathBuf {
+    extension::extension_dir().join("manifest.json")
+}
+
+fn parse_version(value: &str) -> Option<(u32, u32, u32)> {
+    let mut parts = value.trim().split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    let patch = parts
+        .next()
+        .unwrap_or("0")
+        .chars()
+        .take_while(|ch| ch.is_ascii_digit())
+        .collect::<String>()
+        .parse()
+        .unwrap_or(0);
+    Some((major, minor, patch))
+}
+
+fn extension_version_notice(extension_version: &str, require_version: bool) -> Option<String> {
+    if extension_version.trim().is_empty() || extension_version == "no extraída" {
+        return require_version.then(|| {
+            "No se recibe la versión de la extensión. Recárgala desde brave://extensions, chrome://extensions o edge://extensions.".into()
+        });
+    }
+    let Some(extension) = parse_version(extension_version) else {
+        return Some(
+            "No se pudo leer la versión de la extensión. Recárgala desde la página de extensiones del navegador.".into(),
+        );
+    };
+    let app = parse_version(extension::APP_VERSION).unwrap_or((1, 5, 0));
+    if extension == app {
+        return None;
+    }
+    if extension < app {
+        Some(format!(
+            "La extensión v{}.{}.{} está desactualizada. Recárgala una vez desde brave://extensions, chrome://extensions o edge://extensions.",
+            extension.0, extension.1, extension.2
+        ))
+    } else {
+        Some(format!(
+            "La app v{} es anterior a la extensión v{}.{}.{}. Actualiza SunoSync para que coincidan.",
+            extension::APP_VERSION,
+            extension.0,
+            extension.1,
+            extension.2
+        ))
+    }
+}
+
+fn browser_diagnosis(engine: &Engine) -> String {
+    if engine.last_report.is_empty() {
+        return "Abre Suno, conecta la extensión desde su popup y recarga la pestaña con Ctrl+R."
+            .into();
+    }
+    let track = &engine.track;
+    let diagnostic = track.diagnostic_message.trim();
+    if diagnostic
+        .to_ascii_lowercase()
+        .starts_with("error en el detector")
+        || diagnostic
+            .to_ascii_lowercase()
+            .starts_with("error en detector")
+    {
+        let detail = if diagnostic.chars().count() > 210 {
+            format!("{}…", diagnostic.chars().take(210).collect::<String>())
+        } else {
+            diagnostic.to_string()
+        };
+        return format!(
+            "El detector de Suno encontró un problema. Recarga la pestaña; detalle: {detail}"
+        );
+    }
+    if let Some(notice) = extension_version_notice(
+        &engine.reported_extension_version(),
+        track.source.eq_ignore_ascii_case("suno"),
+    ) {
+        return notice;
+    }
+    if track.has_track {
+        return if track.is_playing {
+            format!(
+                "Detectada «{}» de {} y lista para compartir en Discord.",
+                track.title, track.artist
+            )
+        } else {
+            format!(
+                "Encontrada «{}», pero está en pausa. Reanúdala para actualizar Discord.",
+                track.title
+            )
+        };
+    }
+    let state = track.media_session_state.to_ascii_lowercase();
+    if !track.media_session_available
+        && track.audio_element_count == 0
+        && track.video_element_count == 0
+    {
+        return "La extensión responde, pero aún no ve el reproductor. Abre Suno, recarga con Ctrl+R y pulsa reproducir.".into();
+    }
+    if track.media_session_state.eq_ignore_ascii_case("paused")
+        || (track.audio_element_count > 0 && track.playing_media_count == 0)
+    {
+        return "Se detectó audio pero parece pausado. Reanuda la canción y comprueba que la pestaña no esté silenciada.".into();
+    }
+    if track.video_element_count > 0 && track.audio_element_count == 0 {
+        return "Se detectó contenido en Suno, pero no una pista de audio. Abre una canción y espera a que empiece a sonar.".into();
+    }
+    if track.media_session_has_metadata {
+        return "Suno comparte los datos de la canción, pero la reproducción aún no arrancó. Pulsa Play y espera unos segundos.".into();
+    }
+    if !track.media_session_available || state == "unknown" || state == "no disponible" {
+        return "El navegador no comparte el estado de reproducción. Usa Brave, Chrome o Edge, recarga Suno y reconecta la extensión.".into();
+    }
+    "La extensión está conectada y espera una canción reproducible. Abre Suno y pulsa Play.".into()
+}
+
+fn open_folder(path: PathBuf) -> Result<(), String> {
+    std::fs::create_dir_all(&path).map_err(|error| error.to_string())?;
+    std::process::Command::new("explorer.exe")
+        .arg(path)
+        .spawn()
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn open_local_config(engine: tauri::State<Arc<Mutex<Engine>>>) -> Result<(), String> {
+    require_developer(engine.inner())?;
+    let path = settings::settings_path()
+        .parent()
+        .map(PathBuf::from)
+        .ok_or_else(|| "No se encontró la carpeta de configuración.".to_string())?;
+    open_folder(path)
+}
+
+#[tauri::command]
+fn open_updates_cache(engine: tauri::State<Arc<Mutex<Engine>>>) -> Result<(), String> {
+    require_developer(engine.inner())?;
+    open_folder(settings::local_data_dir().join("updates"))
+}
+
+#[tauri::command]
+fn open_extension_manifest(engine: tauri::State<Arc<Mutex<Engine>>>) -> Result<(), String> {
+    require_developer(engine.inner())?;
+    let path = extension_manifest_path();
+    if !path.is_file() {
+        return Err("El manifiesto de la extensión aún no está extraído.".into());
+    }
+    std::process::Command::new("explorer.exe")
+        .arg(path)
+        .spawn()
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn preview_notice(
+    app: tauri::AppHandle,
+    engine: tauri::State<Arc<Mutex<Engine>>>,
+    kind: String,
+) -> Result<(), String> {
+    require_developer(engine.inner())?;
+    let (title, body) = match kind.as_str() {
+        "upload" => (
+            "Nueva canción de @aarideev",
+            "Midnight Neon Pulse (Preview)",
+        ),
+        "update" => ("Actualización disponible", "SunoSync 1.5.0"),
+        "track" => ("Nueva canción", "Midnight Neon Pulse · aarideev"),
+        "discord" => ("Discord", "Rich Presence de prueba"),
+        "error" => ("Error de prueba", "Aviso de diagnóstico"),
+        _ => ("SunoSync", "Aviso general de prueba"),
+    };
+    record_notice(&app, engine.inner(), &kind, title, body);
+    Ok(())
+}
+
+fn start_engine(app: tauri::AppHandle, engine: Arc<Mutex<Engine>>) {
+    {
+        let mut state = engine.lock().expect("engine");
+        match extension::ensure_bridge_token(&mut state.store.values.bridge_token) {
+            Ok(true) => {
+                if let Err(error) = persist(&mut state) {
+                    remember_error(&mut state.errors, &error);
+                }
+            }
+            Ok(false) => {}
+            Err(error) => remember_error(&mut state.errors, &error),
+        }
+        if let Err(error) = extension::extract_extension(&state.store.values.bridge_token) {
+            remember_error(&mut state.errors, &error);
+        }
+    }
+    let settings = engine.lock().expect("engine").settings().clone();
+    let (tx, mut rx) = mpsc::unbounded_channel();
+
+    if token_is_valid(&settings.bridge_token) {
+        let config = BridgeConfig {
+            token: settings.bridge_token.clone(),
+            theme: engine.lock().expect("engine").bridge_theme.clone(),
+        };
+        let restart = app.state::<watch::Sender<u64>>().subscribe();
+        tauri::async_runtime::spawn(run_bridge(config, tx.clone(), restart));
+    } else {
+        engine.lock().expect("engine").bridge =
+            "No se pudo crear el token del puente local.".into();
+    }
+
+    start_periodic_checks(app.clone(), engine.clone());
+
+    tauri::async_runtime::spawn(async move {
+        let mut discord = DiscordClient::new();
+        let mut ticks = tokio::time::interval(std::time::Duration::from_millis(120));
+        let mut last_presence = std::time::Instant::now() - std::time::Duration::from_secs(10);
+        loop {
+            tokio::select! {
+                event = rx.recv() => {
+                    let Some(event) = event else { break };
+                    let mut fallback_job = None;
+                    let notice = {
+                        let mut state = engine.lock().expect("engine");
+                        match event {
+                            BridgeEvent::Status(message) => {
+                                if message.contains("Cierra SunoSync") || message.contains("no se pudo") {
+                                    remember_error(&mut state.errors, &message);
+                                }
+                                state.bridge = message;
+                                None
+                            }
+                            BridgeEvent::Track(track) => {
+                                state.last_report = timeutil::rfc3339_localish();
+                                if !track.extension_version.trim().is_empty() {
+                                    state.live_extension_version = track.extension_version.clone();
+                                }
+                                remember_source(&mut state, &track);
+                                let preferred = state.store.values.preferred_source_id.clone();
+                                let mut track = if !preferred.is_empty() {
+                                    state
+                                        .sources
+                                        .iter()
+                                        .find(|(id, _)| id == &preferred)
+                                        .map(|(_, item)| item.clone())
+                                        .unwrap_or(track)
+                                } else {
+                                    track
+                                };
+                                if track.audio_id.is_none()
+                                    && state.track.has_track
+                                    && track.title == state.track.title
+                                    && track.artist == state.track.artist
+                                {
+                                    track.audio_id = state.track.audio_id.clone();
+                                }
+                                let same_song = track.has_track
+                                    && state.track.has_track
+                                    && if track.audio_id.is_some() && state.track.audio_id.is_some() {
+                                        track.audio_id == state.track.audio_id
+                                    } else {
+                                        track.title == state.track.title && track.artist == state.track.artist
+                                    };
+                                let changed_song = track.has_track && !same_song;
+                                if same_song && track.style.trim().is_empty() && !state.track.style.trim().is_empty() {
+                                    track.style = state.track.style.clone();
+                                }
+                                if same_song && !track.is_sample && state.track.is_sample {
+                                    track.is_sample = true;
+                                }
+                                if track.is_sample && track.style.trim().is_empty() {
+                                    track.style = "Sample".into();
+                                }
+                                if !track.has_track {
+                                    state.clock.reset();
+                                    state.lines.clear();
+                                    state.lyrics_status = "La letra aparecerá aquí".into();
+                                    state.lyrics_word_synced = false;
+                                    state.lyrics_fallback_pending = false;
+                                    state.stats.close_open();
+                                } else {
+                                    state.clock.update(
+                                        track.position_seconds,
+                                        track.is_playing,
+                                        track.duration_seconds as f64,
+                                        track.captured_at_unix_ms,
+                                    );
+                                }
+                                let mut notice = None;
+                                if !(same_song && !state.lines.is_empty()) && changed_song {
+                                    state.stats.begin(&track);
+                                    state.lines.clear();
+                                    state.lyrics_audio_id.clear();
+                                    state.lyrics_word_synced = false;
+                                    state.lyrics_fetch_id = state.lyrics_fetch_id.wrapping_add(1);
+                                    if let Some(audio_id) = track.audio_id.as_deref() {
+                                        if let Some(lines) = state.lyrics_cache.get(audio_id) {
+                                            state.lines = lines;
+                                            state.lyrics_audio_id = audio_id.to_string();
+                                            state.lyrics_word_synced = true;
+                                            state.lyrics_status = "Letra sincronizada palabra a palabra · Suno".into();
+                                        } else {
+                                            state.lyrics_status = "Buscando letra en vivo…".into();
+                                            state.lyrics_wait_started = Some(std::time::Instant::now());
+                                        }
+                                    } else {
+                                        state.lyrics_status = "Buscando letra en vivo…".into();
+                                        state.lyrics_wait_started = Some(std::time::Instant::now());
+                                    }
+                                    let need_lyrics = state.lines.is_empty() && !track.is_sample;
+                                    let need_style = track.style.trim().is_empty() || !track.is_sample;
+                                    if track.is_sample && state.lines.is_empty() {
+                                        state.lyrics_status = "Sample".into();
+                                        state.lyrics_wait_started = None;
+                                        state.lyrics_fallback_pending = false;
+                                    }
+                                    if need_lyrics || need_style {
+                                        state.lyrics_fallback_pending = need_lyrics;
+                                        fallback_job = Some((
+                                            state.lyrics_fetch_id,
+                                            track.clone(),
+                                            need_lyrics,
+                                            need_style,
+                                        ));
+                                    }
+                                    remember_song(&mut state.history, &track);
+                                    if track.has_track && state.settings().notify_on_track_changes {
+                                        let body = if state.settings().private_mode {
+                                            "Canción de Suno".into()
+                                        } else {
+                                            format!("{} · {}", track.title, track.artist)
+                                        };
+                                        notice = Some(("track", "Nueva canción".to_string(), body));
+                                    }
+                                }
+                                state.track = track;
+                                notice
+                            }
+                            BridgeEvent::Lyrics { audio_id, payload } => {
+                                if payload.contains("\"status\":\"login\"") {
+                                    state.lyrics_status = "Inicia sesión en Suno para ver la letra en vivo".into();
+                                } else if payload.contains("\"status\":\"missing\"") {
+                                    if state.lines.is_empty() && !state.lyrics_fallback_pending {
+                                        state.lyrics_status = "No llegó la letra. Recarga la extensión y la pestaña de Suno.".into();
+                                    }
+                                } else {
+                                    let lines = parse_aligned(&payload);
+                                    if lines.is_empty() {
+                                        if state.lines.is_empty() {
+                                            state.lyrics_status = "Suno no devolvió tiempos de letra".into();
+                                        }
+                                    } else {
+                                        let current_id = state.track.audio_id.clone().unwrap_or_default();
+                                        state.lyrics_cache.set(&audio_id, lines.clone());
+                                        if current_id.is_empty() || current_id == audio_id || !state.track.has_track {
+                                            state.lyrics_status = "Letra sincronizada palabra a palabra · Suno".into();
+                                            state.lines = lines;
+                                            state.lyrics_audio_id = audio_id;
+                                            state.lyrics_word_synced = true;
+                                            state.lyrics_fallback_pending = false;
+                                            state.lyrics_wait_started = None;
+                                        }
+                                    }
+                                }
+                                None
+                            }
+                        }
+                    };
+                    if let Some((kind, title, body)) = notice {
+                        record_notice(&app, &engine, kind, &title, &body);
+                    }
+                    if let Some((fetch_id, track, need_lyrics, need_style)) = fallback_job {
+                        let engine = engine.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let audio_id = track.audio_id.clone().unwrap_or_default();
+                            let clip = if need_style || !track.is_sample {
+                                fetch_clip_info(&audio_id).await
+                            } else {
+                                lyrics_fetch::ClipInfo {
+                                    style: String::new(),
+                                    is_sample: track.is_sample,
+                                }
+                            };
+                            let lyrics = if need_lyrics && !clip.is_sample {
+                                Some(
+                                    fetch_fallback(
+                                        &audio_id,
+                                        &track.title,
+                                        &track.artist,
+                                        track.duration_seconds,
+                                    )
+                                    .await,
+                                )
+                            } else {
+                                None
+                            };
+                            let mut state = engine.lock().expect("engine");
+                            if state.lyrics_fetch_id != fetch_id {
+                                return;
+                            }
+                            if clip.is_sample {
+                                state.track.is_sample = true;
+                                if state.track.style.trim().is_empty()
+                                    || state.track.style.eq_ignore_ascii_case("sample")
+                                {
+                                    state.track.style = "Sample".into();
+                                }
+                                if state.lines.is_empty() {
+                                    state.lyrics_status = "Sample".into();
+                                    state.lyrics_wait_started = None;
+                                    state.lyrics_fallback_pending = false;
+                                }
+                            } else if need_style
+                                && state.track.style.trim().is_empty()
+                                && !clip.style.is_empty()
+                            {
+                                state.track.style = clip.style;
+                            }
+                            if let Some(found) = lyrics {
+                                state.lyrics_fallback_pending = false;
+                                if !state.lyrics_word_synced && state.lines.is_empty() && !found.lines.is_empty() {
+                                    state.lines = found.lines;
+                                    state.lyrics_status = found.status;
+                                    state.lyrics_wait_started = None;
+                                } else if state.lines.is_empty() && !state.track.is_sample {
+                                    state.lyrics_status = "Solo instrumental".into();
+                                    state.lyrics_wait_started = None;
+                                }
+                            }
+                        });
+                    }
+                }
+                _ = ticks.tick() => {
+                    {
+                        let mut state = engine.lock().expect("engine");
+                        let playing = state.track.is_playing;
+                        let position = state.clock.position();
+                        state.stats.tick(playing, position);
+                        if state.lines.is_empty()
+                            && state.lyrics_status.starts_with("Buscando letra")
+                            && !state.lyrics_fallback_pending
+                            && state
+                                .lyrics_wait_started
+                                .is_some_and(|started| started.elapsed() >= std::time::Duration::from_secs(10))
+                        {
+                            state.lyrics_status = if state.track.is_sample {
+                                "Sample".into()
+                            } else {
+                                "Solo instrumental".into()
+                            };
+                        }
+                    }
+                    let snapshot = engine.lock().expect("engine").snapshot();
+                    let _ = app.emit("playback", &snapshot);
+                    update_taskbar(&app, &snapshot);
+                    if let Some(tray) = app.tray_by_id("tray") {
+                        let tooltip = tray_tooltip(&engine.lock().expect("engine"));
+                        let _ = tray.set_tooltip(Some(tooltip));
+                    }
+
+                    let (settings, track, position, fingerprint) = {
+                        let state = engine.lock().expect("engine");
+                        (
+                            state.settings().clone(),
+                            state.track.clone(),
+                            state.clock.position(),
+                            state.track.fingerprint(),
+                        )
+                    };
+                    let due = last_presence.elapsed() >= std::time::Duration::from_secs(4);
+                    let changed = fingerprint != engine.lock().expect("engine").last_fingerprint;
+                    if due || changed {
+                        last_presence = std::time::Instant::now();
+                        let status = match discord.publish(&settings, &track, position).await {
+                            Ok(message) => message,
+                            Err(message) => {
+                                let mut state = engine.lock().expect("engine");
+                                remember_error(&mut state.errors, &message);
+                                let notify = state.settings().notify_on_errors;
+                                drop(state);
+                                if notify {
+                                    record_notice(&app, &engine, "error", "Discord", &message);
+                                }
+                                message
+                            }
+                        };
+                        let mut state = engine.lock().expect("engine");
+                        state.discord = status;
+                        state.discord_user_id = discord.user_id().to_string();
+                        state.last_fingerprint = fingerprint;
+                    }
+                }
+            }
+        }
+    });
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    if install::finish_pending_uninstall() {
+        return;
+    }
+    let store = load_store();
+    let projects = load_projects(&store);
+    let engine = Arc::new(Mutex::new(Engine {
+        store,
+        track: TrackInfo::default(),
+        clock: PlaybackClock::default(),
+        lines: Vec::new(),
+        lyrics_audio_id: String::new(),
+        lyrics_status: "La letra aparecerá aquí".into(),
+        bridge: "Iniciando conector…".into(),
+        discord: "Discord en espera".into(),
+        last_fingerprint: String::new(),
+        history: load_history(),
+        offsets: LyricsOffsetStore::load(),
+        toasts: load_toasts(),
+        stats: ListeningStats::load(),
+        lyrics_cache: LyricsCache::default(),
+        session_started: timeutil::rfc3339_localish(),
+        lyrics_wait_started: None,
+        lyrics_fetch_id: 0,
+        lyrics_word_synced: false,
+        lyrics_fallback_pending: false,
+        last_report: String::new(),
+        errors: load_errors(),
+        projects,
+        sources: Vec::new(),
+        discord_user_id: String::new(),
+        bridge_theme: Arc::new(Mutex::new(String::new())),
+        live_extension_version: String::new(),
+        last_update_notice_version: String::new(),
+    }));
+    {
+        let state = engine.lock().expect("engine");
+        let theme = state.store.values.theme.clone();
+        if let Ok(mut live) = state.bridge_theme.lock() {
+            *live = theme;
+        }
+    }
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if let Some(mode) = install::mode_from_args(&args) {
+                if let Some(session) = app.try_state::<SetupSession>() {
+                    if let Ok(mut current) = session.mode.lock() {
+                        *current = mode.to_string();
+                    }
+                }
+                hide_player_windows(app);
+                let _ = show_setup_window(app);
+                let _ = app.emit("setup-mode", mode);
+            } else {
+                show_main_window(app);
+            }
+        }))
+        .manage(engine.clone())
+        .manage(watch::channel(0u64).0)
+        .manage(SetupSession::new())
+        .invoke_handler(tauri::generate_handler![
+            get_snapshot,
+            open_song,
+            open_history_song,
+            open_external,
+            save_settings,
+            toggle_mini,
+            close_mini,
+            toggle_float,
+            close_float,
+            cycle_float_mode,
+            show_main,
+            cycle_mini_shape,
+            nudge_lyrics,
+            toggle_history_favorite,
+            mute_notices,
+            export_history,
+            check_for_updates,
+            load_release_notes,
+            load_about_repos,
+            save_project,
+            delete_saved_project,
+            toggle_project_pin,
+            duplicate_saved_project,
+            make_qr,
+            load_suno_feed,
+            check_suno_feed,
+            mark_suno_feed_read,
+            restart_bridge,
+            open_extension_folder,
+            open_browser_extensions,
+            open_project_link,
+            test_discord,
+            clear_presence,
+            open_local_config,
+            open_updates_cache,
+            open_extension_manifest,
+            preview_notice,
+            setup_info,
+            start_install,
+            start_uninstall,
+            launch_installed,
+            close_setup,
+            open_setup,
+            open_uninstall,
+            download_update,
+            install_downloaded_update,
+            postpone_update
+        ])
+        .manage(PendingUpdate::default())
+        .manage(CheckGate::default())
+        .setup(move |app| {
+            if install::launch_mode() != "app" {
+                hide_player_windows(app.handle());
+                show_setup_window(app.handle())?;
+                return Ok(());
+            }
+            if install::starts_in_background() {
+                hide_player_windows(app.handle());
+            }
+            let settings = engine.lock().expect("engine").settings().clone();
+            let _ = startup::clear_legacy_startup();
+            if settings.start_with_windows {
+                if let (Ok(current), installed) =
+                    (std::env::current_exe(), install::installed_exe())
+                {
+                    if current == installed {
+                        let _ = startup::apply_start_with_windows(true);
+                    }
+                }
+            }
+            let show = MenuItem::with_id(app, "show", "Abrir SunoSync", true, None::<&str>)?;
+            let mini = MenuItem::with_id(app, "mini", "Mini reproductor", true, None::<&str>)?;
+            let float = MenuItem::with_id(app, "float", "Letras flotantes", true, None::<&str>)?;
+            let open_song_item =
+                MenuItem::with_id(app, "open-song", "Abrir canción actual", true, None::<&str>)?;
+            let copy = MenuItem::with_id(app, "copy", "Copiar canción", true, None::<&str>)?;
+            let mute =
+                MenuItem::with_id(app, "mute", "Silenciar avisos 30 min", true, None::<&str>)?;
+            let hide = MenuItem::with_id(app, "hide", "Ocultar ventana", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?;
+            let menu = Menu::with_items(
+                app,
+                &[
+                    &show,
+                    &mini,
+                    &float,
+                    &open_song_item,
+                    &copy,
+                    &mute,
+                    &hide,
+                    &quit,
+                ],
+            )?;
+
+            let mut tray = TrayIconBuilder::with_id("tray")
+                .menu(&menu)
+                .tooltip("SunoSync by aarideev")
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => show_main_window(app),
+                    "mini" => toggle_mini_player(app),
+                    "float" => toggle_floating_lyrics(app),
+                    "open-song" => {
+                        let engine = engine_state(app);
+                        let url = engine
+                            .lock()
+                            .expect("engine")
+                            .track
+                            .page_url
+                            .clone()
+                            .unwrap_or_else(|| "https://suno.com".into());
+                        let _ = open_url(&url);
+                    }
+                    "copy" => {
+                        let _ = app.emit("copy-track", ());
+                    }
+                    "mute" => {
+                        let engine = engine_state(app).inner().clone();
+                        let _ = mute_notices_inner(&engine, 30);
+                        let _ = app.emit("playback", engine.lock().expect("engine").snapshot());
+                    }
+                    "hide" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            let engine = engine_state(app).inner().clone();
+                            remember_window_position(app, &engine, "main");
+                            let mut state = engine.lock().expect("engine");
+                            let _ = persist(&mut state);
+                            let _ = window.hide();
+                        }
+                    }
+                    "quit" => {
+                        let engine = engine_state(app).inner().clone();
+                        remember_window_position(app, &engine, "main");
+                        remember_window_position(app, &engine, "mini");
+                        remember_window_position(app, &engine, "float");
+                        engine.lock().expect("engine").stats.close_open();
+                        let mut state = engine.lock().expect("engine");
+                        let _ = persist(&mut state);
+                        app.exit(0);
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        show_main_window(tray.app_handle());
+                    }
+                });
+
+            if let Some(icon) = app.default_window_icon() {
+                tray = tray.icon(icon.clone());
+            }
+            tray.build(app)?;
+
+            if let Some(main) = app.get_webview_window("main") {
+                let settings = engine.lock().expect("engine").settings().clone();
+                if let (Some(width), Some(height)) = (settings.window_width, settings.window_height)
+                {
+                    if width >= 1000.0 && height >= 760.0 {
+                        let _ = main.set_size(LogicalSize::new(width, height));
+                    }
+                }
+                if let (Some(left), Some(top)) = (settings.window_left, settings.window_top) {
+                    let _ = main.set_position(LogicalPosition::new(left, top));
+                }
+                if settings.window_maximized {
+                    let _ = main.maximize();
+                }
+                let engine_for_main = engine.clone();
+                let handle = app.handle().clone();
+                main.on_window_event(move |event| {
+                    if matches!(event, WindowEvent::Moved(_) | WindowEvent::Resized(_)) {
+                        remember_window_position(&handle, &engine_for_main, "main");
+                    }
+                });
+            }
+
+            if let Some(mini) = app.get_webview_window("mini") {
+                let engine = engine.clone();
+                let handle = app.handle().clone();
+                mini.on_window_event(move |event| match event {
+                    WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        hide_mini_player(&handle, &engine, true);
+                    }
+                    WindowEvent::Moved(_) => {
+                        remember_window_position(&handle, &engine, "mini");
+                    }
+                    _ => {}
+                });
+            }
+
+            if let Some(float) = app.get_webview_window("float") {
+                let engine = engine.clone();
+                let handle = app.handle().clone();
+                float.on_window_event(move |event| match event {
+                    WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        hide_floating_lyrics(&handle, &engine, true);
+                    }
+                    WindowEvent::Moved(_) => {
+                        remember_window_position(&handle, &engine, "float");
+                    }
+                    _ => {}
+                });
+            }
+
+            if engine.lock().expect("engine").store.values.mini_player_open {
+                show_mini_player(app.handle(), &engine);
+            } else if let Some(mini) = app.get_webview_window("mini") {
+                let _ = mini.hide();
+            }
+
+            if engine
+                .lock()
+                .expect("engine")
+                .store
+                .values
+                .floating_lyrics_open
+            {
+                show_floating_lyrics(app.handle(), &engine);
+            } else if let Some(float) = app.get_webview_window("float") {
+                let _ = float.hide();
+            }
+
+            start_engine(app.handle().clone(), engine.clone());
+            #[cfg(desktop)]
+            register_mini_hotkey(app.handle())?;
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let app = window.app_handle();
+                    let engine = engine_state(app).inner().clone();
+                    remember_window_position(app, &engine, "main");
+                    let mut state = engine.lock().expect("engine");
+                    let _ = persist(&mut state);
+                    let _ = window.hide();
+                }
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running SunoSync");
+}
+
+#[derive(Default)]
+struct PendingUpdate {
+    path: Mutex<Option<String>>,
+    version: Mutex<Option<String>>,
+}
+
+#[derive(Default)]
+struct CheckGate(Mutex<bool>);
+
+fn remember_pending_update(pending: &PendingUpdate, package: &updater::UpdatePackage) {
+    if package.ready {
+        *pending.path.lock().expect("update") = Some(package.installer_path.clone());
+        *pending.version.lock().expect("update") = Some(package.version.clone());
+    }
+}
+
+async fn wait_for_gate(gate: &CheckGate) {
+    loop {
+        {
+            let mut busy = gate.0.lock().expect("gate");
+            if !*busy {
+                *busy = true;
+                return;
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+    }
+}
+
+fn try_gate(gate: &CheckGate) -> bool {
+    let mut busy = gate.0.lock().expect("gate");
+    if *busy {
+        false
+    } else {
+        *busy = true;
+        true
+    }
+}
+
+fn release_gate(gate: &CheckGate) {
+    *gate.0.lock().expect("gate") = false;
+}
+
+async fn run_suno_feed_check(app: &tauri::AppHandle, engine: &Arc<Mutex<Engine>>) -> SunoFeedView {
+    let view = check_feed().await;
+    let notify = {
+        let state = engine.lock().expect("engine");
+        state.settings().notify_on_suno_uploads && !view.new_titles.is_empty()
+    };
+    if notify {
+        for title in view.new_titles.iter().take(3) {
+            record_notice(app, engine, "upload", "Nueva canción de @aarideev", title);
+        }
+    }
+    let _ = app.emit("suno-feed", &view);
+    view
+}
+
+fn start_periodic_checks(app: tauri::AppHandle, engine: Arc<Mutex<Engine>>) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(8)).await;
+        loop {
+            run_automatic_update_check(&app, &engine).await;
+            run_suno_feed_check(&app, &engine).await;
+            tokio::time::sleep(std::time::Duration::from_secs(5 * 60)).await;
+        }
+    });
+}
+
+async fn run_automatic_update_check(app: &tauri::AppHandle, engine: &Arc<Mutex<Engine>>) {
+    let Some(gate) = app.try_state::<CheckGate>() else {
+        return;
+    };
+    if !try_gate(&gate) {
+        return;
+    }
+    let package = updater::download_latest(|_| {}).await;
+    release_gate(&gate);
+    let Ok(package) = package else {
+        return;
+    };
+    if let Some(pending) = app.try_state::<PendingUpdate>() {
+        remember_pending_update(&pending, &package);
+    }
+    let _ = app.emit("update-status", &package);
+    if !package.ready {
+        return;
+    }
+    let should_notify = {
+        let mut state = engine.lock().expect("engine");
+        let declined = state
+            .store
+            .values
+            .last_declined_update_version
+            .eq_ignore_ascii_case(&package.version);
+        let already = state
+            .last_update_notice_version
+            .eq_ignore_ascii_case(&package.version);
+        let notify = state.settings().notify_on_updates && !declined && !already;
+        if notify {
+            state.last_update_notice_version = package.version.clone();
+        }
+        notify
+    };
+    if should_notify {
+        record_notice(
+            app,
+            engine,
+            "update",
+            &format!("Lista para instalar v{}", package.version),
+            "La actualización ya está descargada y verificada.",
+        );
+    }
+}
+
+struct SetupSession {
+    mode: Mutex<String>,
+    launched_as_setup: bool,
+    finished_uninstall: Mutex<bool>,
+}
+
+impl SetupSession {
+    fn new() -> Self {
+        Self {
+            mode: Mutex::new(install::launch_mode().to_string()),
+            launched_as_setup: install::launch_mode() != "app",
+            finished_uninstall: Mutex::new(false),
+        }
+    }
+
+    fn mode(&self) -> String {
+        self.mode
+            .lock()
+            .map(|mode| mode.clone())
+            .unwrap_or_else(|_| "setup".into())
+    }
+}
+
+fn hide_player_windows(app: &tauri::AppHandle) {
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.hide();
+    }
+    if let Some(mini) = app.get_webview_window("mini") {
+        let _ = mini.hide();
+    }
+    if let Some(float) = app.get_webview_window("float") {
+        let _ = float.hide();
+    }
+}
+
+fn current_setup_mode(app: &tauri::AppHandle) -> String {
+    app.try_state::<SetupSession>()
+        .map(|session| session.mode())
+        .unwrap_or_else(|| install::launch_mode().to_string())
+}
+
+fn show_setup_window(app: &tauri::AppHandle) -> tauri::Result<()> {
+    let mode = current_setup_mode(app);
+    if let Some(window) = app.get_webview_window("setup") {
+        let _ = window.set_title(install::window_title(&mode));
+        let _ = window.show();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(app, "setup", WebviewUrl::App("setup.html".into()))
+        .title(install::window_title(&mode))
+        .inner_size(860.0, 560.0)
+        .resizable(false)
+        .decorations(false)
+        .center()
+        .build()?;
+    Ok(())
+}
+
+#[tauri::command]
+fn setup_info(session: tauri::State<SetupSession>) -> install::SetupInfo {
+    let mut info = install::setup_info();
+    info.mode = session.mode();
+    info
+}
+
+#[tauri::command]
+async fn start_install(app: tauri::AppHandle, desktop_shortcut: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        install::install(desktop_shortcut, |progress| {
+            let _ = app.emit("setup-progress", progress);
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn start_uninstall(app: tauri::AppHandle, remove_setup_logs: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking({
+        let app = app.clone();
+        move || {
+            install::uninstall(remove_setup_logs, |progress| {
+                let _ = app.emit("setup-progress", progress);
+            })
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    if let Some(session) = app.try_state::<SetupSession>() {
+        if let Ok(mut done) = session.finished_uninstall.lock() {
+            *done = true;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn launch_installed() -> Result<(), String> {
+    install::launch_installed()
+}
+
+#[tauri::command]
+fn close_setup(app: tauri::AppHandle) {
+    let session = app.try_state::<SetupSession>();
+    let launched_as_setup = session
+        .as_ref()
+        .map(|session| session.launched_as_setup)
+        .unwrap_or_else(|| install::launch_mode() != "app");
+    let finished_uninstall = session
+        .as_ref()
+        .and_then(|session| session.finished_uninstall.lock().ok().map(|done| *done))
+        .unwrap_or(false);
+    if launched_as_setup || finished_uninstall {
+        app.exit(0);
+        return;
+    }
+    if let Some(window) = app.get_webview_window("setup") {
+        let _ = window.close();
+    }
+    show_main_window(&app);
+}
+
+#[tauri::command]
+fn open_setup() -> Result<(), String> {
+    install::launch_setup()
+}
+
+#[tauri::command]
+fn open_uninstall() -> Result<(), String> {
+    install::launch_uninstall()
+}
+
+#[tauri::command]
+async fn download_update(
+    app: tauri::AppHandle,
+    pending: tauri::State<'_, PendingUpdate>,
+    gate: tauri::State<'_, CheckGate>,
+) -> Result<updater::UpdatePackage, String> {
+    wait_for_gate(&gate).await;
+    let package = updater::download_latest(|progress| {
+        let _ = app.emit("update-progress", progress);
+    })
+    .await;
+    release_gate(&gate);
+    let package = package?;
+    remember_pending_update(&pending, &package);
+    Ok(package)
+}
+
+#[tauri::command]
+fn install_downloaded_update(
+    app: tauri::AppHandle,
+    engine: tauri::State<Arc<Mutex<Engine>>>,
+    pending: tauri::State<PendingUpdate>,
+) -> Result<(), String> {
+    let path = pending
+        .path
+        .lock()
+        .expect("update")
+        .clone()
+        .ok_or_else(|| "Todavía no hay una actualización verificada.".to_string())?;
+    {
+        let mut state = engine.lock().expect("engine");
+        state.store.values.last_declined_update_version.clear();
+        persist(&mut state)?;
+    }
+    install::launch_update_installer(std::path::Path::new(&path))?;
+    app.exit(0);
+    Ok(())
+}
+
+#[tauri::command]
+fn postpone_update(
+    engine: tauri::State<Arc<Mutex<Engine>>>,
+    pending: tauri::State<PendingUpdate>,
+    version: Option<String>,
+) -> Result<String, String> {
+    let version = version
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| pending.version.lock().expect("update").clone())
+        .ok_or_else(|| "No hay una versión pendiente que posponer.".to_string())?;
+    let mut state = engine.lock().expect("engine");
+    state.store.values.last_declined_update_version = version.clone();
+    persist(&mut state)?;
+    Ok(format!("Actualización v{version} pospuesta."))
+}
+
+fn mute_notices_inner(engine: &Arc<Mutex<Engine>>, minutes: i64) -> Result<(), String> {
+    let mut state = engine.lock().expect("engine");
+    let (year, month, day, hour, minute) = timeutil::local_parts();
+    let total = hour as i64 * 60 + minute as i64 + minutes;
+    let minute_of_day = total % (24 * 60);
+    state.store.values.notifications_muted_until = Some(format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:00",
+        minute_of_day / 60,
+        minute_of_day % 60
+    ));
+    persist(&mut state)
+}

@@ -1,0 +1,736 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SunoSync by aarideev</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body>
+    <div class="app" data-theme="rose">
+      <div class="ambient" aria-hidden="true">
+        <div class="ambient-cover"></div>
+        <canvas id="atmosphere"></canvas>
+      </div>
+
+      <header class="topbar">
+        <div class="brand">
+          <img class="brand-mark" src="/arideev.png" alt="" width="44" height="44" />
+          <div>
+            <p class="brand-kicker">Aarideev · Listening experience</p>
+            <h1 class="brand-title">Suno<span>Sync</span></h1>
+          </div>
+        </div>
+        <div class="now-strip">
+          <p class="now-title" id="header-title">Sin canción activa</p>
+          <p class="now-meta" id="header-meta">Abre Suno para empezar</p>
+        </div>
+        <div class="top-status">
+          <span class="status-dot" id="status-dot" aria-hidden="true"></span>
+          <p class="status-label" id="status-label">Puente en espera</p>
+          <p class="app-version" id="app-version">1.5.0</p>
+          <p class="traffic-label" id="traffic-label">En espera</p>
+          <p class="theme-label" id="theme-label">Rosa noche</p>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <nav class="rail" aria-label="Secciones">
+          <button class="rail-btn is-active" type="button" data-view="home" data-icon="home" aria-current="page" title="Inicio">
+            <span>Inicio</span>
+          </button>
+          <button class="rail-btn" type="button" data-view="player" data-icon="lyrics" title="Letra">
+            <span>Letra</span>
+          </button>
+          <button class="rail-btn" type="button" data-view="history" data-icon="history" title="Historial">
+            <span>Historial</span>
+          </button>
+          <button class="rail-btn" type="button" data-view="notices" data-icon="notices" title="Avisos">
+            <span>Avisos</span>
+          </button>
+          <button class="rail-btn" type="button" data-view="themes" data-icon="palette" title="Temas">
+            <span>Temas</span>
+          </button>
+          <button class="rail-btn" type="button" data-view="status" data-icon="status" title="Estado">
+            <span>Estado</span>
+          </button>
+          <button class="rail-btn" type="button" data-view="more" data-icon="more" title="Más">
+            <span>Más</span>
+          </button>
+          <button class="rail-btn" type="button" data-view="projects" data-icon="projects" title="Proyectos">
+            <span>Proyectos</span>
+          </button>
+          <button class="rail-btn" type="button" data-view="tools" data-icon="tools" title="Herramientas">
+            <span>Caja</span>
+          </button>
+          <button class="rail-btn" type="button" data-view="developer" data-icon="developer" id="rail-developer" title="Desarrollador" hidden>
+            <span>Dev</span>
+          </button>
+          <button class="rail-btn" type="button" data-view="settings" data-icon="settings" title="Ajustes">
+            <span>Ajustes</span>
+          </button>
+        </nav>
+
+        <main class="stage">
+          <section class="view is-active" data-view-panel="home" aria-labelledby="home-heading">
+            <div class="player-card">
+              <div class="player-head">
+                <div>
+                  <h2 id="home-heading" data-icon="home">Ahora suena</h2>
+                  <p class="player-sub" id="player-sub">Esperando a Discord y al navegador.</p>
+                </div>
+                <div class="head-actions">
+                  <label class="source-picker" id="source-picker-wrap" hidden>
+                    <span>Pestaña</span>
+                    <select id="source-picker"></select>
+                  </label>
+                  <p class="source-label" id="playback-state">En espera</p>
+                </div>
+              </div>
+
+              <div class="player-body">
+                <figure class="cover-stage">
+                  <img class="cover" id="cover-image" src="/arideev.png" alt="Portada de la canción actual" />
+                </figure>
+                <div class="track-copy">
+                  <p class="live-label" id="live-label">Letra en vivo</p>
+                  <h3 class="track-title" id="track-title">Pon una canción y la detecto</h3>
+                  <p class="track-artist" id="track-artist">Abre Suno en Brave, Chrome o Edge</p>
+                  <p class="track-album" id="track-album">La canción aparecerá aquí en cuanto empiece a sonar.</p>
+                  <p class="track-style" id="track-style" hidden></p>
+                  <button class="btn btn-primary empty-open" type="button" id="open-suno-empty" data-icon="play" hidden>Abrir Suno</button>
+
+                  <div class="lyrics-card" id="lyrics-card">
+                    <div class="lyrics-meta">
+                      <p class="lyrics-live"><span class="live-dot" aria-hidden="true"></span>Palabra a palabra</p>
+                      <p class="lyrics-source" id="lyrics-source">La letra aparecerá aquí</p>
+                    </div>
+                    <p class="lyric-prev" id="lyric-prev"></p>
+                    <p class="lyric-current" id="lyric-current"></p>
+                    <div class="lyric-progress" aria-hidden="true"><span id="lyric-progress-fill"></span></div>
+                    <p class="lyric-next" id="lyric-next"></p>
+                    <div class="lyric-sync">
+                      <button class="btn" type="button" id="lyrics-later">Retrasar</button>
+                      <p class="sync-label" id="lyrics-offset">Sincronía 0 ms</p>
+                      <button class="btn" type="button" id="lyrics-earlier">Adelantar</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="timeline">
+                <div class="timeline-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar">
+                  <span id="progress-fill"></span>
+                </div>
+                <div class="timeline-times">
+                  <span id="elapsed">00:00</span>
+                  <span id="remaining"></span>
+                  <span id="duration">--:--</span>
+                </div>
+              </div>
+
+              <div class="player-actions">
+                <button class="btn btn-primary" type="button" id="open-song" data-icon="play">Abrir en Suno</button>
+                <button class="btn" type="button" id="copy-track" data-icon="copy">Copiar canción</button>
+                <button class="btn" type="button" id="copy-link" data-icon="link">Copiar enlace</button>
+                <button class="btn" type="button" id="toggle-mini" data-icon="mini">Mini reproductor</button>
+                <button class="btn" type="button" id="toggle-float" data-icon="float">Letras flotantes</button>
+                <button class="btn" type="button" id="open-share" data-icon="share">Compartir</button>
+                <p class="privacy-note">Solo en este equipo</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="view" data-view-panel="player" hidden aria-labelledby="player-heading">
+            <div class="lyrics-stage">
+              <div class="player-head">
+                <div>
+                  <h2 id="player-heading" data-icon="lyrics">Letra sincronizada</h2>
+                  <p class="player-sub">La línea activa sigue el reloj de la canción.</p>
+                </div>
+                <div class="head-actions">
+                  <button class="btn" type="button" id="copy-full-lyrics" data-icon="copy">Copiar letra</button>
+                  <button class="btn" type="button" id="open-fullscreen" data-icon="spark">Pantalla completa</button>
+                  <p class="source-label" id="player-clock">00:00</p>
+                </div>
+              </div>
+              <p class="empty-state" id="lyric-empty">Cuando suene una canción, la letra aparecerá aquí.</p>
+              <ol class="lyric-list" id="lyric-list"></ol>
+            </div>
+          </section>
+
+          <section class="view" data-view-panel="history" hidden aria-labelledby="history-heading">
+            <div class="history-stage">
+              <div class="player-head">
+                <div>
+                  <h2 id="history-heading" data-icon="history">Historial</h2>
+                  <p class="player-sub">Las canciones recientes se quedan en este equipo.</p>
+                </div>
+                <p class="source-label" id="history-count">0 canciones</p>
+              </div>
+              <label class="search-field">
+                <span>Buscar</span>
+                <input id="history-search" type="search" placeholder="Título o artista" autocomplete="off" />
+              </label>
+              <p class="empty-state" id="history-empty">Cuando suene una canción, aparecerá aquí.</p>
+              <ul class="history-list" id="history-list"></ul>
+              <button class="btn" type="button" id="export-history" data-icon="download">Exportar CSV</button>
+            </div>
+          </section>
+
+          <section class="view" data-view-panel="notices" hidden aria-labelledby="notices-heading">
+            <div class="history-stage">
+              <div class="player-head">
+                <div>
+                  <h2 id="notices-heading" data-icon="notices">Avisos</h2>
+                  <p class="player-sub">Los últimos avisos se quedan aunque estén silenciados.</p>
+                </div>
+                <button class="btn" type="button" id="mute-notices" data-icon="bell">Silenciar 30 min</button>
+              </div>
+              <p class="empty-state" id="notices-empty">Todavía no hay avisos.</p>
+              <ul class="history-list" id="notices-list"></ul>
+            </div>
+          </section>
+
+          <section class="view" data-view-panel="themes" hidden aria-labelledby="themes-heading">
+            <div class="themes-stage">
+              <div class="player-head">
+                <div>
+                  <h2 id="themes-heading" data-icon="palette">Temas</h2>
+                  <p class="player-sub">Elige una paleta y se aplica al momento.</p>
+                </div>
+                <p class="source-label" id="themes-current">Rosa noche</p>
+              </div>
+              <div class="theme-grid" id="theme-grid"></div>
+            </div>
+          </section>
+
+          <section class="view" data-view-panel="status" hidden aria-labelledby="status-heading">
+            <div class="history-stage">
+              <div class="player-head">
+                <div>
+                  <h2 id="status-heading" data-icon="status">Estado del sistema</h2>
+                  <p class="player-sub">Puente, Discord, letra y sesión de SunoSync.</p>
+                </div>
+                <p class="source-label" id="status-light">En espera</p>
+              </div>
+              <dl class="status-grid" id="status-grid"></dl>
+              <p class="player-sub" id="browser-diagnosis">Abre Suno, conecta la extensión y recarga la pestaña con Ctrl+R.</p>
+              <p class="status-warning" id="extension-warning" hidden></p>
+              <div class="shape-row status-actions">
+                <button class="btn btn-primary" type="button" id="test-discord" data-icon="discord">Probar Discord</button>
+                <button class="btn" type="button" id="restart-bridge" data-icon="refresh">Reiniciar puente local</button>
+                <button class="btn" type="button" id="open-extension-folder" data-icon="folder">Abrir carpeta</button>
+                <button class="btn" type="button" id="open-browser-extensions" data-icon="link">Extensiones</button>
+                <button class="btn" type="button" id="copy-diagnostics" data-icon="copy">Copiar diagnóstico</button>
+              </div>
+              <h3>Últimos errores</h3>
+              <p class="player-sub" id="error-log">Sin errores recientes.</p>
+              <button class="btn" type="button" id="copy-errors">Copiar errores</button>
+            </div>
+          </section>
+
+          <section class="view" data-view-panel="more" hidden aria-labelledby="more-heading">
+            <div class="history-stage">
+              <div class="player-head">
+                <div>
+                  <h2 id="more-heading" data-icon="more">Más</h2>
+                  <p class="player-sub">Estadísticas, actualizaciones y About.</p>
+                </div>
+              </div>
+              <div class="more-block">
+                <h3 data-icon="status">Escucha local</h3>
+                <p class="player-sub" id="stats-summary">Todavía no hay escuchas guardadas.</p>
+                <div class="stats-week" id="stats-week" role="img" aria-label="Escucha de los últimos 7 días"></div>
+                <ul class="history-list" id="stats-list"></ul>
+              </div>
+              <div class="more-block">
+                <h3 data-icon="update">Actualizaciones</h3>
+                <p class="player-sub" id="update-status">Pulsa para consultar la última versión publicada.</p>
+                <div class="shape-row">
+                  <button class="btn btn-primary" type="button" id="check-updates" data-icon="refresh">Buscar actualizaciones</button>
+                  <button class="btn" type="button" id="install-update" data-icon="download" hidden>Instalar actualización</button>
+                  <button class="btn" type="button" id="postpone-update" hidden>Más tarde</button>
+                  <button class="btn" type="button" id="open-setup" data-icon="download">Abrir instalador</button>
+                  <button class="btn" type="button" id="open-uninstall" data-icon="close">Abrir desinstalador</button>
+                  <button class="btn" type="button" id="open-releases" data-icon="link">Ver publicación</button>
+                </div>
+                <div class="update-console" id="update-console-card" hidden>
+                  <div class="progress-row">
+                    <p id="update-console-status">Preparando la actualización…</p>
+                    <p id="update-console-percent">0%</p>
+                  </div>
+                  <div class="update-bar" aria-hidden="true"><span id="update-console-bar"></span></div>
+                  <pre id="update-console" tabindex="0"></pre>
+                </div>
+                <ol class="notes-list" id="notes-list"></ol>
+              </div>
+              <div class="more-block">
+                <h3 data-icon="info">Aarideev About</h3>
+                <p class="player-sub">Repositorios públicos y su última versión publicada.</p>
+                <button class="btn" type="button" id="load-about" data-icon="folder">Cargar repositorios</button>
+                <ul class="history-list" id="about-list"></ul>
+              </div>
+              <div class="more-block">
+                <h3 data-icon="user">Canciones de @aarideev</h3>
+                <p class="player-sub" id="suno-feed-status">Pulsa para comprobar el perfil público.</p>
+                <div class="shape-row">
+                  <button class="btn btn-primary" type="button" id="check-suno-feed" data-icon="refresh">Comprobar perfil</button>
+                  <button class="btn" type="button" id="mark-suno-feed" data-icon="spark">Marcar leídas</button>
+                  <button class="btn" type="button" id="open-aarideev-profile" data-icon="link">Abrir perfil</button>
+                </div>
+                <ul class="history-list" id="suno-feed-list"></ul>
+              </div>
+              <button class="btn" type="button" id="replay-onboarding" data-icon="spark">Ver bienvenida</button>
+            </div>
+          </section>
+
+          <section class="view" data-view-panel="projects" hidden aria-labelledby="projects-heading">
+            <div class="history-stage">
+              <div class="player-head">
+                <div>
+                  <h2 id="projects-heading" data-icon="projects">Proyectos</h2>
+                  <p class="player-sub">Ideas, notas y enlaces guardados en este equipo.</p>
+                </div>
+                <p class="source-label" id="projects-count">0 proyectos</p>
+              </div>
+              <div class="shape-row">
+                <button class="btn btn-primary" type="button" id="new-project" data-icon="projects">Crear proyecto</button>
+              </div>
+              <label class="search-field">
+                <span>Buscar</span>
+                <input id="projects-search" type="search" placeholder="Nombre, notas o enlace" autocomplete="off" />
+              </label>
+              <div class="shape-row" id="project-filters">
+                <button class="btn is-selected" type="button" data-filter="Todos">Todos</button>
+                <button class="btn" type="button" data-filter="Idea">Idea</button>
+                <button class="btn" type="button" data-filter="En curso">En curso</button>
+                <button class="btn" type="button" data-filter="Listo">Listo</button>
+              </div>
+              <p class="empty-state" id="projects-empty">Crea uno para empezar a ordenar tus ideas, notas y enlaces.</p>
+              <ul class="history-list" id="projects-list"></ul>
+            </div>
+          </section>
+
+          <section class="view" data-view-panel="tools" hidden aria-labelledby="tools-heading">
+            <div class="history-stage">
+              <div class="player-head">
+                <div>
+                  <h2 id="tools-heading" data-icon="tools">Caja de herramientas</h2>
+                  <p class="player-sub">Texto, JSON, QR y plantillas. Todo se queda en este equipo.</p>
+                </div>
+              </div>
+              <div class="shape-row" id="tool-tabs">
+                <button class="btn is-selected" type="button" data-tool="text" data-icon="text">Texto</button>
+                <button class="btn" type="button" data-tool="qr" data-icon="qr">QR</button>
+                <button class="btn" type="button" data-tool="code" data-icon="code">Código</button>
+              </div>
+              <div class="tool-panel" id="tool-text">
+                <label class="search-field">
+                  <span>Texto</span>
+                  <textarea id="tool-input" maxlength="20000" rows="6"></textarea>
+                </label>
+                <p class="player-sub" id="tool-stats">0 caracteres · 0 palabras · 0 líneas</p>
+                <div class="shape-row">
+                  <select id="tool-operation">
+                    <option>MAYÚSCULAS</option>
+                    <option>minúsculas</option>
+                    <option>Tipo título</option>
+                    <option>Limpiar espacios</option>
+                    <option>Ordenar líneas</option>
+                    <option>Convertir a slug</option>
+                    <option>Formatear JSON</option>
+                    <option>Codificar Base64</option>
+                    <option>Decodificar Base64</option>
+                    <option>Contar texto</option>
+                    <option>Hash SHA-256</option>
+                  </select>
+                  <button class="btn btn-primary" type="button" id="tool-convert">Convertir</button>
+                </div>
+                <textarea id="tool-output" rows="6" readonly></textarea>
+                <p class="player-sub" id="tool-status">Nada de este texto sale de la aplicación.</p>
+                <button class="btn" type="button" id="tool-copy">Copiar resultado</button>
+              </div>
+              <div class="tool-panel" id="tool-qr" hidden>
+                <label class="search-field">
+                  <span>Texto o URL</span>
+                  <input id="qr-input" maxlength="2048" value="https://suno.com/@aarideev" />
+                </label>
+                <div class="shape-row">
+                  <button class="btn btn-primary" type="button" id="qr-generate">Generar QR</button>
+                  <button class="btn" type="button" id="qr-save" disabled>Guardar PNG</button>
+                  <button class="btn" type="button" id="qr-copy" disabled>Copiar imagen</button>
+                </div>
+                <div class="qr-frame">
+                  <p class="source-label" id="qr-caption">Marco del tema actual</p>
+                  <canvas id="qr-canvas" width="320" height="320"></canvas>
+                </div>
+                <p class="player-sub" id="qr-status">El QR se genera localmente en este equipo.</p>
+              </div>
+              <div class="tool-panel" id="tool-code" hidden>
+                <div class="template-grid">
+                  <label>Lenguaje<input id="code-language" maxlength="40" value="C#" /></label>
+                  <label>Plantilla
+                    <select id="code-template">
+                      <option>Archivo básico</option>
+                      <option>Función</option>
+                      <option>Clase</option>
+                      <option>Personalizada</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="search-field">
+                  <span>Nombre</span>
+                  <input id="code-name" maxlength="48" value="MyProject" />
+                </label>
+                <label class="search-field" id="custom-template-wrap" hidden>
+                  <span>Plantilla propia · {name}, {language}, {function}</span>
+                  <textarea id="custom-template" maxlength="8000" rows="4"></textarea>
+                </label>
+                <button class="btn btn-primary" type="button" id="code-generate">Generar plantilla</button>
+                <textarea id="code-output" rows="10" readonly></textarea>
+                <p class="player-sub" id="code-status">Plantillas editables; no se envía código fuera de la aplicación.</p>
+                <button class="btn" type="button" id="code-copy">Copiar código</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="view" data-view-panel="developer" hidden aria-labelledby="developer-heading">
+            <div class="history-stage">
+              <div class="player-head">
+                <div>
+                  <h2 id="developer-heading" data-icon="developer">Sesión de desarrollador</h2>
+                  <p class="player-sub">Herramientas locales visibles solo para la cuenta autorizada.</p>
+                </div>
+                <p class="source-label" id="developer-auth">Validado</p>
+              </div>
+              <dl class="status-grid" id="developer-grid"></dl>
+              <div class="more-block">
+                <h3 data-icon="refresh">Supervisión</h3>
+                <div class="shape-row status-actions">
+                  <button class="btn btn-primary" type="button" id="developer-refresh" data-icon="refresh">Actualizar estado</button>
+                  <button class="btn" type="button" id="developer-daemon" data-icon="status">Activar supervisión</button>
+                </div>
+                <p class="player-sub" id="developer-daemon-status">Supervisión pausada. Vigila el puente y lo reinicia si deja de responder.</p>
+              </div>
+              <div class="more-block">
+                <h3 data-icon="terminal">Herramientas</h3>
+                <div class="shape-row status-actions">
+                  <button class="btn" type="button" id="developer-diagnostics" data-icon="copy">Copiar diagnóstico</button>
+                  <button class="btn" type="button" id="developer-discord" data-icon="discord">Probar Rich Presence</button>
+                  <button class="btn" type="button" id="developer-bridge" data-icon="refresh">Reiniciar puente</button>
+                  <button class="btn" type="button" id="developer-extension" data-icon="folder">Carpeta de la extensión</button>
+                  <button class="btn" type="button" id="developer-manifest" data-icon="info">Ver manifiesto</button>
+                  <button class="btn" type="button" id="developer-config" data-icon="settings">Configuración local</button>
+                  <button class="btn" type="button" id="developer-updates" data-icon="folder">Caché de descargas</button>
+                  <button class="btn" type="button" id="developer-environment" data-icon="info">Copiar entorno</button>
+                  <button class="btn" type="button" id="developer-version" data-icon="copy">Copiar versión</button>
+                  <button class="btn" type="button" id="developer-repo" data-icon="link">Abrir repositorio</button>
+                  <button class="btn" type="button" id="developer-changelogs" data-icon="update">Abrir changelogs</button>
+                </div>
+              </div>
+              <div class="more-block">
+                <h3 data-icon="bell">Vistas previas</h3>
+                <div class="shape-row status-actions">
+                  <button class="btn" type="button" data-preview="upload" data-icon="bell">Probar aviso de subida</button>
+                  <button class="btn" type="button" data-preview="update" data-icon="update">Probar aviso de actualización</button>
+                  <button class="btn" type="button" data-preview="track" data-icon="home">Probar aviso de canción</button>
+                  <button class="btn" type="button" data-preview="discord" data-icon="discord">Probar aviso de Discord</button>
+                  <button class="btn" type="button" data-preview="error" data-icon="shield">Probar aviso de error</button>
+                  <button class="btn" type="button" data-preview="info" data-icon="info">Probar aviso general</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="view" data-view-panel="settings" hidden aria-labelledby="settings-heading">
+            <div class="settings-stage">
+              <div class="player-head">
+                <div>
+                  <h2 id="settings-heading" data-icon="settings">Ajustes</h2>
+                  <p class="player-sub">Estos cambios se guardan en la misma configuración de SunoSync.</p>
+                </div>
+              </div>
+
+              <div class="settings-list">
+                <h3 class="settings-group" data-icon="discord">Discord</h3>
+                <label class="setting-row">
+                  <span>
+                    <strong>Rich Presence</strong>
+                    <small>Publica la canción actual en Discord.</small>
+                  </span>
+                  <input id="setting-enabled" type="checkbox" />
+                </label>
+                <label class="setting-row">
+                  <span>
+                    <strong>Segundo botón</strong>
+                    <small>Añade Ver perfil junto a Escuchar en Suno.</small>
+                  </span>
+                  <input id="setting-second-button" type="checkbox" />
+                </label>
+                <label class="setting-row">
+                  <span>
+                    <strong>Modo privado</strong>
+                    <small>Oculta el título en Discord, la bandeja y el mini reproductor.</small>
+                  </span>
+                  <input id="setting-private" type="checkbox" />
+                </label>
+                <h3 class="settings-group" data-icon="bell">Avisos</h3>
+                <label class="setting-row">
+                  <span>
+                    <strong>Aviso al cambiar de canción</strong>
+                    <small>Muestra un aviso breve dentro de la ventana.</small>
+                  </span>
+                  <input id="setting-track-notice" type="checkbox" />
+                </label>
+                <label class="setting-row">
+                  <span>
+                    <strong>Nuevas versiones</strong>
+                    <small>Avisarme cuando haya una actualización.</small>
+                  </span>
+                  <input id="setting-update-notice" type="checkbox" />
+                </label>
+                <label class="setting-row">
+                  <span>
+                    <strong>Errores importantes</strong>
+                    <small>Avisarme si Discord o el conector fallan.</small>
+                  </span>
+                  <input id="setting-error-notice" type="checkbox" />
+                </label>
+                <label class="setting-row">
+                  <span>
+                    <strong>Canciones de @aarideev</strong>
+                    <small>Avisarme cuando el perfil publique una canción nueva.</small>
+                  </span>
+                  <input id="setting-suno-notice" type="checkbox" />
+                </label>
+                <div class="setting-block">
+                  <strong>Duración de los avisos</strong>
+                  <div class="shape-row" id="toast-duration-row">
+                    <button class="btn" type="button" data-duration="short">Corto</button>
+                    <button class="btn" type="button" data-duration="normal">Normal</button>
+                    <button class="btn" type="button" data-duration="long">Largo</button>
+                  </div>
+                </div>
+                <h3 class="settings-group" data-icon="home">Reproductor</h3>
+                <label class="setting-row">
+                  <span>
+                    <strong>Mini reproductor</strong>
+                    <small>Ventana pequeña siempre visible, con Ctrl+Shift+M.</small>
+                  </span>
+                  <input id="setting-mini" type="checkbox" />
+                </label>
+                <label class="setting-row">
+                  <span>
+                    <strong>Letras flotantes</strong>
+                    <small>Isla encima de otras ventanas, con Ctrl+Shift+G.</small>
+                  </span>
+                  <input id="setting-float" type="checkbox" />
+                </label>
+                <label class="setting-row">
+                  <span>
+                    <strong>Modo compacto</strong>
+                    <small>Reduce el espacio del reproductor.</small>
+                  </span>
+                  <input id="setting-compact" type="checkbox" />
+                </label>
+                <label class="setting-row">
+                  <span>
+                    <strong>Color de portada</strong>
+                    <small>Mezcla el color de la carátula con el tema.</small>
+                  </span>
+                  <input id="setting-tint" type="checkbox" />
+                </label>
+                <h3 class="settings-group" data-icon="history">Inicio y silencio</h3>
+                <label class="setting-row">
+                  <span>
+                    <strong>Iniciar con Windows</strong>
+                    <small>Seguir en segundo plano al encender el equipo.</small>
+                  </span>
+                  <input id="setting-startup" type="checkbox" />
+                </label>
+                <label class="setting-row">
+                  <span>
+                    <strong>Horas de silencio</strong>
+                    <small>Oculta los avisos en ese intervalo.</small>
+                  </span>
+                  <input id="setting-quiet" type="checkbox" />
+                </label>
+                <div class="setting-block">
+                  <strong>Horario de silencio</strong>
+                  <div class="template-grid">
+                    <label>Desde<input id="quiet-start" inputmode="numeric" maxlength="2" /></label>
+                    <label>Hasta<input id="quiet-end" inputmode="numeric" maxlength="2" /></label>
+                  </div>
+                  <button class="btn" type="button" id="save-quiet-hours">Guardar horario</button>
+                </div>
+                <h3 class="settings-group" data-icon="text">Textos de Discord</h3>
+                <div class="setting-block">
+                  <strong>Application ID de Discord</strong>
+                  <label class="search-field">
+                    <span>Entre 17 y 20 dígitos</span>
+                    <input id="setting-app-id" inputmode="numeric" maxlength="20" />
+                  </label>
+                  <button class="btn" type="button" id="save-app-id">Guardar Application ID</button>
+                </div>
+
+                <div class="setting-block">
+                  <strong>Forma del mini reproductor</strong>
+                  <div class="shape-row" id="shape-row">
+                    <button class="btn" type="button" data-shape="card">Tarjeta</button>
+                    <button class="btn" type="button" data-shape="bar">Barra</button>
+                    <button class="btn" type="button" data-shape="cover">Portada</button>
+                  </div>
+                </div>
+
+                <div class="setting-block">
+                  <strong>Texto de Discord</strong>
+                  <p class="player-sub">Usa {cancion}, {artista}, {album} y {estado}.</p>
+                  <div class="template-grid">
+                    <label>Reproduciendo, primera línea<input id="tpl-play-details" maxlength="80" /></label>
+                    <label>Reproduciendo, segunda línea<input id="tpl-play-state" maxlength="80" /></label>
+                    <label>Pausa, primera línea<input id="tpl-pause-details" maxlength="80" /></label>
+                    <label>Pausa, segunda línea<input id="tpl-pause-state" maxlength="80" /></label>
+                  </div>
+                  <button class="btn btn-primary" type="button" id="save-templates">Guardar textos</button>
+                  <div class="presence-preview">
+                    <strong>Vista previa de Discord</strong>
+                    <p id="presence-preview-details">Pon una canción para ver la primera línea.</p>
+                    <p id="presence-preview-state">La segunda línea aparecerá aquí.</p>
+                    <p class="player-sub" id="discord-health">Comprobando Discord…</p>
+                  </div>
+                  <div class="shape-row">
+                    <button class="btn" type="button" id="test-discord-settings">Probar Discord</button>
+                    <button class="btn" type="button" id="clear-presence">Limpiar presencia ahora</button>
+                    <button class="btn" type="button" id="open-discord-portal">Developer Portal</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      <div class="fullscreen" id="fullscreen" hidden>
+        <button class="btn fullscreen-close" type="button" id="close-fullscreen">Cerrar</button>
+        <p class="fullscreen-kicker" id="fullscreen-meta">Letras a pantalla completa</p>
+        <div class="fullscreen-body">
+          <aside class="fullscreen-side">
+            <img class="fullscreen-cover" id="fullscreen-cover" src="/arideev.png" alt="" />
+            <h2 id="fullscreen-title">Sin canción</h2>
+            <p id="fullscreen-artist">SunoSync</p>
+            <p class="fullscreen-style" id="fullscreen-style" hidden></p>
+          </aside>
+          <ol class="fullscreen-list" id="fullscreen-list"></ol>
+        </div>
+        <p class="fullscreen-line" id="fullscreen-line" hidden>La letra aparecerá aquí</p>
+      </div>
+
+      <div class="toast-host" id="toast-host" aria-live="polite"></div>
+      <p class="snackbar" id="snackbar" hidden>Copiado</p>
+
+      <div class="overlay startup-overlay" id="startup" hidden>
+        <div class="startup-card">
+          <div class="startup-head">
+            <img src="/arideev.png" alt="" width="40" height="40" />
+            <div>
+              <p class="startup-kicker">SUNOSYNC / BOOT LINK</p>
+              <h2>Arrancando SunoSync</h2>
+              <p class="player-sub" id="startup-version">Versión 1.5.0 · enlace local</p>
+            </div>
+          </div>
+          <div class="startup-progress-row">
+            <p id="startup-line">Iniciando el enlace de arranque…</p>
+            <p id="startup-percent">0%</p>
+          </div>
+          <div class="update-bar" aria-hidden="true"><span id="startup-bar"></span></div>
+          <p class="startup-kicker">CONSOLA / ARRANQUE</p>
+          <pre id="startup-console" tabindex="0"></pre>
+          <p class="player-sub">El enlace se cierra solo cuando SunoSync está listo.</p>
+        </div>
+      </div>
+
+      <div class="overlay" id="onboarding" hidden>
+        <div class="overlay-card">
+          <p class="source-label" id="onboard-count">1 de 5</p>
+          <h2 id="onboard-title">Tu música, en Discord</h2>
+          <p class="player-sub" id="onboard-body"></p>
+          <div class="shape-row">
+            <button class="btn" type="button" id="onboard-skip">Saltar</button>
+            <button class="btn" type="button" id="onboard-back">Atrás</button>
+            <button class="btn btn-primary" type="button" id="onboard-next">Continuar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="overlay" id="palette" hidden>
+        <div class="overlay-card palette-card">
+          <label class="search-field">
+            <span>Comandos</span>
+            <input id="palette-input" type="search" placeholder="Buscar una acción" autocomplete="off" />
+          </label>
+          <ul class="history-list" id="palette-list"></ul>
+        </div>
+      </div>
+
+      <div class="overlay" id="shortcuts" hidden>
+        <div class="overlay-card">
+          <h2>Atajos</h2>
+          <ul class="notes-list">
+            <li>Ctrl+K · Paleta de comandos</li>
+            <li>Ctrl+/ · Esta lista</li>
+            <li>Ctrl+Shift+M · Mini reproductor</li>
+            <li>Ctrl+Shift+G · Letras flotantes</li>
+            <li>Ctrl+Shift+F · Pantalla completa</li>
+            <li>Ctrl+Shift+T · Temas</li>
+            <li>Ctrl+Shift+C · Copiar canción</li>
+            <li>Ctrl+Shift+O · Abrir canción</li>
+            <li>Ctrl+Shift+L · Copiar línea de la letra</li>
+            <li>Ctrl+Shift+H · Modo privado</li>
+            <li>Ctrl+F · Buscar proyectos</li>
+            <li>Escape · Cerrar</li>
+          </ul>
+          <button class="btn" type="button" id="close-shortcuts">Cerrar</button>
+        </div>
+      </div>
+
+      <div class="overlay" id="project-editor" hidden>
+        <div class="overlay-card">
+          <h2 id="project-editor-title">Nuevo proyecto</h2>
+          <label class="search-field"><span>Nombre</span><input id="project-name" maxlength="80" /></label>
+          <label class="search-field"><span>Descripción</span><input id="project-description" maxlength="240" /></label>
+          <label class="search-field"><span>Notas</span><textarea id="project-notes" maxlength="4000" rows="5"></textarea></label>
+          <label class="search-field"><span>Enlace https</span><input id="project-link" maxlength="512" /></label>
+          <label class="search-field">
+            <span>Estado</span>
+            <select id="project-status">
+              <option>Idea</option>
+              <option>En curso</option>
+              <option>Listo</option>
+            </select>
+          </label>
+          <div class="shape-row">
+            <button class="btn" type="button" id="project-cancel">Cancelar</button>
+            <button class="btn btn-primary" type="button" id="project-save">Guardar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="overlay" id="share" hidden>
+        <div class="overlay-card">
+          <h2>Tarjeta para compartir</h2>
+          <canvas id="share-canvas" width="540" height="540"></canvas>
+          <div class="shape-row">
+            <button class="btn" type="button" id="share-square">Cuadrada</button>
+            <button class="btn" type="button" id="share-story">Historia</button>
+            <button class="btn btn-primary" type="button" id="share-save">Guardar PNG</button>
+            <button class="btn" type="button" id="share-close">Cerrar</button>
+          </div>
+        </div>
+      </div>
+
+      <footer class="app-footer">SunoSync · Tu música en directo en Discord.</footer>
+    </div>
+  </body>
+</html>

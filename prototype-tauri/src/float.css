@@ -1,0 +1,49 @@
+html, body.float-body {
+  overflow: hidden;
+  background: #100e16;
+}
+
+.float-app {
+  height: 100vh;
+  background: #121018;
+}
+
+.float-card {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, white 8%);
+  background: color-mix(in srgb, #16131c 62%, transparent);
+  backdrop-filter: blur(18px);
+}
+
+.float-mode, .float-next, .float-line { margin: 0; }
+.float-mode { color: var(--accent-strong); font-size: 12px; font-weight: 700; }
+.float-line {
+  margin-top: 2px;
+  font-size: 18px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.float-next {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.float-tools { display: flex; gap: 6px; }
+
+.float-app[data-theme="corsair-rgb"] .float-card {
+  border-color: color-mix(in srgb, var(--accent-strong) 70%, white 8%);
+}
+
+.float-app[data-mode="bar"] .float-next,
+.float-app[data-mode="bar"] .float-mode { display: none; }
+.float-app[data-mode="bar"] .float-line { font-size: 16px; margin: 0; }

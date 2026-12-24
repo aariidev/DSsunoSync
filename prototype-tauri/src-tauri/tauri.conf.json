@@ -1,0 +1,69 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SunoSync",
+  "version": "1.5.0",
+  "identifier": "com.aarideev.sunosync",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "SunoSync by aarideev",
+        "width": 1240,
+        "height": 880,
+        "minWidth": 1000,
+        "minHeight": 760,
+        "center": true,
+        "resizable": true
+      },
+      {
+        "label": "mini",
+        "url": "mini.html",
+        "title": "Mini reproductor",
+        "width": 360,
+        "height": 188,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false,
+        "resizable": false,
+        "shadow": true,
+        "focus": false
+      },
+      {
+        "label": "float",
+        "url": "float.html",
+        "title": "Letras flotantes",
+        "width": 520,
+        "height": 92,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false,
+        "resizable": false,
+        "shadow": true,
+        "focus": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "nsis",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

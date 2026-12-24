@@ -37,7 +37,7 @@ Las letras palabra a palabra de [SunoAPI.org](https://sunoapi.org/) son opcional
 | **Discord** | Publica título, artista, portada y barra de progreso en tu Rich Presence. |
 | **Actualizaciones** | Mira GitHub Releases, descarga el instalador en segundo plano y valida el SHA-256 antes de instalar. |
 | **Temas** | Once paletas con atmósferas animadas propias, en un menú propio. La portada tiñe el resto de la UI. |
-| **Bandeja** | Icono WPF con menú contextual, tooltip con el tiempo de la canción y atajos para abrir o copiar la pista. Una sola instancia. |
+| **Bandeja** | Icono con menú contextual, tooltip con el tiempo de la canción y atajos para abrir o copiar la pista. Una sola instancia. |
 | **Privacidad** | El HTTP solo escucha en loopback. Token por instalación. Sin servidores propios. |
 
 ---
@@ -46,9 +46,9 @@ Las letras palabra a palabra de [SunoAPI.org](https://sunoapi.org/) son opcional
 
 ### 1. Instala
 
-Descarga el instalador x64 desde [Releases](https://github.com/aariidev/DSsunoSync/releases/latest) y ejecútalo. Es el instalador WPF oficial de SunoSync e instala internamente el paquete **MSIX** firmado con la identidad `Arideev.SunoSync` y editor `aarideev`.
+Descarga el instalador x64 desde [Releases](https://github.com/aariidev/DSsunoSync/releases/latest) y ejecútalo. El archivo `ArideevSunoPresence-Setup-x64-<versión>.exe` está firmado con el certificado `CN=aarideev` e instala SunoSync en `%LOCALAPPDATA%\Programs\SunoSync`.
 
-Windows pedirá permiso de administrador una vez para confiar en el certificado de firma `CN=aarideev`. La app empaquetada aparece con el editor `aarideev` en el Administrador de tareas y puede desinstalarse desde el acceso directo **Desinstalar SunoSync by aarideev** (recomendado) o desde Configuración → Aplicaciones.
+Si ya tenías SunoSync 1.4.8, el instalador cierra esa copia, retira el paquete anterior y conserva tus ajustes. Puedes desinstalar SunoSync desde el acceso directo **Desinstalar SunoSync** del menú Inicio o desde Configuración → Aplicaciones.
 
 | Componente | Requisito |
 |:---|:---|
@@ -134,7 +134,7 @@ Si hay versión nueva:
 2. Al terminar, SunoSync avisa con «Listo para instalar» (aviso animado con el tema activo).
 3. Puedes revisar las novedades e instalar cuando quieras; si lo pospones, la actualización queda lista y disponible en Actualizaciones.
 
-El instalador verificado se conserva en la caché local y se reutiliza si la app se reinicia antes de instalar. El instalador detecta instalaciones previas, evita downgrades y cierra la copia en ejecución si hace falta. Al actualizar, instala la nueva versión del paquete MSIX conservando las preferencias y los datos personales.
+El instalador verificado se conserva en la caché local y se reutiliza si la app se reinicia antes de instalar. El instalador detecta instalaciones previas, cierra la copia en ejecución y conserva las preferencias y los datos personales.
 
 Release publicado:
 
@@ -171,30 +171,23 @@ Reinicia SunoSync. El valor se compara con la identidad que llega por IPC; no se
 
 Necesitas:
 
-- Windows 10/11 x64  
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)  
+- Windows 10/11 x64
+- [Node.js 22](https://nodejs.org/)
+- [Rust stable](https://rustup.rs/)
 
 ```powershell
-# App + MSIX + instalador WPF (el instalador embebe el MSIX)
-.\Scripts\Build-Windows.ps1
-
-# Solo la app
-.\Scripts\Build-Windows.ps1 -SkipInstaller
-
-# Compilación por pasos (requiere publish\SunoSync.exe)
-.\Scripts\Build-Msix.ps1
-.\Scripts\Build-Installer.ps1
+cd prototype-tauri
+npm ci
+npm run tauri build -- --no-bundle
 ```
 
 Salida típica:
 
 ```text
-publish\SunoSync.exe
-dist\ArideevSunoPresence-x64-<versión>.msix
-dist\ArideevSunoPresence-Setup-x64-<versión>.exe
+prototype-tauri\src-tauri\target\release\SunoSync.exe
 ```
 
-El MSIX requiere Windows SDK (`makeappx.exe`) y el instalador lo embebe como recurso. Para firmar localmente, pasa `-SignToolPath` y `-SigningThumbprint` a `Build-Windows.ps1` o a los scripts por pasos; el workflow de release firma la app, el MSIX, el desinstalador integrado y el instalador automáticamente. No requiere Inno Setup: el instalador WPF usa la identidad visual de SunoSync, confía en el certificado de `aarideev`, instala el MSIX, administra accesos directos y migra instalaciones anteriores.
+El workflow de release compila esa app, la firma y publica el mismo ejecutable como `ArideevSunoPresence-Setup-x64-<versión>.exe`, junto a su archivo SHA-256. Al abrirlo se instala SunoSync para el usuario actual.
 
 ### Firma de releases (opcional)
 
@@ -203,7 +196,7 @@ En `Settings → Secrets and variables → Actions`:
 - `WINDOWS_SIGNING_PFX_BASE64`
 - `WINDOWS_SIGNING_PFX_PASSWORD`
 
-Si están, el workflow firma la app, el MSIX, el desinstalador integrado y el instalador con SHA-256. Si no, el workflow falla para evitar publicar binarios sin firmar.
+Si están, el workflow firma la app y el instalador con SHA-256. Si no, el workflow falla para evitar publicar binarios sin firmar.
 
 ---
 

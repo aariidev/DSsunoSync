@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mini reproductor</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/mini.css" />
+    <script type="module" src="/src/mini.js"></script>
+  </head>
+  <body class="mini-body">
+    <div class="mini-app" data-theme="rose" data-shape="card">
+      <div class="mini-card" data-tauri-drag-region>
+        <img class="mini-cover" id="mini-cover" src="/arideev.png" alt="" />
+        <div class="mini-copy" data-tauri-drag-region>
+          <div class="mini-top">
+            <p class="mini-kicker">Mini reproductor</p>
+            <div class="mini-tools">
+              <button class="mini-btn" type="button" id="mini-shape">Forma</button>
+              <button class="mini-btn mini-close" type="button" id="mini-close" aria-label="Cerrar mini reproductor">×</button>
+            </div>
+          </div>
+          <p class="mini-title" id="mini-title">Esperando una canción</p>
+          <p class="mini-artist" id="mini-artist">SunoSync</p>
+          <p class="mini-lyric" id="mini-lyric"></p>
+          <div class="mini-progress">
+            <div class="timeline-bar" aria-hidden="true"><span id="mini-progress"></span></div>
+            <span id="mini-time">00:00</span>
+          </div>
+          <div class="mini-actions">
+            <button class="mini-btn" type="button" id="mini-open">Abrir SunoSync</button>
+            <button class="mini-btn" type="button" id="mini-copy">Copiar enlace</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Letras flotantes</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/float.css" />
+    <script type="module" src="/src/float.js"></script>
+  </head>
+  <body class="float-body">
+    <div class="float-app" data-theme="rose" data-mode="island">
+      <div class="float-card" data-tauri-drag-region>
+        <div class="float-copy" data-tauri-drag-region>
+          <p class="float-mode" id="float-mode">Isla</p>
+          <p class="float-line" id="float-line">La letra aparecerá aquí</p>
+          <p class="float-next" id="float-next"></p>
+        </div>
+        <div class="float-tools">
+          <button class="mini-btn" type="button" id="float-shape">Forma</button>
+          <button class="mini-btn" type="button" id="float-close" aria-label="Cerrar letras flotantes">×</button>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

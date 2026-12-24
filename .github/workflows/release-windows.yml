@@ -14,9 +14,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-node@v4
         with:
-          dotnet-version: 10.0.x
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
 
       - name: Validate release version
         shell: pwsh
@@ -27,11 +29,14 @@ jobs:
             throw "Release tag $tagVersion does not match syncversion $syncVersion."
           }
 
-      - name: Build application
+      - name: Build SunoSync
         shell: pwsh
-        run: .\Scripts\Build-Windows.ps1 -SkipInstaller
+        working-directory: prototype-tauri
+        run: |
+          npm ci
+          npm run tauri build -- --no-bundle
 
-      - name: Build MSIX and WPF installer, then sign binaries
+      - name: Sign and package the installer
         shell: pwsh
         env:
           SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
@@ -72,31 +77,18 @@ jobs:
             $isSelfSigned = $signingCert.Subject -eq $signingCert.Issuer
             $validSignatureStatuses = if ($isSelfSigned) { @("Valid", "UnknownError", "NotTrusted") } else { @("Valid") }
 
-            $appExe = Join-Path $env:GITHUB_WORKSPACE "publish\SunoSync.exe"
+            $appExe = Join-Path $env:GITHUB_WORKSPACE "prototype-tauri\src-tauri\target\release\SunoSync.exe"
+            if (-not (Test-Path -LiteralPath $appExe)) { throw "The build did not produce SunoSync.exe." }
             & $signtool.FullName sign /sha1 $signingThumbprint /s My /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $appExe
             if ($LASTEXITCODE -ne 0) { throw "SignTool failed to sign the application (exit code $LASTEXITCODE)." }
-            $appSignature = Get-AuthenticodeSignature -FilePath $appExe
-            if ($appSignature.Status -notin $validSignatureStatuses -or
-                $appSignature.SignerCertificate.Thumbprint -ne $signingThumbprint -or
-                $appSignature.SignerCertificate.Subject -notmatch "CN=aarideev") {
-              throw "The application signature is not valid or is not issued to aarideev."
-            }
 
-            .\Scripts\Build-Msix.ps1 -Runtime "win-x64" -SignToolPath $signtool.FullName -SigningThumbprint $signingThumbprint
+            $dist = Join-Path $env:GITHUB_WORKSPACE "dist"
+            New-Item -ItemType Directory -Force -Path $dist | Out-Null
+            $installer = Join-Path $dist "ArideevSunoPresence-Setup-x64-$releaseVersion.exe"
+            Copy-Item -LiteralPath $appExe -Destination $installer -Force
+            & $signtool.FullName sign /sha1 $signingThumbprint /s My /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $installer
+            if ($LASTEXITCODE -ne 0) { throw "SignTool failed to sign the installer (exit code $LASTEXITCODE)." }
 
-            $msix = Join-Path $env:GITHUB_WORKSPACE "dist\ArideevSunoPresence-x64-$releaseVersion.msix"
-            if (-not (Test-Path -LiteralPath $msix)) { throw "The build did not produce the MSIX package." }
-            $msixSignature = Get-AuthenticodeSignature -FilePath $msix
-            if ($msixSignature.Status -notin $validSignatureStatuses -or
-                $msixSignature.SignerCertificate.Thumbprint -ne $signingThumbprint -or
-                $msixSignature.SignerCertificate.Subject -notmatch "CN=aarideev") {
-              throw "The MSIX signature is not valid or is not issued to aarideev."
-            }
-
-            .\Scripts\Build-Installer.ps1 -Runtime "win-x64" -MsixPackage $msix -SignToolPath $signtool.FullName -SigningThumbprint $signingThumbprint
-
-            $installer = Join-Path $env:GITHUB_WORKSPACE "dist\ArideevSunoPresence-Setup-x64-$releaseVersion.exe"
-            if (-not (Test-Path -LiteralPath $installer)) { throw "The build did not produce the installer." }
             $installerSignature = Get-AuthenticodeSignature -FilePath $installer
             if ($installerSignature.Status -notin $validSignatureStatuses -or
                 $installerSignature.SignerCertificate.Thumbprint -ne $signingThumbprint -or
