@@ -41,7 +41,9 @@ function currentPosition() {
 function applySnapshot(snapshot) {
   state.snapshot = snapshot;
   state.receivedAt = performance.now();
-  const theme = snapshot.theme || "rose";
+  const theme = snapshot.theme === "corsair-rgb" && (!snapshot.developerAuthorized || snapshot.userPreview)
+    ? "rose"
+    : snapshot.theme || "rose";
   if (theme !== state.theme) {
     state.theme = theme;
     applyThemeVars(els.app, theme);

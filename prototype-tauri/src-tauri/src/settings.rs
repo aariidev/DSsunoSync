@@ -25,6 +25,24 @@ pub struct AppSettings {
     pub paused_details_template: String,
     #[serde(default = "default_paused_state")]
     pub paused_presence_text: String,
+    #[serde(default = "default_activity_name")]
+    pub discord_activity_name: String,
+    #[serde(default = "default_true")]
+    pub discord_show_cover: bool,
+    #[serde(default = "default_true")]
+    pub discord_show_timer: bool,
+    #[serde(default = "default_true")]
+    pub discord_first_button: bool,
+    #[serde(default = "default_button_label")]
+    pub discord_button_label: String,
+    #[serde(default = "default_second_button_label")]
+    pub discord_second_button_label: String,
+    #[serde(default)]
+    pub discord_hover_template: String,
+    #[serde(default = "default_private_details")]
+    pub private_details_template: String,
+    #[serde(default = "default_private_state")]
+    pub private_state_template: String,
     #[serde(default)]
     pub mini_player_open: bool,
     #[serde(default)]
@@ -101,6 +119,21 @@ fn default_paused_details() -> String {
 fn default_paused_state() -> String {
     "En pausa · {artista}".into()
 }
+fn default_activity_name() -> String {
+    "Suno".into()
+}
+fn default_button_label() -> String {
+    "Escuchar en Suno".into()
+}
+fn default_second_button_label() -> String {
+    "Ver perfil".into()
+}
+fn default_private_details() -> String {
+    "Escuchando en Suno".into()
+}
+fn default_private_state() -> String {
+    "Modo privado".into()
+}
 fn default_mini_shape() -> String {
     "card".into()
 }
@@ -137,6 +170,15 @@ impl Default for AppSettings {
             playing_state_template: default_playing_state(),
             paused_details_template: default_paused_details(),
             paused_presence_text: default_paused_state(),
+            discord_activity_name: default_activity_name(),
+            discord_show_cover: true,
+            discord_show_timer: true,
+            discord_first_button: true,
+            discord_button_label: default_button_label(),
+            discord_second_button_label: default_second_button_label(),
+            discord_hover_template: String::new(),
+            private_details_template: default_private_details(),
+            private_state_template: default_private_state(),
             mini_player_open: false,
             mini_player_left: None,
             mini_player_top: None,
@@ -310,6 +352,51 @@ fn merge_known_fields(store: &mut SettingsStore) {
         &mut store.document,
         "PausedPresenceText",
         json_string(&values.paused_presence_text),
+    );
+    insert(
+        &mut store.document,
+        "DiscordActivityName",
+        json_string(&values.discord_activity_name),
+    );
+    insert(
+        &mut store.document,
+        "DiscordShowCover",
+        Value::Bool(values.discord_show_cover),
+    );
+    insert(
+        &mut store.document,
+        "DiscordShowTimer",
+        Value::Bool(values.discord_show_timer),
+    );
+    insert(
+        &mut store.document,
+        "DiscordFirstButton",
+        Value::Bool(values.discord_first_button),
+    );
+    insert(
+        &mut store.document,
+        "DiscordButtonLabel",
+        json_string(&values.discord_button_label),
+    );
+    insert(
+        &mut store.document,
+        "DiscordSecondButtonLabel",
+        json_string(&values.discord_second_button_label),
+    );
+    insert(
+        &mut store.document,
+        "DiscordHoverTemplate",
+        json_string(&values.discord_hover_template),
+    );
+    insert(
+        &mut store.document,
+        "PrivateDetailsTemplate",
+        json_string(&values.private_details_template),
+    );
+    insert(
+        &mut store.document,
+        "PrivateStateTemplate",
+        json_string(&values.private_state_template),
     );
     insert(
         &mut store.document,

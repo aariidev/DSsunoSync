@@ -28,7 +28,7 @@
         <div class="top-status">
           <span class="status-dot" id="status-dot" aria-hidden="true"></span>
           <p class="status-label" id="status-label">Puente en espera</p>
-          <p class="app-version" id="app-version">1.5.5</p>
+          <p class="app-version" id="app-version">1.5.6</p>
           <p class="traffic-label" id="traffic-label" hidden>En espera</p>
           <p class="theme-label" id="theme-label" hidden>Rosa noche</p>
         </div>
@@ -63,8 +63,8 @@
           <button class="rail-btn" type="button" data-view="tools" data-icon="tools" id="rail-tools" title="Herramientas" hidden>
             <span>Caja</span>
           </button>
-          <button class="rail-btn" type="button" data-view="developer" data-icon="developer" id="rail-developer" title="Desarrollador" hidden>
-            <span>Dev</span>
+          <button class="rail-btn" type="button" data-view="developer" data-icon="developer" id="rail-developer" title="Taller de Ari" hidden>
+            <span>Ari</span>
           </button>
           <button class="rail-btn" type="button" data-view="settings" data-icon="settings" title="Ajustes">
             <span>Ajustes</span>
@@ -423,32 +423,87 @@
             <div class="history-stage">
               <div class="player-head">
                 <div>
-                  <h2 id="developer-heading" data-icon="developer">Sesión de desarrollador</h2>
-                  <p class="player-sub">Herramientas locales visibles solo para la cuenta autorizada.</p>
+                  <h2 id="developer-heading" data-icon="developer">Taller de Ari</h2>
+                  <p class="player-sub" id="developer-hello">Ari, esta sesión está validada.</p>
                 </div>
-                <p class="source-label" id="developer-auth">Validado</p>
+                <div class="head-actions">
+                  <p class="source-label" id="developer-auth">Validado</p>
+                  <button class="btn" type="button" id="developer-user-mode" data-icon="user">Ver como usuario</button>
+                </div>
               </div>
-              <dl class="status-grid" id="developer-grid"></dl>
+              <p class="player-sub" id="developer-user-hint">Oculta Proyectos, Caja, Ari y Lucecitas. Para volver, Ctrl+Shift+U.</p>
+              <div class="developer-now">
+                <div>
+                  <p class="developer-now-title" id="developer-track">Sin canción activa</p>
+                  <p class="player-sub" id="developer-track-meta">Abre Suno para empezar</p>
+                </div>
+                <p class="source-label" id="developer-theme">Rosa noche</p>
+              </div>
+              <div class="status-grid" id="developer-grid"></div>
+              <div class="more-block">
+                <h3 data-icon="info">Versiones</h3>
+                <div class="status-grid" id="developer-versions"></div>
+                <p class="status-warning" id="developer-version-warning" hidden></p>
+                <div class="shape-row status-actions">
+                  <button class="btn btn-primary" type="button" id="developer-reextract" data-icon="refresh">Volver a extraer la extensión</button>
+                  <button class="btn" type="button" id="developer-browser-extensions" data-icon="link">Abrir extensiones del navegador</button>
+                  <button class="btn" type="button" id="developer-version" data-icon="copy">Copiar versiones</button>
+                </div>
+              </div>
+              <div class="more-block">
+                <h3 data-icon="terminal">Consola en vivo</h3>
+                <div class="developer-console">
+                  <div class="progress-row">
+                    <p id="developer-console-status">Esperando el primer reporte…</p>
+                    <p id="developer-console-state">EN ESPERA</p>
+                  </div>
+                  <pre id="developer-console" tabindex="0"></pre>
+                </div>
+              </div>
               <div class="more-block">
                 <h3 data-icon="refresh">Supervisión</h3>
                 <div class="shape-row status-actions">
                   <button class="btn btn-primary" type="button" id="developer-refresh" data-icon="refresh">Actualizar estado</button>
                   <button class="btn" type="button" id="developer-daemon" data-icon="status">Activar supervisión</button>
                 </div>
-                <p class="player-sub" id="developer-daemon-status">Supervisión pausada. Vigila el puente y lo reinicia si deja de responder.</p>
+                <p class="player-sub" id="developer-daemon-status">Ari, /daemon está en pausa. Vigila el puente y lo reinicia si deja de responder.</p>
+              </div>
+              <div class="developer-lab">
+                <div class="more-block">
+                  <h3 data-icon="lyrics">Laboratorio de letra</h3>
+                  <div class="status-grid" id="developer-lyrics"></div>
+                  <p class="player-sub" id="developer-lyric-line">La línea actual aparecerá aquí.</p>
+                  <div class="shape-row status-actions">
+                    <button class="btn btn-primary" type="button" id="developer-refetch-lyrics" data-icon="refresh">Pedir letra otra vez</button>
+                    <button class="btn" type="button" id="developer-lyrics-earlier" data-icon="lyrics">Adelantar</button>
+                    <button class="btn" type="button" id="developer-lyrics-later" data-icon="lyrics">Retrasar</button>
+                  </div>
+                </div>
+                <div class="more-block">
+                  <h3 data-icon="discord">Laboratorio de Discord</h3>
+                  <div class="presence-preview">
+                    <strong>Lo que se publica ahora</strong>
+                    <p id="developer-presence-details">Pon una canción para ver la primera línea.</p>
+                    <p id="developer-presence-state">La segunda línea aparecerá aquí.</p>
+                    <p class="player-sub" id="developer-discord-health">Comprobando Discord…</p>
+                  </div>
+                  <div class="shape-row status-actions">
+                    <button class="btn" type="button" id="developer-discord" data-icon="discord">Probar Rich Presence</button>
+                    <button class="btn" type="button" id="developer-clear-presence" data-icon="close">Limpiar presencia</button>
+                    <button class="btn" type="button" id="developer-copy-presence" data-icon="copy">Copiar presencia</button>
+                  </div>
+                </div>
               </div>
               <div class="more-block">
                 <h3 data-icon="terminal">Herramientas</h3>
                 <div class="shape-row status-actions">
                   <button class="btn" type="button" id="developer-diagnostics" data-icon="copy">Copiar diagnóstico</button>
-                  <button class="btn" type="button" id="developer-discord" data-icon="discord">Probar Rich Presence</button>
                   <button class="btn" type="button" id="developer-bridge" data-icon="refresh">Reiniciar puente</button>
                   <button class="btn" type="button" id="developer-extension" data-icon="folder">Carpeta de la extensión</button>
                   <button class="btn" type="button" id="developer-manifest" data-icon="info">Ver manifiesto</button>
                   <button class="btn" type="button" id="developer-config" data-icon="settings">Configuración local</button>
                   <button class="btn" type="button" id="developer-updates" data-icon="folder">Caché de descargas</button>
                   <button class="btn" type="button" id="developer-environment" data-icon="info">Copiar entorno</button>
-                  <button class="btn" type="button" id="developer-version" data-icon="copy">Copiar versión</button>
                   <button class="btn" type="button" id="developer-repo" data-icon="link">Abrir repositorio</button>
                   <button class="btn" type="button" id="developer-changelogs" data-icon="update">Abrir changelogs</button>
                 </div>
@@ -488,7 +543,7 @@
                 <label class="setting-row">
                   <span>
                     <strong>Segundo botón</strong>
-                    <small>Añade Ver perfil junto a Escuchar en Suno.</small>
+                    <small>Añade el botón del perfil junto al de la canción.</small>
                   </span>
                   <input id="setting-second-button" type="checkbox" />
                 </label>
@@ -609,18 +664,60 @@
 
                 <div class="setting-block">
                   <strong>Texto de Discord</strong>
-                  <p class="player-sub">Usa {cancion}, {artista}, {album} y {estado}.</p>
-                  <div class="template-grid">
-                    <label>Reproduciendo, primera línea<input id="tpl-play-details" maxlength="80" /></label>
-                    <label>Reproduciendo, segunda línea<input id="tpl-play-state" maxlength="80" /></label>
-                    <label>Pausa, primera línea<input id="tpl-pause-details" maxlength="80" /></label>
-                    <label>Pausa, segunda línea<input id="tpl-pause-state" maxlength="80" /></label>
+                  <p class="player-sub">Usa {cancion}, {artista}, {album}, {estado}, {linea}, {estilo}, {tiempo} y {restante}.</p>
+                  <div class="shape-row" id="presence-presets">
+                    <button class="btn" type="button" data-preset="song-artist">Canción y artista</button>
+                    <button class="btn" type="button" data-preset="artist">Solo artista</button>
+                    <button class="btn" type="button" data-preset="lyric">Canción y letra</button>
+                    <button class="btn" type="button" data-preset="paused">Pausa clásica</button>
                   </div>
-                  <button class="btn btn-primary" type="button" id="save-templates">Guardar textos</button>
+                  <div class="template-grid">
+                    <label>Reproduciendo, primera línea<input id="tpl-play-details" maxlength="128" /></label>
+                    <label>Reproduciendo, segunda línea<input id="tpl-play-state" maxlength="128" /></label>
+                    <label>Pausa, primera línea<input id="tpl-pause-details" maxlength="128" /></label>
+                    <label>Pausa, segunda línea<input id="tpl-pause-state" maxlength="128" /></label>
+                    <label>Modo privado, primera línea<input id="tpl-private-details" maxlength="128" /></label>
+                    <label>Modo privado, segunda línea<input id="tpl-private-state" maxlength="128" /></label>
+                    <label>Nombre de la actividad<input id="discord-activity-name" maxlength="128" /></label>
+                    <label>Texto al pasar por la portada<input id="discord-hover-template" maxlength="128" placeholder="Vacío = automático" /></label>
+                    <label>Texto del primer botón<input id="discord-button-label" maxlength="32" /></label>
+                    <label>Texto del segundo botón<input id="discord-second-button-label" maxlength="32" /></label>
+                  </div>
+                  <label class="setting-row">
+                    <span>
+                      <strong>Portada</strong>
+                      <small>Muestra la carátula en Discord.</small>
+                    </span>
+                    <input id="setting-discord-cover" type="checkbox" />
+                  </label>
+                  <label class="setting-row">
+                    <span>
+                      <strong>Temporizador</strong>
+                      <small>Enseña el tiempo de la canción mientras suena.</small>
+                    </span>
+                    <input id="setting-discord-timer" type="checkbox" />
+                  </label>
+                  <label class="setting-row">
+                    <span>
+                      <strong>Primer botón</strong>
+                      <small>Deja el botón que abre la canción en Suno.</small>
+                    </span>
+                    <input id="setting-discord-first-button" type="checkbox" />
+                  </label>
+                  <button class="btn btn-primary" type="button" id="save-templates">Guardar presencia</button>
                   <div class="presence-preview">
                     <strong>Vista previa de Discord</strong>
-                    <p id="presence-preview-details">Pon una canción para ver la primera línea.</p>
-                    <p id="presence-preview-state">La segunda línea aparecerá aquí.</p>
+                    <div class="presence-card">
+                      <img id="presence-preview-cover" src="/arideev.png" alt="" width="60" height="60" hidden />
+                      <div>
+                        <p class="presence-activity" id="presence-preview-activity">Escuchando Suno</p>
+                        <p id="presence-preview-details">Pon una canción para ver la primera línea.</p>
+                        <p id="presence-preview-state">La segunda línea aparecerá aquí.</p>
+                        <p class="player-sub" id="presence-preview-hover"></p>
+                        <p class="player-sub" id="presence-preview-timer"></p>
+                      </div>
+                    </div>
+                    <div class="shape-row" id="presence-preview-buttons"></div>
                     <p class="player-sub" id="discord-health">Comprobando Discord…</p>
                   </div>
                   <div class="shape-row">
@@ -660,7 +757,7 @@
             <div>
               <p class="startup-kicker">SUNOSYNC / BOOT LINK</p>
               <h2>Arrancando SunoSync</h2>
-              <p class="player-sub" id="startup-version">Versión 1.5.5 · enlace local</p>
+              <p class="player-sub" id="startup-version">Versión 1.5.6 · enlace local</p>
             </div>
           </div>
           <div class="startup-progress-row">
@@ -712,6 +809,7 @@
             <li>Ctrl+Shift+L · Copiar línea de la letra</li>
             <li>Ctrl+Shift+H · Modo privado</li>
             <li id="shortcut-projects" hidden>Ctrl+F · Buscar proyectos</li>
+            <li id="shortcut-user-preview" hidden>Ctrl+Shift+U · Ver como usuario</li>
             <li>Escape · Cerrar</li>
           </ul>
           <button class="btn" type="button" id="close-shortcuts">Cerrar</button>

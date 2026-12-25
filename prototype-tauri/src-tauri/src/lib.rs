@@ -76,6 +76,15 @@ struct Snapshot {
     playing_state_template: String,
     paused_details_template: String,
     paused_presence_text: String,
+    discord_activity_name: String,
+    discord_show_cover: bool,
+    discord_show_timer: bool,
+    discord_first_button: bool,
+    discord_button_label: String,
+    discord_second_button_label: String,
+    discord_hover_template: String,
+    private_details_template: String,
+    private_state_template: String,
     mini_player_open: bool,
     mini_player_shape: String,
     floating_lyrics_open: bool,
@@ -119,7 +128,10 @@ struct Snapshot {
     stats: StatsView,
     session_started: String,
     developer_authorized: bool,
+    user_preview: bool,
     extension_version: String,
+    extracted_extension_version: String,
+    lyrics_word_synced: bool,
     browser_diagnosis: String,
     extension_warning: String,
 }
@@ -143,6 +155,15 @@ struct SettingsPatch {
     playing_state_template: Option<String>,
     paused_details_template: Option<String>,
     paused_presence_text: Option<String>,
+    discord_activity_name: Option<String>,
+    discord_show_cover: Option<bool>,
+    discord_show_timer: Option<bool>,
+    discord_first_button: Option<bool>,
+    discord_button_label: Option<String>,
+    discord_second_button_label: Option<String>,
+    discord_hover_template: Option<String>,
+    private_details_template: Option<String>,
+    private_state_template: Option<String>,
     mini_player_shape: Option<String>,
     floating_lyrics_mode: Option<String>,
     notify_on_track_changes: Option<bool>,
@@ -185,6 +206,7 @@ struct Engine {
     projects: Vec<PrivateProject>,
     sources: Vec<(String, TrackInfo, std::time::Instant)>,
     discord_user_id: String,
+    user_preview: bool,
     bridge_theme: Arc<Mutex<String>>,
     live_extension_version: String,
     last_update_notice_version: String,
@@ -282,6 +304,15 @@ impl Engine {
             playing_state_template: settings.playing_state_template.clone(),
             paused_details_template: settings.paused_details_template.clone(),
             paused_presence_text: settings.paused_presence_text.clone(),
+            discord_activity_name: settings.discord_activity_name.clone(),
+            discord_show_cover: settings.discord_show_cover,
+            discord_show_timer: settings.discord_show_timer,
+            discord_first_button: settings.discord_first_button,
+            discord_button_label: settings.discord_button_label.clone(),
+            discord_second_button_label: settings.discord_second_button_label.clone(),
+            discord_hover_template: settings.discord_hover_template.clone(),
+            private_details_template: settings.private_details_template.clone(),
+            private_state_template: settings.private_state_template.clone(),
             mini_player_open: settings.mini_player_open,
             mini_player_shape: normalize_shape(&settings.mini_player_shape),
             floating_lyrics_open: settings.floating_lyrics_open,
@@ -348,7 +379,10 @@ impl Engine {
             stats: self.stats.snapshot(),
             session_started: self.session_started.clone(),
             developer_authorized: developer_authorized(&self.discord_user_id),
+            user_preview: self.user_preview && developer_authorized(&self.discord_user_id),
             extension_version: self.reported_extension_version(),
+            extracted_extension_version: extension::manifest_version(),
+            lyrics_word_synced: self.lyrics_word_synced,
             browser_diagnosis: browser_diagnosis(self),
             extension_warning: extension_version_notice(&self.reported_extension_version(), false)
                 .unwrap_or_default(),
@@ -1011,6 +1045,33 @@ fn save_settings(
         if let Some(value) = patch.paused_presence_text {
             state.store.values.paused_presence_text = clip_template(&value);
         }
+        if let Some(value) = patch.discord_activity_name {
+            state.store.values.discord_activity_name = clip_label(&value, 128, "Suno");
+        }
+        if let Some(value) = patch.discord_show_cover {
+            state.store.values.discord_show_cover = value;
+        }
+        if let Some(value) = patch.discord_show_timer {
+            state.store.values.discord_show_timer = value;
+        }
+        if let Some(value) = patch.discord_first_button {
+            state.store.values.discord_first_button = value;
+        }
+        if let Some(value) = patch.discord_button_label {
+            state.store.values.discord_button_label = clip_label(&value, 32, "Escuchar en Suno");
+        }
+        if let Some(value) = patch.discord_second_button_label {
+            state.store.values.discord_second_button_label = clip_label(&value, 32, "Ver perfil");
+        }
+        if let Some(value) = patch.discord_hover_template {
+            state.store.values.discord_hover_template = clip_template(&value);
+        }
+        if let Some(value) = patch.private_details_template {
+            state.store.values.private_details_template = clip_template(&value);
+        }
+        if let Some(value) = patch.private_state_template {
+            state.store.values.private_state_template = clip_template(&value);
+        }
         if let Some(shape) = patch.mini_player_shape {
             state.store.values.mini_player_shape = normalize_shape(&shape);
         }
@@ -1435,7 +1496,17 @@ fn update_taskbar(app: &tauri::AppHandle, snapshot: &Snapshot) {
 }
 
 fn clip_template(value: &str) -> String {
-    value.replace(['\r', '\n'], " ").chars().take(80).collect()
+    value.replace(['\r', '\n'], " ").chars().take(128).collect()
+}
+
+fn clip_label(value: &str, max: usize, fallback: &str) -> String {
+    let clipped: String = value.replace(['\r', '\n'], " ").chars().take(max).collect();
+    let trimmed = clipped.trim();
+    if trimmed.is_empty() {
+        fallback.into()
+    } else {
+        trimmed.into()
+    }
 }
 
 fn developer_authorized(user_id: &str) -> bool {
@@ -1475,7 +1546,7 @@ fn extension_version_notice(extension_version: &str, require_version: bool) -> O
             "No se pudo leer la versión de la extensión. Recárgala desde la página de extensiones del navegador.".into(),
         );
     };
-    let app = parse_version(extension::APP_VERSION).unwrap_or((1, 5, 5));
+    let app = parse_version(extension::APP_VERSION).unwrap_or((1, 5, 6));
     if extension == app {
         return None;
     }
@@ -1493,6 +1564,67 @@ fn extension_version_notice(extension_version: &str, require_version: bool) -> O
             extension.2
         ))
     }
+}
+
+fn spawn_lyrics_fallback(
+    engine: Arc<Mutex<Engine>>,
+    fetch_id: u64,
+    track: TrackInfo,
+    need_lyrics: bool,
+    need_style: bool,
+) {
+    tauri::async_runtime::spawn(async move {
+        let audio_id = track.audio_id.clone().unwrap_or_default();
+        let clip = if need_style || !track.is_sample {
+            fetch_clip_info(&audio_id).await
+        } else {
+            lyrics_fetch::ClipInfo {
+                style: String::new(),
+                is_sample: track.is_sample,
+            }
+        };
+        let lyrics = if need_lyrics && !clip.is_sample {
+            Some(
+                fetch_fallback(
+                    &audio_id,
+                    &track.title,
+                    &track.artist,
+                    track.duration_seconds,
+                )
+                .await,
+            )
+        } else {
+            None
+        };
+        let mut state = engine.lock().expect("engine");
+        if state.lyrics_fetch_id != fetch_id {
+            return;
+        }
+        if clip.is_sample {
+            state.track.is_sample = true;
+            if state.track.style.trim().is_empty() || state.track.style.eq_ignore_ascii_case("sample")
+            {
+                state.track.style = "Sample".into();
+            }
+            if state.lines.is_empty() {
+                state.lyrics_status = "Sample".into();
+                state.lyrics_wait_started = None;
+                state.lyrics_fallback_pending = false;
+            }
+        } else if need_style && state.track.style.trim().is_empty() && !clip.style.is_empty() {
+            state.track.style = clip.style;
+        }
+        if let Some(found) = lyrics {
+            state.lyrics_fallback_pending = false;
+            if !state.lyrics_word_synced && state.lines.is_empty() && !found.lines.is_empty() {
+                state.lines = found.lines;
+                state.lyrics_status = found.status;
+                state.lyrics_wait_started = None;
+            } else if state.lines.is_empty() && !state.track.is_sample {
+                state.lyrics_status = "Solo instrumental".into();
+            }
+        }
+    });
 }
 
 fn browser_diagnosis(engine: &Engine) -> String {
@@ -1584,6 +1716,76 @@ fn open_local_config(engine: tauri::State<Arc<Mutex<Engine>>>) -> Result<(), Str
 fn open_updates_cache(engine: tauri::State<Arc<Mutex<Engine>>>) -> Result<(), String> {
     require_developer(engine.inner())?;
     open_folder(settings::local_data_dir().join("updates"))
+}
+
+#[tauri::command]
+fn set_user_preview(
+    app: tauri::AppHandle,
+    engine: tauri::State<Arc<Mutex<Engine>>>,
+    enabled: bool,
+) -> Result<Snapshot, String> {
+    require_developer(engine.inner())?;
+    let snapshot = {
+        let mut state = engine.lock().expect("engine");
+        state.user_preview = enabled;
+        state.snapshot()
+    };
+    let _ = app.emit("playback", &snapshot);
+    Ok(snapshot)
+}
+
+#[tauri::command]
+fn reextract_extension(engine: tauri::State<Arc<Mutex<Engine>>>) -> Result<String, String> {
+    require_developer(engine.inner())?;
+    let token = engine
+        .lock()
+        .expect("engine")
+        .settings()
+        .bridge_token
+        .clone();
+    extension::extract_extension(&token)?;
+    Ok(extension::manifest_version())
+}
+
+#[tauri::command]
+fn refetch_lyrics(
+    app: tauri::AppHandle,
+    engine: tauri::State<Arc<Mutex<Engine>>>,
+) -> Result<Snapshot, String> {
+    require_developer(engine.inner())?;
+    let (fetch_id, track, snapshot) = {
+        let mut state = engine.lock().expect("engine");
+        if !state.track.has_track {
+            return Err("Pon una canción para volver a pedir la letra.".into());
+        }
+        if let Some(audio_id) = state.track.audio_id.clone() {
+            state.lyrics_cache.remove(&audio_id);
+        }
+        state.lines.clear();
+        state.lyrics_audio_id.clear();
+        state.lyrics_word_synced = false;
+        state.lyrics_status = if state.track.is_sample {
+            "Sample".into()
+        } else {
+            "Buscando letra en vivo…".into()
+        };
+        state.lyrics_wait_started = Some(std::time::Instant::now());
+        state.lyrics_fetch_id = state.lyrics_fetch_id.wrapping_add(1);
+        state.lyrics_fallback_pending = !state.track.is_sample;
+        let snapshot = state.snapshot();
+        (state.lyrics_fetch_id, state.track.clone(), snapshot)
+    };
+    if !track.is_sample {
+        spawn_lyrics_fallback(
+            engine.inner().clone(),
+            fetch_id,
+            track.clone(),
+            true,
+            track.style.trim().is_empty(),
+        );
+    }
+    let _ = app.emit("playback", &snapshot);
+    Ok(snapshot)
 }
 
 #[tauri::command]
@@ -1843,63 +2045,13 @@ fn start_engine(app: tauri::AppHandle, engine: Arc<Mutex<Engine>>) {
                         record_notice(&app, &engine, kind, &title, &body);
                     }
                     if let Some((fetch_id, track, need_lyrics, need_style)) = fallback_job {
-                        let engine = engine.clone();
-                        tauri::async_runtime::spawn(async move {
-                            let audio_id = track.audio_id.clone().unwrap_or_default();
-                            let clip = if need_style || !track.is_sample {
-                                fetch_clip_info(&audio_id).await
-                            } else {
-                                lyrics_fetch::ClipInfo {
-                                    style: String::new(),
-                                    is_sample: track.is_sample,
-                                }
-                            };
-                            let lyrics = if need_lyrics && !clip.is_sample {
-                                Some(
-                                    fetch_fallback(
-                                        &audio_id,
-                                        &track.title,
-                                        &track.artist,
-                                        track.duration_seconds,
-                                    )
-                                    .await,
-                                )
-                            } else {
-                                None
-                            };
-                            let mut state = engine.lock().expect("engine");
-                            if state.lyrics_fetch_id != fetch_id {
-                                return;
-                            }
-                            if clip.is_sample {
-                                state.track.is_sample = true;
-                                if state.track.style.trim().is_empty()
-                                    || state.track.style.eq_ignore_ascii_case("sample")
-                                {
-                                    state.track.style = "Sample".into();
-                                }
-                                if state.lines.is_empty() {
-                                    state.lyrics_status = "Sample".into();
-                                    state.lyrics_wait_started = None;
-                                    state.lyrics_fallback_pending = false;
-                                }
-                            } else if need_style
-                                && state.track.style.trim().is_empty()
-                                && !clip.style.is_empty()
-                            {
-                                state.track.style = clip.style;
-                            }
-                            if let Some(found) = lyrics {
-                                state.lyrics_fallback_pending = false;
-                                if !state.lyrics_word_synced && state.lines.is_empty() && !found.lines.is_empty() {
-                                    state.lines = found.lines;
-                                    state.lyrics_status = found.status;
-                                    state.lyrics_wait_started = None;
-                                } else if state.lines.is_empty() && !state.track.is_sample {
-                                    state.lyrics_status = "Solo instrumental".into();
-                                }
-                            }
-                        });
+                        spawn_lyrics_fallback(
+                            engine.clone(),
+                            fetch_id,
+                            track,
+                            need_lyrics,
+                            need_style,
+                        );
                     }
                 }
                 _ = ticks.tick() => {
@@ -1937,20 +2089,21 @@ fn start_engine(app: tauri::AppHandle, engine: Arc<Mutex<Engine>>) {
                         let _ = tray.set_tooltip(Some(tooltip));
                     }
 
-                    let (settings, track, position, fingerprint) = {
+                    let (settings, track, position, fingerprint, lyric) = {
                         let state = engine.lock().expect("engine");
                         (
                             state.settings().clone(),
                             state.track.clone(),
                             state.clock.position(),
                             state.track.fingerprint(),
+                            state.current_lyric(),
                         )
                     };
                     let due = last_presence.elapsed() >= std::time::Duration::from_secs(4);
                     let changed = fingerprint != engine.lock().expect("engine").last_fingerprint;
                     if due || changed {
                         last_presence = std::time::Instant::now();
-                        let status = match discord.publish(&settings, &track, position).await {
+                        let status = match discord.publish(&settings, &track, position, &lyric).await {
                             Ok(message) => message,
                             Err(message) => {
                                 let mut state = engine.lock().expect("engine");
@@ -1967,6 +2120,9 @@ fn start_engine(app: tauri::AppHandle, engine: Arc<Mutex<Engine>>) {
                         let mut state = engine.lock().expect("engine");
                         state.discord = status;
                         state.discord_user_id = discord.user_id().to_string();
+                        if !developer_authorized(&state.discord_user_id) {
+                            state.user_preview = false;
+                        }
                         state.last_fingerprint = fingerprint;
                     }
                 }
@@ -2007,6 +2163,7 @@ pub fn run() {
         projects,
         sources: Vec::new(),
         discord_user_id: String::new(),
+        user_preview: false,
         bridge_theme: Arc::new(Mutex::new(String::new())),
         live_extension_version: String::new(),
         last_update_notice_version: String::new(),
@@ -2098,6 +2255,9 @@ pub fn run() {
             open_local_config,
             open_updates_cache,
             open_extension_manifest,
+            set_user_preview,
+            reextract_extension,
+            refetch_lyrics,
             preview_notice,
             setup_info,
             start_install,

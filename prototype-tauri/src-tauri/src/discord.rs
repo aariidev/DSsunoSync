@@ -49,6 +49,7 @@ impl DiscordClient {
         settings: &AppSettings,
         track: &TrackInfo,
         position: f64,
+        lyric: &str,
     ) -> Result<String, String> {
         if !settings.enabled {
             self.clear().await;
@@ -65,7 +66,7 @@ impl DiscordClient {
         }
 
         self.ensure(app_id).await?;
-        let activity = build_activity(settings, track, position);
+        let activity = build_activity(settings, track, position, lyric);
         self.set_activity(activity).await?;
         Ok("Publicado en Discord".into())
     }
@@ -146,9 +147,9 @@ impl DiscordClient {
     }
 }
 
-fn build_activity(settings: &AppSettings, track: &TrackInfo, position: f64) -> Value {
+fn build_activity(settings: &AppSettings, track: &TrackInfo, position: f64, lyric: &str) -> Value {
     let details = if settings.private_mode {
-        "Escuchando en Suno".to_string()
+        format_template(&settings.private_details_template, track, lyric, position)
     } else {
         format_template(
             if track.is_playing {
@@ -157,10 +158,12 @@ fn build_activity(settings: &AppSettings, track: &TrackInfo, position: f64) -> V
                 &settings.paused_details_template
             },
             track,
+            lyric,
+            position,
         )
     };
     let state = if settings.private_mode {
-        "Modo privado".to_string()
+        format_template(&settings.private_state_template, track, lyric, position)
     } else {
         format_template(
             if track.is_playing {
@@ -169,34 +172,42 @@ fn build_activity(settings: &AppSettings, track: &TrackInfo, position: f64) -> V
                 &settings.paused_presence_text
             },
             track,
+            lyric,
+            position,
         )
     };
 
     let mut assets = serde_json::Map::new();
-    if !track.is_playing {
-        assets.insert("large_text".into(), json!("En pausa"));
-    } else if !track.album.is_empty()
-        && !track.album.eq_ignore_ascii_case(&track.title)
-        && !track.album.eq_ignore_ascii_case(&track.artist)
-    {
-        assets.insert("large_text".into(), json!(limit(&track.album, 128)));
+    let hover = hover_text(settings, track, lyric, position);
+    if !hover.is_empty() {
+        assets.insert("large_text".into(), json!(hover));
     }
-    if let Some(cover) = track.cover_url.as_deref().filter(|url| url.len() <= 256) {
-        assets.insert("large_image".into(), json!(cover));
-    }
-    if let Some(page) = track.page_url.as_deref().filter(|url| url.len() <= 512) {
-        assets.insert("large_url".into(), json!(page));
+    if settings.discord_show_cover {
+        if let Some(cover) = track.cover_url.as_deref().filter(|url| url.len() <= 256) {
+            assets.insert("large_image".into(), json!(cover));
+        }
+        if let Some(page) = track.page_url.as_deref().filter(|url| url.len() <= 512) {
+            assets.insert("large_url".into(), json!(page));
+        }
     }
 
+    let activity_name = {
+        let name = settings.discord_activity_name.trim();
+        if name.is_empty() {
+            "Suno".to_string()
+        } else {
+            limit(name, 128)
+        }
+    };
     let mut activity = json!({
-        "name": "Suno",
+        "name": activity_name,
         "type": 2,
         "details": details,
         "state": state,
         "assets": assets,
     });
 
-    if track.is_playing {
+    if settings.discord_show_timer && track.is_playing {
         let start = unix_secs() - position.max(0.0) as i64;
         let mut timestamps = json!({ "start": start });
         if track.duration_seconds > 0 {
@@ -209,26 +220,65 @@ fn build_activity(settings: &AppSettings, track: &TrackInfo, position: f64) -> V
         .page_url
         .clone()
         .unwrap_or_else(|| "https://suno.com".into());
-    let mut buttons = vec![json!({ "label": "Escuchar en Suno", "url": page })];
+    let mut buttons = Vec::new();
+    if settings.discord_first_button {
+        buttons.push(json!({
+            "label": button_label(&settings.discord_button_label, "Escuchar en Suno"),
+            "url": page
+        }));
+    }
     if settings.discord_second_button {
         let profile = if track.artist_handle.is_empty() {
             "https://suno.com".to_string()
         } else {
             format!("https://suno.com/@{}", track.artist_handle)
         };
-        if profile != page {
-            buttons.push(json!({ "label": "Ver perfil", "url": profile }));
+        if profile != page || !settings.discord_first_button {
+            buttons.push(json!({
+                "label": button_label(&settings.discord_second_button_label, "Ver perfil"),
+                "url": profile
+            }));
         }
     }
-    activity["buttons"] = json!(buttons);
+    if !buttons.is_empty() {
+        activity["buttons"] = json!(buttons);
+    }
     activity
 }
 
-fn format_template(template: &str, track: &TrackInfo) -> String {
+fn hover_text(settings: &AppSettings, track: &TrackInfo, lyric: &str, position: f64) -> String {
+    let template = settings.discord_hover_template.trim();
+    if !template.is_empty() {
+        return format_template(template, track, lyric, position);
+    }
+    if !track.is_playing {
+        return "En pausa".into();
+    }
+    if !track.album.is_empty()
+        && !track.album.eq_ignore_ascii_case(&track.title)
+        && !track.album.eq_ignore_ascii_case(&track.artist)
+    {
+        return limit(&track.album, 128);
+    }
+    String::new()
+}
+
+fn button_label(value: &str, fallback: &str) -> String {
+    let trimmed = value.trim();
+    let label = if trimmed.is_empty() { fallback } else { trimmed };
+    limit(label, 32)
+}
+
+fn format_template(template: &str, track: &TrackInfo, lyric: &str, position: f64) -> String {
+    let remaining = (track.duration_seconds as f64 - position).max(0.0);
     let rendered = template
         .replace("{artista}", &track.artist)
         .replace("{cancion}", &track.title)
         .replace("{album}", &track.album)
+        .replace("{estilo}", &track.style)
+        .replace("{linea}", lyric)
+        .replace("{tiempo}", &clock(position))
+        .replace("{restante}", &clock(remaining))
         .replace(
             "{estado}",
             if track.is_playing {
@@ -239,6 +289,11 @@ fn format_template(template: &str, track: &TrackInfo) -> String {
         )
         .replace(['\r', '\n'], " ");
     limit(rendered.trim(), 128)
+}
+
+fn clock(seconds: f64) -> String {
+    let total = seconds.max(0.0) as i64;
+    format!("{}:{:02}", total / 60, total % 60)
 }
 
 fn limit(value: &str, max: usize) -> String {
@@ -348,4 +403,61 @@ fn unix_secs() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_secs() as i64)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::AppSettings;
+    use crate::track::TrackInfo;
+
+    fn sample_track() -> TrackInfo {
+        TrackInfo {
+            has_track: true,
+            title: "Noche de neón".into(),
+            artist: "aarideev".into(),
+            album: "Luces".into(),
+            style: "synthwave".into(),
+            is_playing: true,
+            duration_seconds: 180,
+            page_url: Some("https://suno.com/song/demo".into()),
+            cover_url: Some("https://cdn.example/cover.jpg".into()),
+            artist_handle: "aarideev".into(),
+            ..TrackInfo::default()
+        }
+    }
+
+    #[test]
+    fn template_fills_lyric_style_and_time() {
+        let track = sample_track();
+        let rendered = format_template(
+            "{cancion} · {linea} · {estilo} · {tiempo} · {restante}",
+            &track,
+            "bajo la luz",
+            65.0,
+        );
+        assert_eq!(
+            rendered,
+            "Noche de neón · bajo la luz · synthwave · 1:05 · 1:55"
+        );
+    }
+
+    #[test]
+    fn custom_presence_uses_saved_options() {
+        let mut settings = AppSettings::default();
+        settings.discord_activity_name = "SunoSync".into();
+        settings.discord_show_timer = false;
+        settings.discord_first_button = false;
+        settings.discord_second_button = true;
+        settings.discord_second_button_label = "Perfil".into();
+        settings.discord_hover_template = "{estado}".into();
+        settings.playing_state_template = "{linea}".into();
+        let activity = build_activity(&settings, &sample_track(), 12.0, "hola");
+        assert_eq!(activity["name"], "SunoSync");
+        assert_eq!(activity["state"], "hola");
+        assert!(activity.get("timestamps").is_none());
+        assert_eq!(activity["assets"]["large_text"], "Reproduciendo");
+        assert_eq!(activity["buttons"][0]["label"], "Perfil");
+        assert_eq!(activity["buttons"].as_array().map(Vec::len), Some(1));
+    }
 }

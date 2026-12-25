@@ -407,6 +407,29 @@ button, img { font: inherit; }
   background: var(--bg-2);
 }
 .presence-preview p { margin: 0; }
+.presence-card {
+  display: grid;
+  grid-template-columns: 60px 1fr;
+  gap: 12px;
+  align-items: start;
+  margin-top: 8px;
+}
+.presence-card img {
+  width: 60px;
+  height: 60px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.presence-card img[hidden] { display: none; }
+.presence-card:has(img[hidden]) { grid-template-columns: 1fr; }
+.presence-activity {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+#presence-preview-buttons .btn {
+  pointer-events: none;
+}
 .project-card {
   display: grid;
   gap: 10px;
@@ -828,6 +851,64 @@ button, img { font: inherit; }
 .more-block { margin-top: 22px; }
 .more-block h3 { margin: 0 0 8px; font-size: 18px; }
 #open-changelog { margin-top: 12px; }
+
+.developer-now {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: start;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--glass-strong);
+}
+.developer-now p { margin: 0; }
+.developer-now-title {
+  margin-top: 0;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.developer-now .player-sub { margin-top: 4px; }
+.developer-console {
+  margin-top: 8px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #05060c;
+}
+.developer-console .progress-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.developer-console .progress-row p { margin: 0; }
+#developer-console-state {
+  color: var(--accent-strong);
+  font-family: Consolas, monospace;
+  font-weight: 700;
+}
+#developer-console {
+  margin: 12px 0 0;
+  max-height: 220px;
+  overflow: auto;
+  color: #7cffcb;
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+.developer-lab {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.developer-lab .more-block { margin-top: 22px; }
+.developer-lab .status-grid { margin-top: 8px; }
+#developer-lyric-line { margin-top: 10px; }
+#developer-versions { margin-top: 8px; }
 
 .overlay {
   position: fixed;
@@ -1268,6 +1349,13 @@ button, img { font: inherit; }
   stroke-width: 1.9;
 }
 
+.btn:disabled {
+  opacity: 0.46;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
 .lyrics-stage {
   display: flex;
   flex-direction: column;
@@ -1495,7 +1583,7 @@ button, img { font: inherit; }
 }
 
 @media (max-width: 1100px) {
-  .player-body, .template-grid, .fullscreen-body { grid-template-columns: 1fr; }
+  .player-body, .template-grid, .fullscreen-body, .developer-lab { grid-template-columns: 1fr; }
   .cover-frame { width: min(292px, 100%); }
   .cover { width: 100%; height: auto; aspect-ratio: 1; }
   .topbar { grid-template-columns: auto 1fr; }

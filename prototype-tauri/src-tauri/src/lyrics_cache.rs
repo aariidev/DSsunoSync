@@ -20,4 +20,8 @@ impl LyricsCache {
     pub fn get(&self, audio_id: &str) -> Option<Vec<LyricLine>> {
         self.items.get(audio_id).cloned()
     }
+
+    pub fn remove(&mut self, audio_id: &str) {
+        self.items.remove(audio_id);
+    }
 }

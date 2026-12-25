@@ -1,6 +1,6 @@
 [package]
 name = "SunoSync"
-version = "1.5.5"
+version = "1.5.6"
 description = "SunoSync by aarideev"
 authors = ["aarideev"]
 edition = "2024"

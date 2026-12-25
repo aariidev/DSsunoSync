@@ -5,7 +5,7 @@ import { isRgbTheme, startRgbCycle, stopRgbCycle } from "./rgb.js";
 import { iconMarkup, paintIcons } from "./icons.js";
 import { formatNoticeTime, formatReleaseDate, noticeKindLabel, renderReleaseBody } from "./changelog.js";
 
-const APP_VERSION = "1.5.5";
+const APP_VERSION = "1.5.6";
 const LYRICS_VERSION = "v1.5.2-L";
 const VIEWS = ["home", "player", "history", "notices", "themes", "status", "more", "projects", "tools", "developer", "settings"];
 
@@ -20,7 +20,8 @@ const COMMANDS = [
   { id: "projects", label: "Proyectos", run: () => setView("projects", true) },
   { id: "tools", label: "Caja de herramientas", run: () => setView("tools", true) },
   { id: "settings", label: "Ajustes", run: () => setView("settings", true) },
-  { id: "developer", label: "Desarrollador", run: () => setView("developer", true) },
+  { id: "developer", label: "Taller de Ari", run: () => setView("developer", true) },
+  { id: "user-preview", label: "Ver como usuario", run: () => setUserPreview(true) },
   { id: "mini", label: "Mini reproductor", run: () => invoke("toggle_mini") },
   { id: "float", label: "Letras flotantes", run: () => invoke("toggle_float") },
   { id: "full", label: "Letras a pantalla completa", run: () => setFullscreen(true) },
@@ -60,6 +61,10 @@ const state = {
   paletteQuery: "",
   developerDaemon: false,
   developerAuthorized: false,
+  userPreview: false,
+  developerStamp: "",
+  developerWatch: null,
+  developerLines: [],
   projectQuery: "",
   projectFilter: "Todos",
   editingProjectId: "",
@@ -155,7 +160,23 @@ const els = {
   railProjects: document.querySelector("#rail-projects"),
   railTools: document.querySelector("#rail-tools"),
   shortcutProjects: document.querySelector("#shortcut-projects"),
+  shortcutUserPreview: document.querySelector("#shortcut-user-preview"),
   developerGrid: document.querySelector("#developer-grid"),
+  developerVersions: document.querySelector("#developer-versions"),
+  developerVersionWarning: document.querySelector("#developer-version-warning"),
+  developerHello: document.querySelector("#developer-hello"),
+  developerTrack: document.querySelector("#developer-track"),
+  developerTrackMeta: document.querySelector("#developer-track-meta"),
+  developerTheme: document.querySelector("#developer-theme"),
+  developerConsole: document.querySelector("#developer-console"),
+  developerConsoleStatus: document.querySelector("#developer-console-status"),
+  developerConsoleState: document.querySelector("#developer-console-state"),
+  developerLyrics: document.querySelector("#developer-lyrics"),
+  developerLyricLine: document.querySelector("#developer-lyric-line"),
+  developerPresenceDetails: document.querySelector("#developer-presence-details"),
+  developerPresenceState: document.querySelector("#developer-presence-state"),
+  developerDiscordHealth: document.querySelector("#developer-discord-health"),
+  developerRefetchLyrics: document.querySelector("#developer-refetch-lyrics"),
   developerDaemon: document.querySelector("#developer-daemon"),
   developerDaemonStatus: document.querySelector("#developer-daemon-status"),
   themesCurrent: document.querySelector("#themes-current"),
@@ -188,6 +209,21 @@ const els = {
   tplPlayState: document.querySelector("#tpl-play-state"),
   tplPauseDetails: document.querySelector("#tpl-pause-details"),
   tplPauseState: document.querySelector("#tpl-pause-state"),
+  tplPrivateDetails: document.querySelector("#tpl-private-details"),
+  tplPrivateState: document.querySelector("#tpl-private-state"),
+  discordActivityName: document.querySelector("#discord-activity-name"),
+  discordHoverTemplate: document.querySelector("#discord-hover-template"),
+  discordButtonLabel: document.querySelector("#discord-button-label"),
+  discordSecondButtonLabel: document.querySelector("#discord-second-button-label"),
+  settingDiscordCover: document.querySelector("#setting-discord-cover"),
+  settingDiscordTimer: document.querySelector("#setting-discord-timer"),
+  settingDiscordFirstButton: document.querySelector("#setting-discord-first-button"),
+  presencePresets: document.querySelector("#presence-presets"),
+  presencePreviewCover: document.querySelector("#presence-preview-cover"),
+  presencePreviewActivity: document.querySelector("#presence-preview-activity"),
+  presencePreviewHover: document.querySelector("#presence-preview-hover"),
+  presencePreviewTimer: document.querySelector("#presence-preview-timer"),
+  presencePreviewButtons: document.querySelector("#presence-preview-buttons"),
   saveTemplates: document.querySelector("#save-templates"),
   fullscreen: document.querySelector("#fullscreen"),
   fullscreenLine: document.querySelector("#fullscreen-line"),
@@ -327,7 +363,7 @@ function currentLineIndex(lines, position) {
 }
 
 function applyTheme(themeId) {
-  const allowed = THEMES.find((entry) => entry.id === themeId && (!entry.exclusive || state.snapshot?.developerAuthorized));
+  const allowed = THEMES.find((entry) => entry.id === themeId && (!entry.exclusive || privateMenuAllowed()));
   const theme = applyThemeVars(els.app, allowed?.id || "rose");
   state.theme = theme.id;
   els.themeLabel.textContent = theme.name;
@@ -344,7 +380,7 @@ function applyTheme(themeId) {
 }
 
 function renderThemes() {
-  const themes = THEMES.filter((theme) => !theme.exclusive || state.snapshot?.developerAuthorized);
+  const themes = THEMES.filter((theme) => !theme.exclusive || privateMenuAllowed());
   els.themeGrid.replaceChildren(
     ...themes.map((theme) => {
       const button = document.createElement("button");
@@ -361,8 +397,19 @@ function renderThemes() {
   );
 }
 
-function privateMenuAllowed() {
+function developerSession() {
   return Boolean(state.snapshot?.developerAuthorized || state.developerAuthorized);
+}
+
+function privateMenuAllowed() {
+  return developerSession() && !state.userPreview && !state.snapshot?.userPreview;
+}
+
+function visibleThemeId(snapshot) {
+  if (snapshot?.theme === "corsair-rgb" && (!snapshot.developerAuthorized || snapshot.userPreview || state.userPreview)) {
+    return "rose";
+  }
+  return snapshot?.theme || "rose";
 }
 
 function renderPrivateMenus(allowed) {
@@ -370,30 +417,330 @@ function renderPrivateMenus(allowed) {
   if (els.railTools) els.railTools.hidden = !allowed;
   if (els.railDeveloper) els.railDeveloper.hidden = !allowed;
   if (els.shortcutProjects) els.shortcutProjects.hidden = !allowed;
+  if (els.shortcutUserPreview) els.shortcutUserPreview.hidden = !allowed;
   if (!allowed && (state.view === "projects" || state.view === "tools" || state.view === "developer")) {
     setView("home", true);
   }
 }
 
-function renderDeveloper(snapshot) {
-  const allowed = Boolean(snapshot.developerAuthorized);
-  renderPrivateMenus(allowed);
-  if (!allowed) return;
-  const rows = [
-    ["Puente", snapshot.bridge],
-    ["Extensión", snapshot.extensionVersion || "no extraída"],
-    ["App", APP_VERSION],
-    ["Discord", snapshot.discord],
-  ];
-  els.developerGrid.replaceChildren(
-    ...rows.flatMap(([label, value]) => {
+async function setUserPreview(enabled) {
+  if (!developerSession()) return;
+  try {
+    const snapshot = await invoke("set_user_preview", { enabled });
+    state.userPreview = Boolean(enabled);
+    if (snapshot) applySnapshot(snapshot);
+    renderThemes();
+    applyTheme(visibleThemeId(state.snapshot));
+    renderPrivateMenus(privateMenuAllowed());
+    showSnackbar(
+      enabled
+        ? "Estás viendo SunoSync como usuario. Ctrl+Shift+U vuelve al taller."
+        : "Ari, volviste al taller.",
+    );
+  } catch (error) {
+    showSnackbar(String(error || "No se pudo cambiar el modo de vista."));
+  }
+}
+
+function themeName(themeId) {
+  return THEMES.find((theme) => theme.id === themeId)?.name || themeId || "—";
+}
+
+function lyricsKind(snapshot) {
+  const status = String(snapshot.lyricsStatus || "");
+  if (!snapshot.hasTrack || status.startsWith("La letra aparecerá")) return "Sin letra";
+  if (snapshot.lyricsWordSynced || status.startsWith("Letra sincronizada palabra a palabra")) {
+    return "Palabra a palabra · Suno";
+  }
+  if (status.includes("LRCLIB")) return "LRCLIB";
+  if (status.startsWith("Letra sincronizada")) return "Sincronizada por línea";
+  if (status.startsWith("Buscando")) return "Buscando";
+  if (snapshot.isSample || status.startsWith("Sample")) return "Sample";
+  if (status.startsWith("Solo instrumental")) return "Instrumental";
+  if (status.startsWith("No llegó la letra")) return "No llegó";
+  return status || "Sin letra";
+}
+
+function formatClock(seconds) {
+  const total = Math.max(0, Math.floor(seconds || 0));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+function fillTemplate(template, snapshot) {
+  const playing = Boolean(snapshot?.playing);
+  const position = snapshot?.position || 0;
+  const duration = snapshot?.duration || 0;
+  return String(template || "")
+    .replaceAll("{cancion}", snapshot?.hasTrack ? snapshot.title : "Canción")
+    .replaceAll("{artista}", snapshot?.hasTrack ? snapshot.artist : "Artista")
+    .replaceAll("{album}", snapshot?.album || "")
+    .replaceAll("{estilo}", snapshot?.style || "")
+    .replaceAll("{linea}", snapshot?.currentLyric || "")
+    .replaceAll("{tiempo}", formatClock(position))
+    .replaceAll("{restante}", formatClock(Math.max(0, duration - position)))
+    .replaceAll("{estado}", playing ? "Reproduciendo" : "En pausa");
+}
+
+function presenceDraft() {
+  return {
+    privateMode: Boolean(els.settingPrivate?.checked),
+    playingDetailsTemplate: els.tplPlayDetails?.value || "{cancion}",
+    playingStateTemplate: els.tplPlayState?.value || "{artista}",
+    pausedDetailsTemplate: els.tplPauseDetails?.value || "{cancion}",
+    pausedPresenceText: els.tplPauseState?.value || "En pausa · {artista}",
+    privateDetailsTemplate: els.tplPrivateDetails?.value || "Escuchando en Suno",
+    privateStateTemplate: els.tplPrivateState?.value || "Modo privado",
+    discordActivityName: els.discordActivityName?.value || "Suno",
+    discordHoverTemplate: els.discordHoverTemplate?.value || "",
+    discordShowCover: els.settingDiscordCover ? els.settingDiscordCover.checked : true,
+    discordShowTimer: els.settingDiscordTimer ? els.settingDiscordTimer.checked : true,
+    discordFirstButton: els.settingDiscordFirstButton ? els.settingDiscordFirstButton.checked : true,
+    discordSecondButton: els.settingSecond ? els.settingSecond.checked : true,
+    discordButtonLabel: els.discordButtonLabel?.value || "Escuchar en Suno",
+    discordSecondButtonLabel: els.discordSecondButtonLabel?.value || "Ver perfil",
+  };
+}
+
+function fillPresenceLines(snapshot, draft = snapshot) {
+  const playing = Boolean(snapshot?.playing);
+  const privateMode = Boolean(draft?.privateMode);
+  const detailsTemplate = privateMode
+    ? draft.privateDetailsTemplate
+    : playing
+      ? draft.playingDetailsTemplate
+      : draft.pausedDetailsTemplate;
+  const stateTemplate = privateMode
+    ? draft.privateStateTemplate
+    : playing
+      ? draft.playingStateTemplate
+      : draft.pausedPresenceText;
+  return {
+    details: snapshot?.hasTrack
+      ? fillTemplate(detailsTemplate, snapshot) || "Pon una canción para ver la primera línea."
+      : "Pon una canción para ver la primera línea.",
+    state: snapshot?.hasTrack
+      ? fillTemplate(stateTemplate, snapshot) || "La segunda línea aparecerá aquí."
+      : "La segunda línea aparecerá aquí.",
+  };
+}
+
+function hoverPreview(snapshot, draft) {
+  if (!snapshot?.hasTrack) return "";
+  const template = String(draft?.discordHoverTemplate || "").trim();
+  if (template) return fillTemplate(template, snapshot);
+  if (!snapshot.playing) return "En pausa";
+  if (snapshot.album && snapshot.album !== snapshot.title && snapshot.album !== snapshot.artist) {
+    return snapshot.album;
+  }
+  return "";
+}
+
+function renderSettingsPresence(snapshot) {
+  if (!snapshot || !els.presencePreviewDetails) return;
+  const draft = presenceDraft();
+  const presence = fillPresenceLines(snapshot, draft);
+  els.presencePreviewDetails.textContent = presence.details;
+  els.presencePreviewState.textContent = presence.state;
+  if (els.presencePreviewActivity) {
+    els.presencePreviewActivity.textContent = `Escuchando ${draft.discordActivityName.trim() || "Suno"}`;
+  }
+  if (els.presencePreviewCover) {
+    const showCover = draft.discordShowCover && snapshot.coverUrl;
+    els.presencePreviewCover.hidden = !showCover;
+    if (showCover) els.presencePreviewCover.src = snapshot.coverUrl;
+  }
+  if (els.presencePreviewHover) {
+    const hover = hoverPreview(snapshot, draft);
+    els.presencePreviewHover.hidden = !hover;
+    els.presencePreviewHover.textContent = hover ? `Al pasar el ratón: ${hover}` : "";
+  }
+  if (els.presencePreviewTimer) {
+    const showTimer = draft.discordShowTimer && snapshot.hasTrack && snapshot.playing;
+    els.presencePreviewTimer.hidden = !showTimer;
+    els.presencePreviewTimer.textContent = showTimer
+      ? `${formatClock(snapshot.position)} · queda ${formatClock(Math.max(0, (snapshot.duration || 0) - (snapshot.position || 0)))}`
+      : "";
+  }
+  if (els.presencePreviewButtons) {
+    const buttons = [];
+    if (draft.discordFirstButton) buttons.push(draft.discordButtonLabel.trim() || "Escuchar en Suno");
+    if (draft.discordSecondButton) buttons.push(draft.discordSecondButtonLabel.trim() || "Ver perfil");
+    els.presencePreviewButtons.replaceChildren(
+      ...buttons.map((label) => {
+        const button = document.createElement("span");
+        button.className = "btn";
+        button.textContent = label;
+        return button;
+      }),
+    );
+  }
+}
+
+function renderStatusCards(target, rows) {
+  if (!target) return;
+  target.replaceChildren(
+    ...rows.map(([label, value]) => {
+      const card = document.createElement("div");
+      card.className = "status-card";
       const dt = document.createElement("dt");
       const dd = document.createElement("dd");
       dt.textContent = label;
       dd.textContent = value || "—";
-      return [dt, dd];
+      card.append(dt, dd);
+      return card;
     }),
   );
+}
+
+function appendDeveloperLog(line) {
+  const stamp = new Date().toLocaleTimeString("es-ES", { hour12: false });
+  state.developerLines.push(`[${stamp}] ${line}`);
+  if (state.developerLines.length > 80) {
+    state.developerLines.splice(0, state.developerLines.length - 80);
+  }
+  if (!els.developerConsole) return;
+  els.developerConsole.textContent = state.developerLines.join("\n");
+  els.developerConsole.scrollTop = els.developerConsole.scrollHeight;
+}
+
+function noteDeveloperConsole(snapshot) {
+  if (!snapshot.developerAuthorized) return;
+  const next = {
+    bridge: snapshot.bridge || "sin dato",
+    report: snapshot.lastReport && snapshot.lastReport !== "Nunca" ? "recibido" : "nunca",
+    lyrics: snapshot.lyricsStatus || "sin dato",
+    discord: snapshot.discord || "sin dato",
+    extension: snapshot.extensionVersion || "no extraída",
+    track: snapshot.hasTrack ? `${snapshot.title} · ${snapshot.artist}` : "sin canción",
+    playing: snapshot.hasTrack ? (snapshot.playing ? "suena" : "en pausa") : "",
+  };
+  const previous = state.developerWatch;
+  state.developerWatch = next;
+  if (!previous) {
+    appendDeveloperLog("Ari, consola del taller lista.");
+    appendDeveloperLog(`puente · ${next.bridge}`);
+    appendDeveloperLog(`extensión · ${next.extension} · reporte ${next.report}`);
+    appendDeveloperLog(`letra · ${next.lyrics}`);
+    appendDeveloperLog(`discord · ${next.discord}`);
+    if (next.track !== "sin canción") appendDeveloperLog(`canción · ${next.track} · ${next.playing}`);
+    return;
+  }
+  if (next.bridge !== previous.bridge) appendDeveloperLog(`puente · ${next.bridge}`);
+  if (next.report !== previous.report) appendDeveloperLog(`reporte · ${next.report === "recibido" ? "llegó de la extensión" : "nunca"}`);
+  if (next.lyrics !== previous.lyrics) appendDeveloperLog(`letra · ${next.lyrics}`);
+  if (next.discord !== previous.discord) appendDeveloperLog(`discord · ${next.discord}`);
+  if (next.extension !== previous.extension) appendDeveloperLog(`extensión · ${next.extension}`);
+  if (next.track !== previous.track || next.playing !== previous.playing) {
+    appendDeveloperLog(
+      next.track === "sin canción" ? "canción · sin canción" : `canción · ${next.track} · ${next.playing}`,
+    );
+  }
+}
+
+function developerStamp(snapshot) {
+  return [
+    snapshot.bridge,
+    snapshot.discord,
+    snapshot.theme,
+    snapshot.title,
+    snapshot.artist,
+    snapshot.playing,
+    snapshot.hasTrack,
+    snapshot.lyricsStatus,
+    snapshot.lyricsOffsetMs,
+    snapshot.lyricsWordSynced,
+    snapshot.currentLyric,
+    snapshot.lastReport,
+    snapshot.extensionVersion,
+    snapshot.extractedExtensionVersion,
+    snapshot.extensionWarning,
+    snapshot.playingDetailsTemplate,
+    snapshot.playingStateTemplate,
+    snapshot.pausedDetailsTemplate,
+    snapshot.pausedPresenceText,
+    snapshot.privateMode,
+  ].join("|");
+}
+
+function renderDeveloper(snapshot) {
+  const allowed = Boolean(snapshot.developerAuthorized);
+  renderPrivateMenus(privateMenuAllowed());
+  if (!allowed) return;
+  noteDeveloperConsole(snapshot);
+  const stamp = developerStamp(snapshot);
+  if (stamp === state.developerStamp) return;
+  state.developerStamp = stamp;
+
+  const bridgeReady = String(snapshot.bridge || "").includes("activo");
+  if (els.developerHello) {
+    els.developerHello.textContent = bridgeReady
+      ? "Ari, esta sesión está validada. El puente está vivo."
+      : "Ari, esta sesión está validada. El puente espera a la extensión.";
+  }
+  if (els.developerTrack) {
+    els.developerTrack.textContent = snapshot.hasTrack
+      ? snapshot.privateMode
+        ? "Canción de Suno"
+        : snapshot.title
+      : "Sin canción activa";
+  }
+  if (els.developerTrackMeta) {
+    els.developerTrackMeta.textContent = snapshot.hasTrack
+      ? `${snapshot.privateMode ? "SunoSync" : snapshot.artist} · ${snapshot.playing ? "Reproduciendo" : "En pausa"}`
+      : "Abre Suno para empezar";
+  }
+  if (els.developerTheme) els.developerTheme.textContent = themeName(snapshot.theme);
+
+  renderStatusCards(els.developerGrid, [
+    ["Puente", snapshot.bridge],
+    ["Discord", snapshot.discord],
+    ["Canción", snapshot.hasTrack ? (snapshot.privateMode ? "Canción de Suno" : snapshot.title) : "Sin canción activa"],
+    ["Último reporte", formatSession(snapshot.lastReport) || snapshot.lastReport || "Nunca"],
+  ]);
+  renderStatusCards(els.developerVersions, [
+    ["App", APP_VERSION],
+    ["Letra", LYRICS_VERSION],
+    ["Extensión en vivo", snapshot.extensionVersion || "no extraída"],
+    ["Extensión extraída", snapshot.extractedExtensionVersion || "no extraída"],
+  ]);
+  if (els.developerVersionWarning) {
+    const extracted = snapshot.extractedExtensionVersion || "";
+    const live = snapshot.extensionVersion || "";
+    const mismatch = extracted && live && extracted !== "no extraída" && live !== extracted;
+    els.developerVersionWarning.hidden = !snapshot.extensionWarning && !mismatch;
+    els.developerVersionWarning.textContent = snapshot.extensionWarning
+      || (mismatch
+        ? `La extensión extraída es ${extracted} y el navegador sigue en ${live}. Recárgala desde la página de extensiones.`
+        : "");
+  }
+  if (els.developerConsoleStatus) {
+    els.developerConsoleStatus.textContent = bridgeReady
+      ? "Ari, el puente responde."
+      : "Ari, el puente está en espera.";
+  }
+  if (els.developerConsoleState) {
+    els.developerConsoleState.textContent = bridgeReady ? "EN VIVO" : "EN ESPERA";
+  }
+
+  renderStatusCards(els.developerLyrics, [
+    ["Estado", snapshot.lyricsStatus || "Sin letra"],
+    ["Tipo", lyricsKind(snapshot)],
+    ["Desfase", `${snapshot.lyricsOffsetMs || 0} ms`],
+    ["Líneas", String(snapshot.lines?.length || 0)],
+  ]);
+  if (els.developerLyricLine) {
+    els.developerLyricLine.textContent = snapshot.hasTrack
+      ? snapshot.currentLyric || "Todavía no hay una línea activa."
+      : "Pon una canción para ver la línea actual.";
+  }
+  if (els.developerRefetchLyrics) els.developerRefetchLyrics.disabled = !snapshot.hasTrack;
+
+  const presence = fillPresenceLines(snapshot);
+  if (els.developerPresenceDetails) els.developerPresenceDetails.textContent = presence.details;
+  if (els.developerPresenceState) els.developerPresenceState.textContent = presence.state;
+  if (els.developerDiscordHealth) {
+    els.developerDiscordHealth.textContent = snapshot.discord || "Comprobando Discord…";
+  }
 }
 
 function renderLyricList(lines) {
@@ -430,6 +777,10 @@ function setView(nextView, instant = false) {
   state.view = nextView;
   els.app.dataset.view = nextView;
   if (nextView === "notices") loadReleaseNotes();
+  if (nextView === "developer" && state.snapshot) {
+    state.developerStamp = "";
+    renderDeveloper(state.snapshot);
+  }
   for (const button of document.querySelectorAll(".rail-btn")) {
     const active = button.dataset.view === nextView;
     button.classList.toggle("is-active", active);
@@ -692,6 +1043,15 @@ function settingsStamp(snapshot) {
     snapshot.playingStateTemplate,
     snapshot.pausedDetailsTemplate,
     snapshot.pausedPresenceText,
+    snapshot.privateDetailsTemplate,
+    snapshot.privateStateTemplate,
+    snapshot.discordActivityName,
+    snapshot.discordHoverTemplate,
+    snapshot.discordShowCover,
+    snapshot.discordShowTimer,
+    snapshot.discordFirstButton,
+    snapshot.discordButtonLabel,
+    snapshot.discordSecondButtonLabel,
   ].join("|");
 }
 
@@ -722,6 +1082,16 @@ function renderSettings(snapshot) {
   els.tplPlayState.value = snapshot.playingStateTemplate || "{artista}";
   els.tplPauseDetails.value = snapshot.pausedDetailsTemplate || "{cancion}";
   els.tplPauseState.value = snapshot.pausedPresenceText || "En pausa · {artista}";
+  if (els.tplPrivateDetails) els.tplPrivateDetails.value = snapshot.privateDetailsTemplate || "Escuchando en Suno";
+  if (els.tplPrivateState) els.tplPrivateState.value = snapshot.privateStateTemplate || "Modo privado";
+  if (els.discordActivityName) els.discordActivityName.value = snapshot.discordActivityName || "Suno";
+  if (els.discordHoverTemplate) els.discordHoverTemplate.value = snapshot.discordHoverTemplate || "";
+  if (els.discordButtonLabel) els.discordButtonLabel.value = snapshot.discordButtonLabel || "Escuchar en Suno";
+  if (els.discordSecondButtonLabel) els.discordSecondButtonLabel.value = snapshot.discordSecondButtonLabel || "Ver perfil";
+  if (els.settingDiscordCover) els.settingDiscordCover.checked = snapshot.discordShowCover !== false;
+  if (els.settingDiscordTimer) els.settingDiscordTimer.checked = snapshot.discordShowTimer !== false;
+  if (els.settingDiscordFirstButton) els.settingDiscordFirstButton.checked = snapshot.discordFirstButton !== false;
+  renderSettingsPresence(snapshot);
   for (const button of els.shapeRow.querySelectorAll("[data-shape]")) {
     button.classList.toggle("is-selected", button.dataset.shape === snapshot.miniPlayerShape);
   }
@@ -956,7 +1326,9 @@ function applySnapshot(snapshot) {
   const previousKey = state.lastTrackKey;
   state.snapshot = snapshot;
   state.receivedAt = performance.now();
-  const resolvedTheme = snapshot.theme === "corsair-rgb" && !snapshot.developerAuthorized ? "rose" : snapshot.theme;
+  const previewChanged = Boolean(snapshot.userPreview) !== state.userPreview;
+  state.userPreview = Boolean(snapshot.userPreview);
+  const resolvedTheme = visibleThemeId(snapshot);
   if (resolvedTheme && resolvedTheme !== state.theme) applyTheme(resolvedTheme);
 
   const privateMode = snapshot.privateMode && snapshot.hasTrack;
@@ -1021,11 +1393,11 @@ function applySnapshot(snapshot) {
   renderSources(snapshot);
   renderProjects(snapshot);
   renderPresencePreview(snapshot);
-  if (Boolean(snapshot.developerAuthorized) !== state.developerAuthorized) {
+  if (Boolean(snapshot.developerAuthorized) !== state.developerAuthorized || previewChanged) {
     state.developerAuthorized = Boolean(snapshot.developerAuthorized);
     renderThemes();
   }
-  renderPrivateMenus(Boolean(snapshot.developerAuthorized));
+  renderPrivateMenus(privateMenuAllowed());
   renderDeveloper(snapshot);
   if (!snapshot.onboardingCompleted && els.onboarding.hidden) showOnboarding();
   els.fullscreenMeta.textContent = snapshot.hasTrack ? snapshot.title : "Letras a pantalla completa";
@@ -1038,7 +1410,8 @@ function applySnapshot(snapshot) {
     els.cover.src = snapshot.coverUrl;
     document.querySelector(".ambient-cover").style.backgroundImage = `url("${snapshot.coverUrl}")`;
     els.fullscreen.style.backgroundImage = `linear-gradient(180deg, rgba(8, 7, 12, 0.84), rgba(8, 7, 12, 0.94)), url("${snapshot.coverUrl}")`;
-    const tintKey = `${snapshot.coverUrl}|${snapshot.coverTintEnabled}|${snapshot.theme}`;
+    const visibleTheme = visibleThemeId(snapshot);
+    const tintKey = `${snapshot.coverUrl}|${snapshot.coverTintEnabled}|${visibleTheme}`;
     if (snapshot.coverUrl !== state.lastCoverUrl) {
       state.lastCoverUrl = snapshot.coverUrl;
       els.cover.classList.remove("is-fresh");
@@ -1047,8 +1420,8 @@ function applySnapshot(snapshot) {
     }
     if (tintKey !== state.lastTintKey) {
       state.lastTintKey = tintKey;
-      if (snapshot.coverTintEnabled && !isRgbTheme(snapshot.theme)) tintFromCover(snapshot.coverUrl);
-      else if (!isRgbTheme(snapshot.theme || state.theme)) applyThemeVars(els.app, snapshot.theme || state.theme);
+      if (snapshot.coverTintEnabled && !isRgbTheme(visibleTheme)) tintFromCover(snapshot.coverUrl);
+      else if (!isRgbTheme(visibleTheme || state.theme)) applyThemeVars(els.app, visibleTheme || state.theme);
     }
   } else if (state.lastCoverUrl) {
     state.lastCoverUrl = "";
@@ -1056,7 +1429,7 @@ function applySnapshot(snapshot) {
     els.fullscreenCover.src = "/arideev.png";
     document.querySelector(".ambient-cover").style.backgroundImage = "";
     els.fullscreen.style.backgroundImage = "";
-    if (!isRgbTheme(snapshot.theme || state.theme)) applyThemeVars(els.app, snapshot.theme || state.theme);
+    if (!isRgbTheme(visibleThemeId(snapshot) || state.theme)) applyThemeVars(els.app, visibleThemeId(snapshot) || state.theme);
   }
   renderSettings(snapshot);
   renderHistory();
@@ -1206,7 +1579,8 @@ function renderStatus(snapshot) {
   const stamp = [
     snapshot.bridge,
     snapshot.discord,
-    snapshot.theme,
+    visibleThemeId(snapshot),
+    snapshot.userPreview,
     snapshot.lyricsStatus,
     snapshot.title,
     snapshot.lastReport,
@@ -1221,7 +1595,7 @@ function renderStatus(snapshot) {
     ["Versión", APP_VERSION],
     ["Puente local", snapshot.bridge],
     ["Discord", snapshot.discord],
-    ["Tema", THEMES.find((theme) => theme.id === snapshot.theme)?.name || snapshot.theme],
+    ["Tema", THEMES.find((theme) => theme.id === visibleThemeId(snapshot))?.name || visibleThemeId(snapshot)],
     ["Letra", LYRICS_VERSION],
     ["Canción", snapshot.hasTrack ? snapshot.title : "Sin canción activa"],
     ["Último reporte", formatSession(snapshot.lastReport) || snapshot.lastReport || "Nunca"],
@@ -1338,7 +1712,7 @@ function setOverlay(element, open, instant = false) {
 function renderPalette() {
   const query = state.paletteQuery;
   const items = COMMANDS.filter((item) => {
-    if ((item.id === "projects" || item.id === "tools" || item.id === "developer") && !privateMenuAllowed()) return false;
+    if ((item.id === "projects" || item.id === "tools" || item.id === "developer" || item.id === "user-preview") && !privateMenuAllowed()) return false;
     return item.label.toLowerCase().includes(query);
   });
   els.paletteList.replaceChildren(
@@ -1417,21 +1791,7 @@ function renderSources(snapshot) {
 }
 
 function renderPresencePreview(snapshot) {
-  const playing = snapshot.playing;
-  const detailsTemplate = playing ? snapshot.playingDetailsTemplate : snapshot.pausedDetailsTemplate;
-  const stateTemplate = playing ? snapshot.playingStateTemplate : snapshot.pausedPresenceText;
-  const fill = (template) =>
-    String(template || "")
-      .replaceAll("{cancion}", snapshot.hasTrack ? snapshot.title : "Canción")
-      .replaceAll("{artista}", snapshot.hasTrack ? snapshot.artist : "Artista")
-      .replaceAll("{album}", snapshot.album || "")
-      .replaceAll("{estado}", playing ? "Reproduciendo" : "En pausa");
-  els.presencePreviewDetails.textContent = snapshot.hasTrack
-    ? fill(detailsTemplate) || "Pon una canción para ver la primera línea."
-    : "Pon una canción para ver la primera línea.";
-  els.presencePreviewState.textContent = snapshot.hasTrack
-    ? fill(stateTemplate) || "La segunda línea aparecerá aquí."
-    : "La segunda línea aparecerá aquí.";
+  renderSettingsPresence(snapshot);
   els.discordHealth.textContent = snapshot.discord || "Comprobando Discord…";
 }
 
@@ -1637,21 +1997,34 @@ function bindUi() {
     }
   });
   els.openSetup.addEventListener("click", () => invoke("open_setup"));
+  document.querySelector("#developer-user-mode").addEventListener("click", () => setUserPreview(true));
   document.querySelector("#developer-refresh").addEventListener("click", () => {
+    state.developerStamp = "";
     if (state.snapshot) renderDeveloper(state.snapshot);
-    showSnackbar("Estado del entorno actualizado.");
+    appendDeveloperLog("Ari, estado del taller actualizado.");
+    showSnackbar("Ari, estado del taller actualizado.");
   });
   els.developerDaemon.addEventListener("click", () => {
     state.developerDaemon = !state.developerDaemon;
     els.developerDaemon.textContent = state.developerDaemon ? "Pausar supervisión" : "Activar supervisión";
     els.developerDaemonStatus.textContent = state.developerDaemon
-      ? "Supervisión activa. Si el puente deja de responder, se reinicia."
-      : "Supervisión pausada. Vigila el puente y lo reinicia si deja de responder.";
+      ? "Ari, /daemon está vigilando el puente local."
+      : "Ari, /daemon está en pausa. Vigila el puente y lo reinicia si deja de responder.";
+    appendDeveloperLog(state.developerDaemon ? "/daemon · vigilancia activa" : "/daemon · vigilancia pausada");
   });
   document.querySelector("#developer-diagnostics").addEventListener("click", () => {
     const snapshot = state.snapshot;
     copyText(
-      [`SunoSync ${APP_VERSION}`, `Puente: ${snapshot?.bridge || ""}`, `Discord: ${snapshot?.discord || ""}`, `Letra: ${snapshot?.lyricsStatus || ""}`, `Navegador: ${snapshot?.browserDiagnosis || ""}`].join("\n"),
+      [
+        `SunoSync ${APP_VERSION}`,
+        `Letra: ${LYRICS_VERSION}`,
+        `Puente: ${snapshot?.bridge || ""}`,
+        `Discord: ${snapshot?.discord || ""}`,
+        `Estado de letra: ${snapshot?.lyricsStatus || ""}`,
+        `Extensión en vivo: ${snapshot?.extensionVersion || ""}`,
+        `Extensión extraída: ${snapshot?.extractedExtensionVersion || ""}`,
+        `Navegador: ${snapshot?.browserDiagnosis || ""}`,
+      ].join("\n"),
       "Diagnóstico copiado",
     );
   });
@@ -1662,6 +2035,51 @@ function bindUi() {
       showSnackbar(String(error || "Discord no respondió."));
     }
   });
+  document.querySelector("#developer-clear-presence").addEventListener("click", async () => {
+    try {
+      const message = await invoke("clear_presence");
+      appendDeveloperLog(`discord · ${message}`);
+      showSnackbar(message);
+    } catch (error) {
+      showSnackbar(String(error || "No se pudo limpiar la presencia."));
+    }
+  });
+  document.querySelector("#developer-copy-presence").addEventListener("click", () => {
+    const snapshot = state.snapshot;
+    if (!snapshot) return;
+    const presence = fillPresenceLines(snapshot);
+    copyText(`${presence.details}\n${presence.state}`, "Presencia copiada");
+  });
+  document.querySelector("#developer-refetch-lyrics").addEventListener("click", async () => {
+    try {
+      const snapshot = await invoke("refetch_lyrics");
+      if (snapshot) applySnapshot(snapshot);
+      appendDeveloperLog("letra · pedida otra vez");
+      showSnackbar("Ari, volví a pedir la letra de esta canción.");
+    } catch (error) {
+      showSnackbar(String(error || "No se pudo pedir la letra otra vez."));
+    }
+  });
+  document.querySelector("#developer-lyrics-earlier").addEventListener("click", async () => {
+    const snapshot = await invoke("nudge_lyrics", { deltaMs: 250 });
+    if (snapshot) applySnapshot(snapshot);
+  });
+  document.querySelector("#developer-lyrics-later").addEventListener("click", async () => {
+    const snapshot = await invoke("nudge_lyrics", { deltaMs: -250 });
+    if (snapshot) applySnapshot(snapshot);
+  });
+  document.querySelector("#developer-reextract").addEventListener("click", async () => {
+    try {
+      const version = await invoke("reextract_extension");
+      appendDeveloperLog(`extensión · extraída ${version}`);
+      showSnackbar(`Ari, volví a extraer la extensión ${version}. Recárgala en el navegador.`);
+      state.developerStamp = "";
+      if (state.snapshot) renderDeveloper(state.snapshot);
+    } catch (error) {
+      showSnackbar(String(error || "No se pudo extraer la extensión."));
+    }
+  });
+  document.querySelector("#developer-browser-extensions").addEventListener("click", () => invoke("open_browser_extensions"));
   document.querySelector("#developer-bridge").addEventListener("click", () => invoke("restart_bridge"));
   document.querySelector("#developer-extension").addEventListener("click", () => invoke("open_extension_folder"));
   document.querySelector("#developer-manifest").addEventListener("click", async () => {
@@ -1674,10 +2092,16 @@ function bindUi() {
   document.querySelector("#developer-config").addEventListener("click", () => invoke("open_local_config"));
   document.querySelector("#developer-updates").addEventListener("click", () => invoke("open_updates_cache"));
   document.querySelector("#developer-environment").addEventListener("click", () => {
-    copyText(`SunoSync ${APP_VERSION}\nWindows\nPuente: ${state.snapshot?.bridge || ""}\nExtensión: ${state.snapshot?.extensionVersion || ""}`, "Entorno copiado");
+    copyText(
+      `SunoSync ${APP_VERSION}\nLetra ${LYRICS_VERSION}\nWindows\nPuente: ${state.snapshot?.bridge || ""}\nExtensión en vivo: ${state.snapshot?.extensionVersion || ""}\nExtensión extraída: ${state.snapshot?.extractedExtensionVersion || ""}`,
+      "Entorno copiado",
+    );
   });
   document.querySelector("#developer-version").addEventListener("click", () => {
-    copyText(`SunoSync ${APP_VERSION} · extensión ${state.snapshot?.extensionVersion || ""}`, "Versión copiada");
+    copyText(
+      `SunoSync ${APP_VERSION} · letra ${LYRICS_VERSION} · extensión ${state.snapshot?.extensionVersion || ""} · extraída ${state.snapshot?.extractedExtensionVersion || ""}`,
+      "Versiones copiadas",
+    );
   });
   document.querySelector("#developer-repo").addEventListener("click", () => invoke("open_external", { url: "https://github.com/aariidev/DSsunoSync" }));
   document.querySelector("#developer-changelogs").addEventListener("click", () => invoke("open_external", { url: "https://github.com/aariidev/DSsunoSync/releases" }));
@@ -1768,8 +2192,61 @@ function bindUi() {
     renderHistory();
   });
   els.settingEnabled.addEventListener("change", () => savePatch({ enabled: els.settingEnabled.checked }));
-  els.settingSecond.addEventListener("change", () => savePatch({ discordSecondButton: els.settingSecond.checked }));
-  els.settingPrivate.addEventListener("change", () => savePatch({ privateMode: els.settingPrivate.checked }));
+  els.settingSecond.addEventListener("change", () => {
+    savePatch({ discordSecondButton: els.settingSecond.checked });
+    if (state.snapshot) renderSettingsPresence(state.snapshot);
+  });
+  for (const field of [
+    els.tplPlayDetails,
+    els.tplPlayState,
+    els.tplPauseDetails,
+    els.tplPauseState,
+    els.tplPrivateDetails,
+    els.tplPrivateState,
+    els.discordActivityName,
+    els.discordHoverTemplate,
+    els.discordButtonLabel,
+    els.discordSecondButtonLabel,
+  ]) {
+    field?.addEventListener("input", () => {
+      if (state.snapshot) renderSettingsPresence(state.snapshot);
+    });
+  }
+  els.settingDiscordCover?.addEventListener("change", () => {
+    savePatch({ discordShowCover: els.settingDiscordCover.checked });
+    if (state.snapshot) renderSettingsPresence(state.snapshot);
+  });
+  els.settingDiscordTimer?.addEventListener("change", () => {
+    savePatch({ discordShowTimer: els.settingDiscordTimer.checked });
+    if (state.snapshot) renderSettingsPresence(state.snapshot);
+  });
+  els.settingDiscordFirstButton?.addEventListener("change", () => {
+    savePatch({ discordFirstButton: els.settingDiscordFirstButton.checked });
+    if (state.snapshot) renderSettingsPresence(state.snapshot);
+  });
+  els.presencePresets?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-preset]");
+    if (!button) return;
+    const preset = button.dataset.preset;
+    if (preset === "song-artist") {
+      els.tplPlayDetails.value = "{cancion}";
+      els.tplPlayState.value = "{artista}";
+    } else if (preset === "artist") {
+      els.tplPlayDetails.value = "{artista}";
+      els.tplPlayState.value = "{cancion}";
+    } else if (preset === "lyric") {
+      els.tplPlayDetails.value = "{cancion}";
+      els.tplPlayState.value = "{linea}";
+    } else if (preset === "paused") {
+      els.tplPauseDetails.value = "{cancion}";
+      els.tplPauseState.value = "En pausa · {artista}";
+    }
+    if (state.snapshot) renderSettingsPresence(state.snapshot);
+  });
+  els.settingPrivate.addEventListener("change", () => {
+    savePatch({ privateMode: els.settingPrivate.checked });
+    if (state.snapshot) renderSettingsPresence(state.snapshot);
+  });
   els.settingNotice.addEventListener("change", () => savePatch({ notifyOnTrackChanges: els.settingNotice.checked }));
   els.settingMini.addEventListener("change", () => invoke("toggle_mini"));
   for (const button of els.shapeRow.querySelectorAll("[data-shape]")) {
@@ -1781,6 +2258,15 @@ function bindUi() {
       playingStateTemplate: els.tplPlayState.value,
       pausedDetailsTemplate: els.tplPauseDetails.value,
       pausedPresenceText: els.tplPauseState.value,
+      privateDetailsTemplate: els.tplPrivateDetails.value,
+      privateStateTemplate: els.tplPrivateState.value,
+      discordActivityName: els.discordActivityName.value,
+      discordHoverTemplate: els.discordHoverTemplate.value,
+      discordButtonLabel: els.discordButtonLabel.value,
+      discordSecondButtonLabel: els.discordSecondButtonLabel.value,
+      discordShowCover: els.settingDiscordCover.checked,
+      discordShowTimer: els.settingDiscordTimer.checked,
+      discordFirstButton: els.settingDiscordFirstButton.checked,
     }),
   );
   els.openFullscreen.addEventListener("click", () => setFullscreen(true));
@@ -2005,6 +2491,10 @@ function bindUi() {
     } else if (key === "g") {
       event.preventDefault();
       invoke("toggle_float");
+    } else if (key === "u") {
+      event.preventDefault();
+      if (!developerSession()) return;
+      setUserPreview(privateMenuAllowed());
     }
   });
 }
@@ -2090,7 +2580,19 @@ renderThemes();
 applyTheme("rose");
 window.setInterval(() => {
   if (!state.developerDaemon || !state.snapshot?.developerAuthorized) return;
-  if (!String(state.snapshot.bridge || "").includes("activo")) invoke("restart_bridge");
+  const ready = String(state.snapshot.bridge || "").includes("activo");
+  if (ready) {
+    appendDeveloperLog("/daemon · puente activo");
+    if (els.developerDaemonStatus) {
+      els.developerDaemonStatus.textContent = "Ari, /daemon está vigilando el puente local.";
+    }
+    return;
+  }
+  appendDeveloperLog("/daemon · el puente no responde, reiniciando");
+  if (els.developerDaemonStatus) {
+    els.developerDaemonStatus.textContent = "Ari, /daemon no vio el puente y lo está reiniciando.";
+  }
+  invoke("restart_bridge");
 }, 15000);
 bindUi();
 connectLive().then(() => playStartup());

@@ -15,7 +15,9 @@ function invoke(command, args) {
 let currentTheme = "";
 
 function applySnapshot(snapshot) {
-  const theme = snapshot.theme || "rose";
+  const theme = snapshot.theme === "corsair-rgb" && (!snapshot.developerAuthorized || snapshot.userPreview)
+    ? "rose"
+    : snapshot.theme || "rose";
   if (theme !== currentTheme) {
     currentTheme = theme;
     applyThemeVars(els.app, theme);
