@@ -4,7 +4,7 @@ import { convertText, createCodeTemplate, describeText, drawQr, makeCodeIdentifi
 import { isRgbTheme, startRgbCycle, stopRgbCycle } from "./rgb.js";
 import { iconMarkup, paintIcons } from "./icons.js";
 
-const APP_VERSION = "1.5.1";
+const APP_VERSION = "1.5.2";
 const VIEWS = ["home", "player", "history", "notices", "themes", "status", "more", "projects", "tools", "developer", "settings"];
 
 const COMMANDS = [
@@ -50,6 +50,7 @@ const state = {
   statsStamp: "",
   projectsStamp: "",
   lastCoverUrl: "",
+  lastTintKey: "",
   lastTrackKey: "",
   fullscreen: false,
   onboardStep: 0,
@@ -416,7 +417,9 @@ function escapeHtml(value) {
   return String(value)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
+    .replaceAll(">", "&gt;")
+    .replaceAll("\"", "&quot;")
+    .replaceAll("'", "&#39;");
 }
 
 function currentLyricText() {
@@ -907,9 +910,11 @@ function applySnapshot(snapshot) {
   els.trafficLabel.textContent = snapshot.hasTrack ? (snapshot.playing ? "Reproduciendo" : "En pausa") : "En espera";
   els.playbackState.textContent = snapshot.hasTrack ? (snapshot.playing ? "Reproduciendo" : "En pausa") : "En espera";
   els.playbackState.classList.toggle("is-waiting", !snapshot.hasTrack || !snapshot.playing);
-  els.liveLabel.textContent = snapshot.isSample
-    ? (snapshot.playing ? "Sample" : "Sample en pausa")
-    : (snapshot.playing ? "Letra en vivo" : "Letra en pausa");
+  els.liveLabel.textContent = !snapshot.hasTrack
+    ? "Letra en espera"
+    : snapshot.isSample
+      ? (snapshot.playing ? "Sample" : "Sample en pausa")
+      : (snapshot.playing ? "Letra en vivo" : "Letra en pausa");
   els.lyricsSource.textContent = snapshot.lyricsStatus || "";
   const bridgeReady = String(snapshot.bridge || "").includes("activo");
   els.statusLabel.textContent = bridgeReady ? "Puente operativo" : "Puente en espera";
@@ -943,11 +948,15 @@ function applySnapshot(snapshot) {
     els.cover.src = snapshot.coverUrl;
     document.querySelector(".ambient-cover").style.backgroundImage = `url("${snapshot.coverUrl}")`;
     els.fullscreen.style.backgroundImage = `linear-gradient(180deg, rgba(8, 7, 12, 0.84), rgba(8, 7, 12, 0.94)), url("${snapshot.coverUrl}")`;
+    const tintKey = `${snapshot.coverUrl}|${snapshot.coverTintEnabled}|${snapshot.theme}`;
     if (snapshot.coverUrl !== state.lastCoverUrl) {
       state.lastCoverUrl = snapshot.coverUrl;
       els.cover.classList.remove("is-fresh");
       void els.cover.offsetWidth;
       if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) els.cover.classList.add("is-fresh");
+    }
+    if (tintKey !== state.lastTintKey) {
+      state.lastTintKey = tintKey;
       if (snapshot.coverTintEnabled && !isRgbTheme(snapshot.theme)) tintFromCover(snapshot.coverUrl);
       else if (!isRgbTheme(snapshot.theme || state.theme)) applyThemeVars(els.app, snapshot.theme || state.theme);
     }
@@ -985,7 +994,7 @@ function renderNotices(snapshot) {
   if (stamp === state.noticesStamp) return;
   state.noticesStamp = stamp;
   els.noticesEmpty.hidden = items.length > 0;
-  els.muteNotices.textContent = snapshot.noticesMuted ? "Avisos silenciados" : "Silenciar 30 min";
+  setButtonLabel(els.muteNotices, snapshot.noticesMuted ? "Avisos silenciados" : "Silenciar 30 min");
   els.noticesList.replaceChildren(
     ...items.map((item) => {
       const row = document.createElement("li");
@@ -1413,6 +1422,8 @@ function bindUi() {
     try {
       const message = await invoke("postpone_update", { version: els.postponeUpdate.dataset.version || null });
       els.updateStatus.textContent = message || "Actualización pospuesta.";
+      els.installUpdate.hidden = true;
+      els.postponeUpdate.hidden = true;
       showSnackbar(message || "Actualización pospuesta");
     } catch (error) {
       showSnackbar(String(error || "No se pudo posponer la actualización."));

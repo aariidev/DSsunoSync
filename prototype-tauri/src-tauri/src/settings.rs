@@ -338,6 +338,11 @@ fn merge_known_fields(store: &mut SettingsStore) {
     );
     insert(
         &mut store.document,
+        "StartWithWindows",
+        Value::Bool(values.start_with_windows),
+    );
+    insert(
+        &mut store.document,
         "CompactMode",
         Value::Bool(values.compact_mode),
     );

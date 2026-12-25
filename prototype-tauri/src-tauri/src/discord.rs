@@ -117,15 +117,29 @@ impl DiscordClient {
             .pipe
             .as_mut()
             .ok_or_else(|| "Discord no está conectado.".to_string())?;
-        write_frame(pipe, 1, payload.to_string().as_bytes())
-            .await
-            .map_err(|error| error.to_string())?;
-        let response = timeout(Duration::from_secs(5), read_until_nonce(pipe, &nonce))
-            .await
-            .map_err(|_| "Discord no confirmó la presencia.".to_string())?
-            .map_err(|error| error.to_string())?;
+        let write_result = write_frame(pipe, 1, payload.to_string().as_bytes()).await;
+        if let Err(error) = write_result {
+            self.pipe = None;
+            self.client_id.clear();
+            return Err(error.to_string());
+        }
+        let response = timeout(Duration::from_secs(5), read_until_nonce(pipe, &nonce)).await;
+        let response = match response {
+            Ok(Ok(response)) => response,
+            Ok(Err(error)) => {
+                self.pipe = None;
+                self.client_id.clear();
+                return Err(error.to_string());
+            }
+            Err(_) => {
+                self.pipe = None;
+                self.client_id.clear();
+                return Err("Discord no confirmó la presencia.".into());
+            }
+        };
         if response.get("evt").and_then(Value::as_str) == Some("ERROR") {
             self.pipe = None;
+            self.client_id.clear();
             return Err("Discord rechazó la presencia.".into());
         }
         Ok(())

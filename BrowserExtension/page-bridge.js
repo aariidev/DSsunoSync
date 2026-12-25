@@ -385,7 +385,8 @@
       const pageTitle = clean(document.querySelector('meta[property="og:title"]')?.content)
         || clean(document.title.replace(/\s*[|·-]\s*Suno.*$/i, ""));
       const rawTitle = clean(session.metadata?.title) || domTitle || pageTitle;
-      const titleLooksGeneric = !rawTitle || /^(suno|suno ai|create|home|discover|library|studio)$/i.test(rawTitle);
+      const bareTitle = rawTitle.replace(/\s*[|·-]\s*Suno.*$/i, "").trim();
+      const titleLooksGeneric = !bareTitle || /^(suno|suno ai|create|home|discover|library|studio|canción desconocida|esperando una canción)$/i.test(bareTitle);
 
       const artistSelectors = [
         '[data-testid*="artist"]', '[data-testid*="creator"]',
@@ -427,7 +428,7 @@
 
     const meta = cachedMetadata;
     const trackTitle = hasTrack && !meta.titleLooksGeneric
-      ? meta.rawTitle
+      ? meta.rawTitle.replace(/\s*[|·-]\s*Suno.*$/i, "").trim() || meta.rawTitle
       : (hasTrack ? "Canción desconocida" : "Esperando una canción");
     const duration = Number(activeMedia?.duration);
     const position = Number(activeMedia?.currentTime);
@@ -446,7 +447,7 @@
       pageUrl: meta.songUrl,
       audioId: hasTrack ? meta.audioId : "",
       taskId: hasTrack ? meta.taskId : "",
-      durationSeconds: Number.isFinite(duration) && duration > 0 ? Math.floor(duration) : 0,
+      durationSeconds: Number.isFinite(duration) && duration > 0 ? Math.ceil(duration) : 0,
       positionSeconds: Number.isFinite(position) && position > 0 ? position : 0,
       capturedAtUnixMs,
       isPlaying: hasTrack && (playingMedia.length > 0 || session.state === "playing"),

@@ -191,7 +191,10 @@ fn safe_https(value: Option<&str>, max: usize) -> Option<String> {
         return None;
     }
     let uri = url_parts(value)?;
-    if uri.0 == "https" && !uri.1.contains('@') {
+    if uri.0 == "https"
+        && !uri.1.contains('@')
+        && !value.contains(['"', '\'', ' ', '<', '>', '\n', '\r'])
+    {
         Some(value.to_string())
     } else {
         None

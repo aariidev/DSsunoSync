@@ -87,7 +87,15 @@ html, body.mini-body {
   grid-template-columns: 1fr;
   padding: 10px;
 }
-.mini-app[data-shape="cover"] .mini-copy { display: none; }
+.mini-app[data-shape="cover"] .mini-copy { display: contents; }
+.mini-app[data-shape="cover"] .mini-title,
+.mini-app[data-shape="cover"] .mini-artist,
+.mini-app[data-shape="cover"] .mini-lyric,
+.mini-app[data-shape="cover"] .mini-progress,
+.mini-app[data-shape="cover"] .mini-actions,
+.mini-app[data-shape="cover"] .mini-kicker { display: none; }
+.mini-app[data-shape="cover"] .mini-top { position: absolute; top: 8px; right: 8px; z-index: 2; }
+.mini-app[data-shape="cover"] .mini-card { position: relative; }
 .mini-app[data-shape="cover"] .mini-cover {
   width: 100%;
   height: 100%;

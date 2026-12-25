@@ -359,14 +359,33 @@ pub fn launch_uninstall() -> Result<(), String> {
     Ok(())
 }
 
-pub fn launch_update_installer(path: &Path) -> Result<(), String> {
+pub fn launch_update_installer_after_exit(path: &Path) -> Result<(), String> {
     if !path.is_file() {
         return Err("No está el instalador descargado.".into());
     }
-    Command::new(path)
-        .arg("--after-update")
-        .spawn()
-        .map_err(|error| error.to_string())?;
+    relaunch_after_exit(&[
+        path.display().to_string(),
+        "--after-update".into(),
+    ])
+}
+
+pub fn relaunch_after_exit(args: &[String]) -> Result<(), String> {
+    let exe = args
+        .first()
+        .filter(|value| !value.trim().is_empty())
+        .cloned()
+        .ok_or_else(|| "No está el instalador.".to_string())?;
+    let mut command_line = format!(
+        "ping 127.0.0.1 -n 3 >nul & start \"\" \"{}\"",
+        exe.replace('"', "")
+    );
+    for arg in args.iter().skip(1) {
+        command_line.push_str(&format!(" \"{}\"", arg.replace('"', "")));
+    }
+    let mut command = hidden_command("cmd");
+    command.args(["/C", &command_line]);
+    detach_command(&mut command);
+    command.spawn().map_err(|error| error.to_string())?;
     Ok(())
 }
 

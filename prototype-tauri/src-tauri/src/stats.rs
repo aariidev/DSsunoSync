@@ -54,10 +54,11 @@ pub struct DayActivityView {
     pub bar_height: i32,
 }
 
-#[derive(Default)]
 pub struct ListeningStats {
     events: Vec<ListenEvent>,
     open: Option<ListenEvent>,
+    last_tick: Option<std::time::Instant>,
+    carry_ms: u32,
 }
 
 impl ListeningStats {
@@ -70,11 +71,18 @@ impl ListeningStats {
             .into_iter()
             .take(MAX_EVENTS)
             .collect();
-        Self { events, open: None }
+        Self {
+            events,
+            open: None,
+            last_tick: None,
+            carry_ms: 0,
+        }
     }
 
     pub fn begin(&mut self, track: &TrackInfo) {
         self.close_open();
+        self.last_tick = None;
+        self.carry_ms = 0;
         if !track.has_track {
             return;
         }
@@ -89,13 +97,20 @@ impl ListeningStats {
         });
     }
 
-    pub fn tick(&mut self, playing: bool, elapsed_seconds: f64) {
-        if let Some(open) = self.open.as_mut() {
-            if playing {
-                open.listened_seconds = open
-                    .listened_seconds
-                    .max(elapsed_seconds.max(0.0).round() as i32);
+    pub fn tick(&mut self, playing: bool, _elapsed_seconds: f64) {
+        let now = std::time::Instant::now();
+        if playing {
+            if let (Some(open), Some(previous)) = (self.open.as_mut(), self.last_tick) {
+                let delta = now.saturating_duration_since(previous).as_millis() as u32;
+                if delta > 0 && delta < 8_000 {
+                    self.carry_ms = self.carry_ms.saturating_add(delta);
+                    open.listened_seconds += (self.carry_ms / 1000) as i32;
+                    self.carry_ms %= 1000;
+                }
             }
+            self.last_tick = Some(now);
+        } else {
+            self.last_tick = None;
         }
     }
 

@@ -53,6 +53,27 @@ impl SongHistoryItem {
     }
 }
 
+fn generic_title(title: &str) -> bool {
+    let bare = title
+        .split(['|', '·'])
+        .next()
+        .unwrap_or(title)
+        .trim()
+        .to_ascii_lowercase();
+    matches!(
+        bare.as_str(),
+        "" | "suno"
+            | "suno ai"
+            | "create"
+            | "home"
+            | "discover"
+            | "library"
+            | "studio"
+            | "canción desconocida"
+            | "esperando una canción"
+    )
+}
+
 fn specific_page(page_url: Option<&str>) -> Option<String> {
     let page = page_url?.trim().trim_end_matches('/');
     if page.is_empty()
@@ -110,14 +131,16 @@ pub fn load_history() -> Vec<SongHistoryItem> {
     let Ok(text) = fs::read_to_string(history_path()) else {
         return Vec::new();
     };
-    let mut items = serde_json::from_str::<Vec<SongHistoryItem>>(&text)
-        .unwrap_or_default()
+    let loaded = serde_json::from_str::<Vec<SongHistoryItem>>(&text).unwrap_or_default();
+    let loaded_len = loaded.len();
+    let mut items = loaded
         .into_iter()
+        .filter(|item| !generic_title(&item.title))
         .take(MAX_HISTORY)
         .collect::<Vec<_>>();
     let before = items.len();
     collapse_history(&mut items);
-    if items.len() != before {
+    if items.len() != before || before != loaded_len.min(MAX_HISTORY) {
         save_history(&items);
     }
     items
@@ -134,7 +157,7 @@ pub fn save_history(items: &[SongHistoryItem]) {
 }
 
 pub fn remember_song(items: &mut Vec<SongHistoryItem>, track: &TrackInfo) -> bool {
-    if !track.has_track {
+    if !track.has_track || generic_title(&track.title) {
         return false;
     }
     if items

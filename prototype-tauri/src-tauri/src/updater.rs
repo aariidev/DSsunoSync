@@ -335,7 +335,7 @@ fn client() -> Result<reqwest::Client, String> {
         .user_agent(USER_AGENT)
         .redirect(reqwest::redirect::Policy::limited(5))
         .connect_timeout(std::time::Duration::from_secs(6))
-        .timeout(std::time::Duration::from_secs(30))
+        .timeout(std::time::Duration::from_secs(180))
         .build()
         .map_err(|error| error.to_string())
 }
