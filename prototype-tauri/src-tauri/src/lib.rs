@@ -431,10 +431,20 @@ fn open_url(url: &str) -> Result<(), String> {
 }
 
 fn launch_url(url: &str) -> Result<(), String> {
-    install::hidden_command("cmd")
-        .args(["/C", "start", "", url])
-        .spawn()
-        .map_err(|error| error.to_string())?;
+    #[cfg(windows)]
+    {
+        install::hidden_command("cmd")
+            .args(["/C", "start", "", url])
+            .spawn()
+            .map_err(|error| error.to_string())?;
+    }
+    #[cfg(not(windows))]
+    {
+        install::hidden_command("xdg-open")
+            .arg(url)
+            .spawn()
+            .map_err(|error| error.to_string())?;
+    }
     Ok(())
 }
 
@@ -1383,17 +1393,36 @@ fn open_extension_folder(engine: tauri::State<Arc<Mutex<Engine>>>) -> Result<(),
 
 #[tauri::command]
 fn open_browser_extensions() -> Result<(), String> {
-    for url in [
-        "brave://extensions",
-        "chrome://extensions",
-        "edge://extensions",
-    ] {
-        if install::hidden_command("cmd")
-            .args(["/C", "start", "", url])
-            .spawn()
-            .is_ok()
-        {
-            return Ok(());
+    #[cfg(windows)]
+    {
+        for url in [
+            "brave://extensions",
+            "chrome://extensions",
+            "edge://extensions",
+        ] {
+            if install::hidden_command("cmd")
+                .args(["/C", "start", "", url])
+                .spawn()
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        for (program, url) in [
+            ("brave-browser", "brave://extensions"),
+            ("brave", "brave://extensions"),
+            ("google-chrome", "chrome://extensions"),
+            ("google-chrome-stable", "chrome://extensions"),
+            ("microsoft-edge", "edge://extensions"),
+            ("chromium", "chrome://extensions"),
+            ("chromium-browser", "chrome://extensions"),
+        ] {
+            if install::hidden_command(program).arg(url).spawn().is_ok() {
+                return Ok(());
+            }
         }
     }
     Err("No se pudo abrir la página de extensiones.".into())
@@ -1546,7 +1575,7 @@ fn extension_version_notice(extension_version: &str, require_version: bool) -> O
             "No se pudo leer la versión de la extensión. Recárgala desde la página de extensiones del navegador.".into(),
         );
     };
-    let app = parse_version(extension::APP_VERSION).unwrap_or((1, 5, 6));
+    let app = parse_version(extension::APP_VERSION).unwrap_or((1, 5, 7));
     if extension == app {
         return None;
     }
@@ -1695,10 +1724,24 @@ fn browser_diagnosis(engine: &Engine) -> String {
 
 fn open_folder(path: PathBuf) -> Result<(), String> {
     std::fs::create_dir_all(&path).map_err(|error| error.to_string())?;
-    std::process::Command::new("explorer.exe")
-        .arg(path)
-        .spawn()
-        .map_err(|error| error.to_string())?;
+    open_path(&path)
+}
+
+fn open_path(path: &std::path::Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg(path)
+            .spawn()
+            .map_err(|error| error.to_string())?;
+    }
+    #[cfg(not(windows))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(path)
+            .spawn()
+            .map_err(|error| error.to_string())?;
+    }
     Ok(())
 }
 
@@ -1795,11 +1838,7 @@ fn open_extension_manifest(engine: tauri::State<Arc<Mutex<Engine>>>) -> Result<(
     if !path.is_file() {
         return Err("El manifiesto de la extensión aún no está extraído.".into());
     }
-    std::process::Command::new("explorer.exe")
-        .arg(path)
-        .spawn()
-        .map_err(|error| error.to_string())?;
-    Ok(())
+    open_path(&path)
 }
 
 #[tauri::command]

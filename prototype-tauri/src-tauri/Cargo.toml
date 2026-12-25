@@ -1,6 +1,6 @@
 [package]
 name = "SunoSync"
-version = "1.5.6"
+version = "1.5.7"
 description = "SunoSync by aarideev"
 authors = ["aarideev"]
 edition = "2024"
@@ -24,6 +24,9 @@ tauri-plugin-single-instance = "2"
 qrcode = { version = "0.14", default-features = false }
 tauri-plugin-global-shortcut = "2.4.1"
 tauri-plugin-notification = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [profile.release]
 codegen-units = 1

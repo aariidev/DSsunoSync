@@ -3,13 +3,22 @@ use crate::track::TrackInfo;
 use serde_json::{Value, json};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    net::windows::named_pipe::{ClientOptions, NamedPipeClient},
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     time::{Duration, timeout},
 };
 
+#[cfg(windows)]
+use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient};
+#[cfg(unix)]
+use tokio::net::UnixStream;
+
+#[cfg(windows)]
+type IpcStream = NamedPipeClient;
+#[cfg(unix)]
+type IpcStream = UnixStream;
+
 pub struct DiscordClient {
-    pipe: Option<NamedPipeClient>,
+    pipe: Option<IpcStream>,
     client_id: String,
     user_id: String,
 }
@@ -87,8 +96,7 @@ impl DiscordClient {
         self.pipe = None;
         let mut last_error = "Discord de escritorio no está abierto.".to_string();
         for index in 0..10 {
-            let path = format!(r"\\.\pipe\discord-ipc-{index}");
-            let Ok(mut pipe) = ClientOptions::new().open(&path) else {
+            let Ok(mut pipe) = open_ipc(index).await else {
                 continue;
             };
             match handshake(&mut pipe, app_id).await {
@@ -304,7 +312,42 @@ fn valid_app_id(value: &str) -> bool {
     (17..=20).contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-async fn handshake(pipe: &mut NamedPipeClient, app_id: &str) -> Result<String, String> {
+#[cfg(windows)]
+async fn open_ipc(index: u32) -> std::io::Result<IpcStream> {
+    let path = format!(r"\\.\pipe\discord-ipc-{index}");
+    ClientOptions::new().open(&path)
+}
+
+#[cfg(unix)]
+async fn open_ipc(index: u32) -> std::io::Result<IpcStream> {
+    let mut last_error = std::io::Error::new(std::io::ErrorKind::NotFound, "discord ipc");
+    for path in unix_ipc_paths(index) {
+        match UnixStream::connect(&path).await {
+            Ok(stream) => return Ok(stream),
+            Err(error) => last_error = error,
+        }
+    }
+    Err(last_error)
+}
+
+#[cfg(unix)]
+fn unix_ipc_paths(index: u32) -> Vec<std::path::PathBuf> {
+    let name = format!("discord-ipc-{index}");
+    let mut paths = Vec::new();
+    if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") {
+        let runtime = std::path::PathBuf::from(runtime);
+        paths.push(runtime.join(&name));
+        paths.push(runtime.join("app/com.discordapp.Discord").join(&name));
+        paths.push(runtime.join("snap.discord").join(&name));
+    }
+    paths.push(std::path::PathBuf::from("/tmp").join(name));
+    paths
+}
+
+async fn handshake<T>(pipe: &mut T, app_id: &str) -> Result<String, String>
+where
+    T: AsyncRead + AsyncWrite + Unpin,
+{
     let payload = json!({ "v": 1, "client_id": app_id }).to_string();
     write_frame(pipe, 0, payload.as_bytes())
         .await
@@ -316,7 +359,10 @@ async fn handshake(pipe: &mut NamedPipeClient, app_id: &str) -> Result<String, S
     ready.ok_or_else(|| "Discord rechazó el handshake.".into())
 }
 
-async fn wait_ready(pipe: &mut NamedPipeClient) -> std::io::Result<Option<String>> {
+async fn wait_ready<T>(pipe: &mut T) -> std::io::Result<Option<String>>
+where
+    T: AsyncRead + AsyncWrite + Unpin,
+{
     loop {
         let (opcode, payload) = read_frame(pipe).await?;
         if opcode == 3 {
@@ -345,7 +391,10 @@ async fn wait_ready(pipe: &mut NamedPipeClient) -> std::io::Result<Option<String
     }
 }
 
-async fn read_until_nonce(pipe: &mut NamedPipeClient, nonce: &str) -> std::io::Result<Value> {
+async fn read_until_nonce<T>(pipe: &mut T, nonce: &str) -> std::io::Result<Value>
+where
+    T: AsyncRead + AsyncWrite + Unpin,
+{
     loop {
         let (opcode, payload) = read_frame(pipe).await?;
         if opcode == 3 {
@@ -362,11 +411,10 @@ async fn read_until_nonce(pipe: &mut NamedPipeClient, nonce: &str) -> std::io::R
     }
 }
 
-async fn write_frame(
-    pipe: &mut NamedPipeClient,
-    opcode: i32,
-    payload: &[u8],
-) -> std::io::Result<()> {
+async fn write_frame<T>(pipe: &mut T, opcode: i32, payload: &[u8]) -> std::io::Result<()>
+where
+    T: AsyncWrite + Unpin,
+{
     let mut header = [0u8; 8];
     header[..4].copy_from_slice(&opcode.to_le_bytes());
     header[4..].copy_from_slice(&(payload.len() as i32).to_le_bytes());
@@ -375,7 +423,10 @@ async fn write_frame(
     pipe.flush().await
 }
 
-async fn read_frame(pipe: &mut NamedPipeClient) -> std::io::Result<(i32, Vec<u8>)> {
+async fn read_frame<T>(pipe: &mut T) -> std::io::Result<(i32, Vec<u8>)>
+where
+    T: AsyncRead + Unpin,
+{
     let mut header = [0u8; 8];
     pipe.read_exact(&mut header).await?;
     let opcode = i32::from_le_bytes(header[..4].try_into().unwrap());

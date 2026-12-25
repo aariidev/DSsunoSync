@@ -81,22 +81,8 @@ pub async fn download_latest(mut report: impl FnMut(UpdateLog)) -> Result<Update
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    let setup_name = format!("ArideevSunoPresence-Setup-x64-{version}.exe");
-    let rust_name = format!("SunoSync-Setup-x64-{version}.exe");
-    let setup_asset = find_asset(&assets, &setup_name)
-        .or_else(|| find_asset(&assets, &rust_name))
-        .or_else(|| {
-            assets.iter().find(|asset| {
-                asset
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .is_some_and(|name| {
-                        name.ends_with(".exe")
-                            && (name.starts_with("ArideevSunoPresence-Setup")
-                                || name.starts_with("SunoSync-Setup"))
-                    })
-            })
-        });
+    let setup_name = update_asset_name(&version);
+    let setup_asset = find_asset(&assets, &setup_name).or_else(|| find_platform_asset(&assets));
 
     let Some(asset) = setup_asset else {
         return Err("La publicación no trae el instalador de SunoSync.".into());
@@ -218,7 +204,7 @@ async fn latest_release_from_feed() -> Result<Value, String> {
     if version.is_empty() {
         return Err("No se pudo leer la última versión publicada.".into());
     }
-    let setup = format!("ArideevSunoPresence-Setup-x64-{version}.exe");
+    let setup = update_asset_name(version);
     let download =
         format!("https://github.com/aariidev/DSsunoSync/releases/download/v{version}/{setup}");
     Ok(serde_json::json!({
@@ -318,6 +304,52 @@ fn file_sha256(path: &PathBuf) -> Result<String, String> {
     let bytes = fs::read(path).map_err(|error| error.to_string())?;
     let digest = Sha256::digest(bytes);
     Ok(digest.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn update_asset_name(version: &str) -> String {
+    #[cfg(windows)]
+    {
+        format!("ArideevSunoPresence-Setup-x64-{version}.exe")
+    }
+    #[cfg(not(windows))]
+    {
+        format!("SunoSync-{version}-x86_64.AppImage")
+    }
+}
+
+fn find_platform_asset(assets: &[Value]) -> Option<&Value> {
+    #[cfg(windows)]
+    {
+        assets.iter().find(|asset| {
+            asset
+                .get("name")
+                .and_then(Value::as_str)
+                .is_some_and(|name| {
+                    name.ends_with(".exe")
+                        && (name.starts_with("ArideevSunoPresence-Setup")
+                            || name.starts_with("SunoSync-Setup"))
+                })
+        })
+    }
+    #[cfg(not(windows))]
+    {
+        assets
+            .iter()
+            .find(|asset| asset_name_ends_with(asset, ".appimage"))
+            .or_else(|| {
+                assets
+                    .iter()
+                    .find(|asset| asset_name_ends_with(asset, ".deb"))
+            })
+    }
+}
+
+#[cfg(not(windows))]
+fn asset_name_ends_with(asset: &Value, suffix: &str) -> bool {
+    asset
+        .get("name")
+        .and_then(Value::as_str)
+        .is_some_and(|name| name.to_ascii_lowercase().ends_with(suffix))
 }
 
 fn find_asset<'a>(assets: &'a [Value], name: &str) -> Option<&'a Value> {

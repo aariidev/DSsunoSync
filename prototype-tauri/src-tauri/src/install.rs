@@ -7,7 +7,10 @@ use std::{
     time::Duration,
 };
 
+#[cfg(windows)]
 const APP_EXE: &str = "SunoSync.exe";
+#[cfg(not(windows))]
+const APP_EXE: &str = "SunoSync";
 const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\SunoSync";
 const APP_VERSION: &str = crate::version::APP_VERSION;
 const SETUP_LOG: &str = "setup.log";
@@ -70,11 +73,18 @@ pub fn finish_pending_uninstall() -> bool {
 }
 
 pub fn launch_mode() -> &'static str {
+    #[cfg(not(windows))]
+    {
+        return "app";
+    }
+    #[cfg(windows)]
+    {
     let args = env::args().collect::<Vec<_>>();
     if let Some(mode) = mode_from_args(&args) {
         return mode;
     }
     if is_setup_binary() { "setup" } else { "app" }
+    }
 }
 
 pub fn mode_from_args(args: &[String]) -> Option<&'static str> {
@@ -126,8 +136,15 @@ pub fn window_title(mode: &str) -> &'static str {
 }
 
 pub fn install_dir() -> PathBuf {
-    let local = env::var_os("LOCALAPPDATA").unwrap_or_default();
-    PathBuf::from(local).join("Programs").join("SunoSync")
+    #[cfg(windows)]
+    {
+        let local = env::var_os("LOCALAPPDATA").unwrap_or_default();
+        PathBuf::from(local).join("Programs").join("SunoSync")
+    }
+    #[cfg(not(windows))]
+    {
+        crate::settings::local_data_dir().join("SunoSync")
+    }
 }
 
 pub fn installed_exe() -> PathBuf {
@@ -362,12 +379,79 @@ pub fn launch_update_installer_after_exit(path: &Path) -> Result<(), String> {
     if !path.is_file() {
         return Err("No está el instalador descargado.".into());
     }
-    // Same handoff SunoSync 1.4.8 used: ShellExecute the downloaded installer
-    // with the silent update flags, then let the running app exit.
-    shell_execute(
-        path,
-        "/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /AFTERUPDATE=1",
-    )
+    #[cfg(windows)]
+    {
+        // Same handoff SunoSync 1.4.8 used: ShellExecute the downloaded installer
+        // with the silent update flags, then let the running app exit.
+        shell_execute(
+            path,
+            "/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /AFTERUPDATE=1",
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        launch_linux_update(path)
+    }
+}
+
+#[cfg(not(windows))]
+fn launch_linux_update(path: &Path) -> Result<(), String> {
+    let name = path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if name.ends_with(".appimage") {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut permissions = fs::metadata(path).map_err(|error| error.to_string())?.permissions();
+            permissions.set_mode(0o755);
+            fs::set_permissions(path, permissions).map_err(|error| error.to_string())?;
+        }
+        let target = env::var_os("APPIMAGE")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| path.to_path_buf());
+        if target != path {
+            fs::copy(path, &target).map_err(|error| error.to_string())?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let mut permissions = fs::metadata(&target)
+                    .map_err(|error| error.to_string())?
+                    .permissions();
+                permissions.set_mode(0o755);
+                fs::set_permissions(&target, permissions).map_err(|error| error.to_string())?;
+            }
+        }
+        return relaunch_linux_after_exit(&target);
+    }
+    Command::new("xdg-open")
+        .arg(path)
+        .spawn()
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn relaunch_linux_after_exit(target: &Path) -> Result<(), String> {
+    let pid = std::process::id();
+    let mut command = Command::new("sh");
+    command.args([
+        "-c",
+        &format!("while kill -0 {pid} 2>/dev/null; do sleep 0.2; done; chmod +x \"$1\"; exec \"$1\""),
+        "sunosync-update",
+    ]);
+    command.arg(target);
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
 }
 
 pub fn relaunch_after_exit(args: &[String]) -> Result<(), String> {
@@ -728,6 +812,10 @@ fn hide_console(command: &mut Command) {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x08000000;
         command.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = command;
     }
 }
 

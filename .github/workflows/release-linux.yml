@@ -1,0 +1,100 @@
+name: Linux release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libfuse2
+
+      - name: Validate release version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          tag_version="${GITHUB_REF_NAME#v}"
+          sync_version="$(tr -d '[:space:]' < syncversion)"
+          if [ "$sync_version" != "$tag_version" ]; then
+            echo "Release tag $tag_version does not match syncversion $sync_version."
+            exit 1
+          fi
+
+      - name: Build SunoSync for Linux
+        working-directory: prototype-tauri
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+          NO_STRIP: true
+        run: |
+          npm ci
+          npm run tauri build -- --bundles appimage,deb
+
+      - name: Collect Linux packages
+        run: |
+          version="$(tr -d '[:space:]' < syncversion)"
+          mkdir -p dist
+          appimage="$(find prototype-tauri/src-tauri/target/release/bundle/appimage -name '*.AppImage' | head -n 1)"
+          deb="$(find prototype-tauri/src-tauri/target/release/bundle/deb -name '*.deb' | head -n 1)"
+          if [ -z "$appimage" ] || [ -z "$deb" ]; then
+            echo "Linux build did not produce AppImage and deb packages."
+            find prototype-tauri/src-tauri/target/release/bundle -type f || true
+            exit 1
+          fi
+          cp "$appimage" "dist/SunoSync-${version}-x86_64.AppImage"
+          cp "$deb" "dist/SunoSync-${version}-amd64.deb"
+          chmod +x "dist/SunoSync-${version}-x86_64.AppImage"
+          (
+            cd dist
+            sha256sum "SunoSync-${version}-x86_64.AppImage" > "SunoSync-${version}-x86_64.AppImage.sha256"
+            sha256sum "SunoSync-${version}-amd64.deb" > "SunoSync-${version}-amd64.deb.sha256"
+          )
+
+      - name: Upload Linux packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: sunosync-linux
+          path: dist/SunoSync-*
+
+      - name: Attach Linux packages to the GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for attempt in $(seq 1 90); do
+            if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+              break
+            fi
+            if [ "$attempt" -eq 90 ]; then
+              echo "The Windows release was not published in time."
+              exit 1
+            fi
+            sleep 10
+          done
+          gh release upload "$GITHUB_REF_NAME" dist/SunoSync-* --clobber

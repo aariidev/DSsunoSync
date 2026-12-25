@@ -5,7 +5,7 @@ import { isRgbTheme, startRgbCycle, stopRgbCycle } from "./rgb.js";
 import { iconMarkup, paintIcons } from "./icons.js";
 import { formatNoticeTime, formatReleaseDate, noticeKindLabel, renderReleaseBody } from "./changelog.js";
 
-const APP_VERSION = "1.5.6";
+const APP_VERSION = "1.5.7";
 const LYRICS_VERSION = "v1.5.2-L";
 const VIEWS = ["home", "player", "history", "notices", "themes", "status", "more", "projects", "tools", "developer", "settings"];
 
@@ -2093,7 +2093,7 @@ function bindUi() {
   document.querySelector("#developer-updates").addEventListener("click", () => invoke("open_updates_cache"));
   document.querySelector("#developer-environment").addEventListener("click", () => {
     copyText(
-      `SunoSync ${APP_VERSION}\nLetra ${LYRICS_VERSION}\nWindows\nPuente: ${state.snapshot?.bridge || ""}\nExtensión en vivo: ${state.snapshot?.extensionVersion || ""}\nExtensión extraída: ${state.snapshot?.extractedExtensionVersion || ""}`,
+      `SunoSync ${APP_VERSION}\nLetra ${LYRICS_VERSION}\n${navigator.userAgent.includes("Windows") ? "Windows" : "Linux"}\nPuente: ${state.snapshot?.bridge || ""}\nExtensión en vivo: ${state.snapshot?.extensionVersion || ""}\nExtensión extraída: ${state.snapshot?.extractedExtensionVersion || ""}`,
       "Entorno copiado",
     );
   });

@@ -34,7 +34,13 @@ pub fn local_parts() -> (i32, u32, u32, u32, u32) {
     )
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
+pub fn local_parts() -> (i32, u32, u32, u32, u32) {
+    let (year, month, day, hour, minute, _) = unix_local_time();
+    (year, month, day, hour, minute)
+}
+
+#[cfg(all(not(windows), not(unix)))]
 pub fn local_parts() -> (i32, u32, u32, u32, u32) {
     (1970, 1, 1, 0, 0)
 }
@@ -73,9 +79,33 @@ pub fn local_hms() -> (u32, u32, u32) {
         unsafe { GetLocalTime(&mut time) };
         (time.hour as u32, time.minute as u32, time.second as u32)
     }
-    #[cfg(not(windows))]
+    #[cfg(unix)]
+    {
+        let (_, _, _, hour, minute, second) = unix_local_time();
+        (hour, minute, second)
+    }
+    #[cfg(all(not(windows), not(unix)))]
     {
         (0, 0, 0)
+    }
+}
+
+#[cfg(unix)]
+fn unix_local_time() -> (i32, u32, u32, u32, u32, u32) {
+    unsafe {
+        let now = libc::time(std::ptr::null_mut());
+        let mut local = std::mem::zeroed::<libc::tm>();
+        if libc::localtime_r(&now, &mut local).is_null() {
+            return (1970, 1, 1, 0, 0, 0);
+        }
+        (
+            local.tm_year + 1900,
+            (local.tm_mon + 1) as u32,
+            local.tm_mday as u32,
+            local.tm_hour as u32,
+            local.tm_min as u32,
+            local.tm_sec as u32,
+        )
     }
 }
 

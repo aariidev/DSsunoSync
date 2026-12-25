@@ -218,16 +218,47 @@ pub struct SettingsStore {
 }
 
 pub fn settings_path() -> PathBuf {
-    let appdata = env::var_os("APPDATA").unwrap_or_default();
-    PathBuf::from(appdata)
+    config_root()
         .join("Arideev")
         .join("SunoPresence")
         .join("settings.json")
 }
 
 pub fn local_data_dir() -> PathBuf {
-    let local = env::var_os("LOCALAPPDATA").unwrap_or_default();
-    PathBuf::from(local).join("Arideev").join("SunoPresence")
+    data_root().join("Arideev").join("SunoPresence")
+}
+
+fn config_root() -> PathBuf {
+    #[cfg(windows)]
+    {
+        PathBuf::from(env::var_os("APPDATA").unwrap_or_default())
+    }
+    #[cfg(not(windows))]
+    {
+        env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home_dir().join(".config"))
+    }
+}
+
+fn data_root() -> PathBuf {
+    #[cfg(windows)]
+    {
+        PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default())
+    }
+    #[cfg(not(windows))]
+    {
+        env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home_dir().join(".local").join("share"))
+    }
+}
+
+#[cfg(not(windows))]
+fn home_dir() -> PathBuf {
+    env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
 }
 
 pub fn load_store() -> SettingsStore {

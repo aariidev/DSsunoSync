@@ -1,10 +1,26 @@
+#[cfg(windows)]
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+#[cfg(windows)]
 const VALUE_NAME: &str = "SunoSync";
+#[cfg(windows)]
 const LEGACY_VALUE_NAME: &str = "Arideev Suno Presence";
 
 pub fn apply_start_with_windows(enabled: bool) -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+    let exe = startup_executable()?;
     apply_start_with_windows_at(enabled, &exe)
+}
+
+fn startup_executable() -> Result<std::path::PathBuf, String> {
+    #[cfg(unix)]
+    {
+        if let Some(appimage) = std::env::var_os("APPIMAGE") {
+            let path = std::path::PathBuf::from(appimage);
+            if path.is_file() {
+                return Ok(path);
+            }
+        }
+    }
+    std::env::current_exe().map_err(|error| error.to_string())
 }
 
 pub fn apply_start_with_windows_at(enabled: bool, exe: &std::path::Path) -> Result<(), String> {
@@ -13,11 +29,47 @@ pub fn apply_start_with_windows_at(enabled: bool, exe: &std::path::Path) -> Resu
         clear_legacy_startup()?;
         set_run_value(enabled, exe)
     }
-    #[cfg(not(windows))]
+    #[cfg(unix)]
+    {
+        set_linux_autostart(enabled, exe)
+    }
+    #[cfg(all(not(windows), not(unix)))]
     {
         let _ = (enabled, exe);
         Ok(())
     }
+}
+
+#[cfg(unix)]
+fn set_linux_autostart(enabled: bool, exe: &std::path::Path) -> Result<(), String> {
+    let path = linux_autostart_path();
+    if !enabled {
+        if path.exists() {
+            std::fs::remove_file(&path).map_err(|error| error.to_string())?;
+        }
+        return Ok(());
+    }
+    if let Some(directory) = path.parent() {
+        std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+    }
+    let desktop = format!(
+        "[Desktop Entry]\nType=Application\nName=SunoSync\nExec=\"{}\" --background\nX-GNOME-Autostart-enabled=true\n",
+        exe.display()
+    );
+    std::fs::write(path, desktop).map_err(|error| error.to_string())
+}
+
+#[cfg(unix)]
+fn linux_autostart_path() -> std::path::PathBuf {
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::env::var_os("HOME")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| std::path::PathBuf::from("."))
+                .join(".config")
+        });
+    config.join("autostart").join("sunosync.desktop")
 }
 
 pub fn clear_legacy_startup() -> Result<(), String> {

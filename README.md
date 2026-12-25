@@ -9,6 +9,7 @@ Sin bots. Sin tokens. Solo Rich Presence local.
 
 [![Release](https://img.shields.io/github/v/release/aariidev/DSsunoSync?style=for-the-badge&label=RELEASE&color=bd55ff)](https://github.com/aariidev/DSsunoSync/releases/latest)
 [![Windows](https://img.shields.io/badge/WINDOWS-10%20%2F%2011-8c63ff?style=for-the-badge&logo=windows)](https://github.com/aariidev/DSsunoSync/releases/latest)
+[![Linux](https://img.shields.io/badge/LINUX-APPIMAGE%20%7C%20DEB-36d8d0?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/aariidev/DSsunoSync/releases/latest)
 [![Discord](https://img.shields.io/badge/DISCORD-RICH%20PRESENCE-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.com/developers/docs/topics/rich-presence)
 [![Navegadores](https://img.shields.io/badge/BRAVE%20%7C%20CHROME%20%7C%20EDGE-36d8d0?style=for-the-badge&logo=googlechrome&logoColor=10101b)](https://github.com/aariidev/DSsunoSync/releases/latest)
 
@@ -46,13 +47,15 @@ Las letras palabra a palabra de [SunoAPI.org](https://sunoapi.org/) son opcional
 
 ### 1. Instala
 
-Descarga el instalador x64 desde [Releases](https://github.com/aariidev/DSsunoSync/releases/latest) y ejecútalo. El archivo `ArideevSunoPresence-Setup-x64-<versión>.exe` está firmado con el certificado `CN=aarideev` e instala SunoSync en `%LOCALAPPDATA%\Programs\SunoSync`.
+En Windows, descarga el instalador x64 desde [Releases](https://github.com/aariidev/DSsunoSync/releases/latest) y ejecútalo. El archivo `ArideevSunoPresence-Setup-x64-<versión>.exe` está firmado con el certificado `CN=aarideev` e instala SunoSync en `%LOCALAPPDATA%\Programs\SunoSync`.
 
 Si ya tenías SunoSync 1.4.8, el instalador cierra esa copia, retira el paquete anterior y conserva tus ajustes. Puedes desinstalar SunoSync desde el acceso directo **Desinstalar SunoSync** del menú Inicio o desde Configuración → Aplicaciones.
 
+En Linux, descarga `SunoSync-<versión>-x86_64.AppImage` o `SunoSync-<versión>-amd64.deb`. La AppImage se marca como ejecutable y se abre. El `.deb` se instala con el gestor de paquetes. Los ajustes quedan en `~/.config/Arideev/SunoPresence` y los datos en `~/.local/share/Arideev/SunoPresence`.
+
 | Componente | Requisito |
 |:---|:---|
-| Sistema | Windows 10 / 11 (x64) |
+| Sistema | Windows 10 / 11 (x64) o Linux x86_64 |
 | Discord | App de escritorio abierta |
 | Navegador | Brave, Chrome o Edge |
 | Discord Dev Portal | Una Application ID propia |
@@ -112,7 +115,7 @@ Suno (navegador)
 Extensión Manifest V3
       │  HTTP loopback · 127.0.0.1:47831  (+ token local)
       ▼
-SunoSync (Windows)
+SunoSync (Windows / Linux)
       │  Discord IPC
       ▼
 Discord Desktop
@@ -141,6 +144,10 @@ Release publicado:
 ```text
 ArideevSunoPresence-Setup-x64-<versión>.exe
 ArideevSunoPresence-Setup-x64-<versión>.exe.sha256
+SunoSync-<versión>-x86_64.AppImage
+SunoSync-<versión>-x86_64.AppImage.sha256
+SunoSync-<versión>-amd64.deb
+SunoSync-<versión>-amd64.deb.sha256
 ```
 ---
 
@@ -171,7 +178,7 @@ Reinicia SunoSync. El valor se compara con la identidad que llega por IPC; no se
 
 Necesitas:
 
-- Windows 10/11 x64
+- Windows 10/11 x64, o Ubuntu 22.04 con WebKitGTK 4.1
 - [Node.js 22](https://nodejs.org/)
 - [Rust stable](https://rustup.rs/)
 
@@ -187,7 +194,18 @@ Salida típica:
 prototype-tauri\src-tauri\target\release\SunoSync.exe
 ```
 
-El workflow de release compila esa app, la firma y publica el mismo ejecutable como `ArideevSunoPresence-Setup-x64-<versión>.exe`, junto a su archivo SHA-256. Al abrirlo se instala SunoSync para el usuario actual.
+El workflow de Windows compila esa app, la firma y publica el mismo ejecutable como `ArideevSunoPresence-Setup-x64-<versión>.exe`, junto a su archivo SHA-256. Al abrirlo se instala SunoSync para el usuario actual.
+
+En Linux:
+
+```bash
+sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2
+cd prototype-tauri
+npm ci
+npm run tauri build -- --bundles appimage,deb
+```
+
+El workflow de Linux publica `SunoSync-<versión>-x86_64.AppImage` y `SunoSync-<versión>-amd64.deb`, cada uno con su SHA-256.
 
 ### Firma de releases (opcional)
 
@@ -216,7 +234,7 @@ Si están, el workflow firma la app y el instalador con SHA-256. Si no, el workf
 - Si Suno cambia Media Session o el reproductor, la detección puede fallar hasta actualizar la extensión.
 - Extensión cargada como descomprimida → a veces hay que pulsar **Recargar**.
 - Discord solo muestra portadas HTTPS públicas.
-- Solo Windows + Discord Desktop.
+- Hace falta Discord Desktop, en Windows o en Linux.
 
 ---
 
