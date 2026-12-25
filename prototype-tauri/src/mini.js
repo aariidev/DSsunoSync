@@ -1,11 +1,14 @@
 import { applyThemeVars } from "./themes.js";
 import { isRgbTheme, startRgbCycle, stopRgbCycle } from "./rgb.js";
+import { activeWordForLine, applyRhythmVars, createRhythm, lineForPosition, updateRhythm } from "./rhythm.js";
 
 const state = {
   snapshot: null,
   receivedAt: performance.now(),
   theme: "",
+  rhythm: createRhythm(),
 };
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 const els = {
   app: document.querySelector(".mini-app"),
@@ -58,6 +61,7 @@ function applySnapshot(snapshot) {
     ? ""
     : snapshot.currentLyric || (snapshot.hasTrack ? "♪" : "");
   els.cover.src = snapshot.coverUrl || "/arideev.png";
+  els.app.classList.toggle("is-playing", Boolean(snapshot.hasTrack && snapshot.playing));
   renderClock();
 }
 
@@ -68,6 +72,23 @@ function renderClock() {
   const progress = duration > 0 ? Math.min(1, position / duration) : 0;
   els.progress.style.transform = `scaleX(${progress})`;
   els.time.textContent = formatTime(position);
+  renderRhythm(snap, position);
+}
+
+function renderRhythm(snap, position) {
+  const playing = Boolean(snap?.hasTrack && snap.playing);
+  const lyricPosition = position + (snap?.lyricsOffsetMs || 0) / 1000;
+  const active = lineForPosition(snap?.lines, lyricPosition);
+  const activeWord = active ? activeWordForLine(active.line, lyricPosition) : { index: -1 };
+  updateRhythm(state.rhythm, {
+    now: performance.now(),
+    position: lyricPosition,
+    playing,
+    line: active?.line ?? null,
+    lineKey: active ? `${active.index}:${active.line.start}:${active.line.text}` : "",
+    wordIndex: activeWord.index,
+  });
+  applyRhythmVars(els.app, state.rhythm, reduceMotion.matches);
 }
 
 function bindUi() {

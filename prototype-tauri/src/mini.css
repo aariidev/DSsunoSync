@@ -114,3 +114,34 @@ html, body.mini-body {
 @media (hover: hover) and (pointer: fine) {
   .mini-btn:hover { border-color: var(--accent); }
 }
+
+/* Pulso r?tmico del mini reproductor */
+.mini-card {
+  box-shadow:
+    0 0 calc(var(--beat, 0) * 28px) color-mix(in srgb, var(--accent) 44%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent-strong) 16%, transparent);
+}
+
+.mini-cover {
+  box-shadow: 0 0 calc(var(--beat, 0) * 24px) color-mix(in srgb, var(--accent) 48%, transparent);
+  transform: scale(calc(1 + var(--beat, 0) * 0.025));
+}
+
+.mini-title {
+  text-shadow: 0 0 calc(var(--beat, 0) * 12px) color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.mini-lyric {
+  text-shadow:
+    0 0 calc(5px + var(--beat, 0) * 12px) color-mix(in srgb, var(--accent-strong) 72%, transparent);
+}
+
+.mini-app:not(.is-playing) .mini-lyric { opacity: 0.78; }
+
+.mini-progress .timeline-bar span {
+  box-shadow: 0 0 calc(var(--beat, 0) * 14px) color-mix(in srgb, var(--progress-b) 62%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mini-cover { transform: none; }
+}

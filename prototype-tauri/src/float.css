@@ -54,3 +54,30 @@ html, body.float-body {
 .float-app[data-mode="bar"] .float-next,
 .float-app[data-mode="bar"] .float-mode { display: none; }
 .float-app[data-mode="bar"] .float-line { font-size: 16px; margin: 0; }
+
+/* Pulso r?tmico de las letras flotantes */
+.float-card {
+  box-shadow:
+    0 0 calc(var(--beat, 0) * 28px) color-mix(in srgb, var(--accent) 46%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent-strong) 14%, transparent);
+}
+
+.float-mode {
+  text-shadow: 0 0 calc(var(--beat, 0) * 10px) var(--accent-strong);
+}
+
+.float-line {
+  color: color-mix(in srgb, var(--text) 86%, var(--accent-strong));
+  text-shadow:
+    0 0 calc(6px + var(--beat, 0) * 16px) color-mix(in srgb, var(--accent-strong) 68%, transparent);
+  transition: color 160ms var(--ease-out), text-shadow 160ms var(--ease-out);
+}
+
+.float-app:not(.is-playing) .float-line {
+  color: var(--text);
+  text-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .float-line { transition: none; }
+}

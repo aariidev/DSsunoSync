@@ -29,6 +29,11 @@ let frame = 0;
 let width = 0;
 let height = 0;
 let running = false;
+let energy = 0;
+
+export function setAtmospherePulse(value) {
+  energy = Math.min(1, Math.max(0, Number(value) || 0));
+}
 
 function resize() {
   if (!canvas || !context) return false;
@@ -163,6 +168,7 @@ function draw(time) {
   const kind = KINDS[themeId] || "petals";
   const color = accent();
   const other = second();
+  const boost = reduceMotion.matches ? 0 : energy;
 
   if (kind === "rays") {
     const cx = width * 0.82;
@@ -172,8 +178,8 @@ function draw(time) {
       context.beginPath();
       context.moveTo(cx, cy);
       context.lineTo(cx + Math.cos(angle) * height * 1.3, cy + Math.sin(angle) * height * 1.3);
-      context.strokeStyle = "rgba(255, 176, 120, 0.22)";
-      context.lineWidth = 18;
+      context.strokeStyle = `rgba(255, 176, 120, ${(0.2 + boost * 0.2).toFixed(3)})`;
+      context.lineWidth = 18 + boost * 10;
       context.stroke();
     }
   }
@@ -204,7 +210,7 @@ function draw(time) {
       }
       gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
       context.fillStyle = gradient;
-      context.globalAlpha = 0.9;
+      context.globalAlpha = 0.82 + boost * 0.18;
       context.fillRect(x, -height, bandWidth, height * 2.2);
     }
     context.restore();
@@ -213,7 +219,8 @@ function draw(time) {
 
   if (kind === "grid" || kind === "synthwave") {
     context.strokeStyle = kind === "synthwave" ? "rgba(255, 92, 200, 0.28)" : "rgba(53, 231, 255, 0.24)";
-    context.lineWidth = 1;
+    context.lineWidth = 1 + boost * 0.8;
+    context.globalAlpha = 0.8 + boost * 0.2;
     const horizon = height * 0.62;
     for (let x = -width; x < width * 2; x += 46) {
       context.beginPath();
@@ -228,6 +235,7 @@ function draw(time) {
       context.lineTo(width, y + offset);
       context.stroke();
     }
+    context.globalAlpha = 1;
     if (kind === "synthwave") {
       context.beginPath();
       context.fillStyle = "rgba(255, 184, 107, 0.18)";
@@ -245,8 +253,8 @@ function draw(time) {
         else context.lineTo(x, y);
       }
       context.strokeStyle = i === 1 ? other : color;
-      context.globalAlpha = 0.32;
-      context.lineWidth = 16;
+      context.globalAlpha = 0.3 + boost * 0.26;
+      context.lineWidth = 16 + boost * 8;
       context.stroke();
       context.globalAlpha = 1;
     }
@@ -268,8 +276,8 @@ function draw(time) {
   if (kind === "moon") {
     const mx = width * 0.82;
     const my = height * 0.16;
-    const glow = context.createRadialGradient(mx, my, 10, mx, my, 96);
-    glow.addColorStop(0, "rgba(220, 230, 255, 0.28)");
+    const glow = context.createRadialGradient(mx, my, 10, mx, my, 96 + boost * 22);
+    glow.addColorStop(0, `rgba(220, 230, 255, ${(0.24 + boost * 0.2).toFixed(3)})`);
     glow.addColorStop(1, "rgba(220, 230, 255, 0)");
     context.fillStyle = glow;
     context.beginPath();
@@ -287,7 +295,7 @@ function draw(time) {
 
   for (const particle of particles) {
     if (kind === "stars" || kind === "moon") {
-      const glow = 0.35 + Math.sin(time / 700 + particle.phase) * 0.35;
+      const glow = Math.min(1, 0.3 + boost * 0.3 + Math.sin(time / 700 + particle.phase) * 0.3);
       context.globalAlpha = glow;
       context.fillStyle = kind === "moon" ? "#e8eefc" : "#f4f7ff";
       context.beginPath();
@@ -307,8 +315,8 @@ function draw(time) {
         if (particle.x < -16) particle.x = width + 10;
       }
       const twinkle = kind === "dust" || kind === "sparks"
-        ? 0.38 + Math.sin(time / 520 + (particle.phase || 0)) * 0.28
-        : 0.62;
+        ? 0.36 + boost * 0.26 + Math.sin(time / 520 + (particle.phase || 0)) * 0.26
+        : 0.58 + boost * 0.24;
       context.globalAlpha = twinkle;
       context.fillStyle = kind === "snow"
         ? "#e8f6ff"
@@ -324,7 +332,7 @@ function draw(time) {
       continue;
     }
     if (kind === "rgb") {
-      const twinkle = 0.28 + Math.sin(time / 640 + particle.phase) * 0.28;
+      const twinkle = Math.min(1, 0.26 + boost * 0.28 + Math.sin(time / 640 + particle.phase) * 0.28);
       const x = particle.x + (reduceMotion.matches ? 0 : Math.sin(time / 1800 + particle.phase) * particle.driftX);
       const y = particle.y + (reduceMotion.matches ? 0 : Math.cos(time / 2100 + particle.phase) * particle.driftY);
       context.globalAlpha = twinkle;
@@ -346,7 +354,7 @@ function draw(time) {
     context.save();
     context.translate(particle.x, particle.y);
     context.rotate(particle.spin || 0);
-      context.globalAlpha = 0.72;
+    context.globalAlpha = Math.min(0.95, 0.66 + boost * 0.24);
     context.fillStyle = kind === "embers" ? "#ffb347" : color;
     if (kind === "bubbles") {
       context.strokeStyle = color;

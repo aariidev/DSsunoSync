@@ -1,6 +1,8 @@
 # SunoSync
 
-SunoSync 1.5.7 conecta lo que suena en Suno con Discord y muestra la letra en vivo. Esta carpeta contiene la aplicación de escritorio.
+SunoSync 1.5.8 conecta lo que suena en Suno con Discord y muestra la letra en vivo. Esta carpeta contiene la aplicación de escritorio.
+
+Las letras brillan y laten al ritmo de la canción: la línea activa, la palabra en curso, la tarjeta de letras y la atmósfera del tema (además del mini reproductor y las letras flotantes) reaccionan al pulso rítmico de cada tema, respetando la preferencia de movimiento reducido.
 
 ## Arranque
 
@@ -18,7 +20,7 @@ npm run tauri build -- --no-bundle
 
 El ejecutable queda en `src-tauri\target\release\SunoSync.exe`.
 
-El instalador publicado es `ArideevSunoPresence-Setup-x64-1.5.7.exe`. Al abrirlo se copia la app a `%LOCALAPPDATA%\Programs\SunoSync`.
+El instalador publicado es `ArideevSunoPresence-Setup-x64-1.5.8.exe`. Al abrirlo se copia la app a `%LOCALAPPDATA%\Programs\SunoSync`.
 
 ## Linux
 

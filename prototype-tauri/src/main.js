@@ -1,13 +1,16 @@
 import { THEMES, applyThemeVars } from "./themes.js";
-import { setAtmosphere } from "./atmosphere.js";
+import { setAtmosphere, setAtmospherePulse } from "./atmosphere.js";
+import { activeWordForLine, applyRhythmVars, createRhythm, updateRhythm } from "./rhythm.js";
 import { convertText, createCodeTemplate, describeText, drawQr, makeCodeIdentifier } from "./tools.js";
 import { isRgbTheme, startRgbCycle, stopRgbCycle } from "./rgb.js";
 import { iconMarkup, paintIcons } from "./icons.js";
 import { formatNoticeTime, formatReleaseDate, noticeKindLabel, renderReleaseBody } from "./changelog.js";
 
-const APP_VERSION = "1.5.7";
+const APP_VERSION = "1.5.8";
 const LYRICS_VERSION = "v1.5.2-L";
 const VIEWS = ["home", "player", "history", "notices", "themes", "status", "more", "projects", "tools", "developer", "settings"];
+const reduceMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+const rhythm = createRhythm();
 
 const COMMANDS = [
   { id: "home", label: "Inicio", run: () => setView("home", true) },
@@ -43,6 +46,10 @@ const state = {
   view: "home",
   theme: "rose",
   lastLineIndex: -1,
+  activeLine: null,
+  activeLineKey: "",
+  activeWordIndex: -1,
+  lastWordFill: "",
   snapshot: null,
   receivedAt: performance.now(),
   historyQuery: "",
@@ -860,9 +867,20 @@ function fallbackWordMarkup(line, position) {
     .join("");
 }
 
+function setWordFill(progress) {
+  const value = progress.toFixed(2);
+  if (state.lastWordFill === value) return;
+  state.lastWordFill = value;
+  els.lyricCurrent.style.setProperty("--word-p", value);
+}
+
 function renderLyrics(position) {
   const lines = state.snapshot?.lines ?? [];
   renderLyricList(lines);
+  state.activeLine = null;
+  state.activeLineKey = "";
+  state.activeWordIndex = -1;
+  setWordFill(0);
   if (!lines.length) {
     const waiting = state.snapshot?.lyricsStatus || "La letra aparecerá aquí";
     const noteOnly = Boolean(state.snapshot?.hasTrack) && (
@@ -889,6 +907,8 @@ function renderLyrics(position) {
   if (cursor.gap) {
     const previous = index >= 0 ? lines[index]?.text ?? "" : "";
     const upcoming = lines[index + 1]?.text ?? (index < 0 ? lines[0]?.text ?? "" : "");
+    state.activeLine = lines[index] ?? lines[index + 1] ?? null;
+    state.activeLineKey = `gap:${index}`;
     els.lyricPrev.textContent = previous;
     els.lyricNext.textContent = upcoming;
     els.fullscreenLine.textContent = MUSIC_NOTE;
@@ -915,6 +935,11 @@ function renderLyrics(position) {
   els.lyricNext.textContent = lines[index + 1]?.text ?? "";
   els.fullscreenLine.textContent = current.text;
   els.lyricCurrent.classList.remove("is-note");
+  const activeWord = activeWordForLine(current, position);
+  state.activeLine = current;
+  state.activeLineKey = `${index}:${current.start}:${current.text}`;
+  state.activeWordIndex = activeWord.index;
+  setWordFill(activeWord.progress);
 
   const words = lyricWordMarkup(current, position) ?? fallbackWordMarkup(current, position);
   if (els.lyricCurrent.dataset.stamp !== words) {
@@ -964,6 +989,23 @@ function renderClock() {
   els.duration.textContent = duration > 0 ? formatTime(duration) : "--:--";
   els.playerClock.textContent = formatTime(position);
   renderLyrics(lyricPosition());
+  renderRhythm();
+}
+
+function renderRhythm() {
+  const snap = state.snapshot;
+  const playing = Boolean(snap?.hasTrack && snap.playing);
+  updateRhythm(rhythm, {
+    now: performance.now(),
+    position: lyricPosition(),
+    playing,
+    line: state.activeLine,
+    lineKey: state.activeLineKey,
+    wordIndex: state.activeWordIndex,
+  });
+  const reduced = reduceMotionQuery.matches;
+  applyRhythmVars(els.app, rhythm, reduced);
+  setAtmospherePulse(reduced ? 0 : rhythm.pulse);
 }
 
 function formatPlayedAt(value) {
@@ -1354,6 +1396,7 @@ function applySnapshot(snapshot) {
   els.trafficLabel.textContent = snapshot.hasTrack ? (snapshot.playing ? "Reproduciendo" : "En pausa") : "En espera";
   els.playbackState.textContent = snapshot.hasTrack ? (snapshot.playing ? "Reproduciendo" : "En pausa") : "En espera";
   els.playbackState.classList.toggle("is-waiting", !snapshot.hasTrack || !snapshot.playing);
+  els.app.classList.toggle("is-playing", Boolean(snapshot.hasTrack && snapshot.playing));
   els.liveLabel.textContent = !snapshot.hasTrack
     ? "Letra en espera"
     : snapshot.isSample
@@ -1436,6 +1479,10 @@ function applySnapshot(snapshot) {
   renderClock();
 
   const trackKey = snapshot.hasTrack ? `${snapshot.title}|${snapshot.artist}` : "";
+  if (trackKey !== previousKey) {
+    rhythm.lineKey = "";
+    rhythm.wordKey = "";
+  }
   state.lastTrackKey = trackKey || previousKey;
 }
 
