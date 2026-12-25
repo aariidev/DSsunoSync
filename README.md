@@ -36,7 +36,7 @@ Las letras palabra a palabra de [SunoAPI.org](https://sunoapi.org/) son opcional
 | **Reproducción** | Detecta la pista activa, sincroniza letras y sigue el progreso desde el navegador. Hay mini reproductor, historial reciente y copia del enlace de la canción. |
 | **Discord** | Publica título, artista, portada y barra de progreso en tu Rich Presence. |
 | **Actualizaciones** | Mira GitHub Releases, descarga el instalador en segundo plano y valida el SHA-256 antes de instalar. |
-| **Temas** | Once paletas con atmósferas animadas propias, en un menú propio. La portada tiñe el resto de la UI. |
+| **Temas** | Diecisiete paletas con atmósferas animadas propias, en un menú propio. La portada tiñe el resto de la UI. |
 | **Bandeja** | Icono con menú contextual, tooltip con el tiempo de la canción y atajos para abrir o copiar la pista. Una sola instancia. |
 | **Privacidad** | El HTTP solo escucha en loopback. Token por instalación. Sin servidores propios. |
 
@@ -92,8 +92,8 @@ Plantillas de texto para las líneas de Discord:
 
 Hay límite de longitud y limpieza automática (nada de saltos de línea ni cadenas vacías).
 
-**Temas:** Rosa noche, Lavanda, Océano, Atardecer, Bosque, Medianoche, Aurora, Cyberpunk, Brasas, Neón Tokio y Synthwave.  
-Cada tema lleva su propia atmósfera animada: pétalos, burbujas, rayos de sol, hojas y luciérnagas, estrellas fugaces, auroras, rejillas de neón, brasas, sol synthwave o barrido RGB (Corsair RGB es exclusivo de desarrollador). La portada de la canción aporta matices al resto y todas las animaciones respetan la preferencia de Windows para reducir el movimiento.
+**Temas:** Rosa noche, Lavanda, Océano, Atardecer, Bosque, Medianoche, Aurora, Cyberpunk, Brasas, Neón Tokio, Synthwave, Escarcha, Oro, Vino, Menta, Luna y Cobre.  
+Cada tema lleva su propia atmósfera animada: pétalos, burbujas, rayos de sol, hojas y luciérnagas, estrellas fugaces, auroras, rejillas de neón, brasas, sol synthwave, nieve, polvo dorado, bruma, polen, luna o chispas de cobre (Lucecitas to guapas es exclusivo de desarrollador). La portada de la canción aporta matices al resto y todas las animaciones respetan la preferencia de Windows para reducir el movimiento.
 
 **Letras palabra a palabra:** en Configuración → Letras sincronizadas pega tu clave de SunoAPI.org. Se guarda cifrada con DPAPI. Si no hay clave o Suno no expone el ID de tarea, SunoSync busca una letra sincronizada en LRCLIB antes de aceptar un texto plano estimado.
 

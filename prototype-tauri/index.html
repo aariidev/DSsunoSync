@@ -18,7 +18,6 @@
         <div class="brand">
           <img class="brand-mark" src="/arideev.png" alt="" width="44" height="44" />
           <div>
-            <p class="brand-kicker">Aarideev · Experiencia de escucha</p>
             <h1 class="brand-title">Suno<span>Sync</span></h1>
           </div>
         </div>
@@ -29,7 +28,7 @@
         <div class="top-status">
           <span class="status-dot" id="status-dot" aria-hidden="true"></span>
           <p class="status-label" id="status-label">Puente en espera</p>
-          <p class="app-version" id="app-version">1.5.2</p>
+          <p class="app-version" id="app-version">1.5.3</p>
           <p class="traffic-label" id="traffic-label">En espera</p>
           <p class="theme-label" id="theme-label">Rosa noche</p>
         </div>
@@ -58,10 +57,10 @@
           <button class="rail-btn" type="button" data-view="more" data-icon="more" title="Más">
             <span>Más</span>
           </button>
-          <button class="rail-btn" type="button" data-view="projects" data-icon="projects" title="Proyectos">
+          <button class="rail-btn" type="button" data-view="projects" data-icon="projects" id="rail-projects" title="Proyectos" hidden>
             <span>Proyectos</span>
           </button>
-          <button class="rail-btn" type="button" data-view="tools" data-icon="tools" title="Herramientas">
+          <button class="rail-btn" type="button" data-view="tools" data-icon="tools" id="rail-tools" title="Herramientas" hidden>
             <span>Caja</span>
           </button>
           <button class="rail-btn" type="button" data-view="developer" data-icon="developer" id="rail-developer" title="Desarrollador" hidden>
@@ -91,7 +90,9 @@
 
               <div class="player-body">
                 <figure class="cover-stage">
-                  <img class="cover" id="cover-image" src="/arideev.png" alt="Portada de la canción actual" />
+                  <div class="cover-frame">
+                    <img class="cover" id="cover-image" src="/arideev.png" alt="Portada de la canción actual" />
+                  </div>
                 </figure>
                 <div class="track-copy">
                   <p class="live-label" id="live-label">Letra en vivo</p>
@@ -103,7 +104,7 @@
 
                   <div class="lyrics-card" id="lyrics-card">
                     <div class="lyrics-meta">
-                      <p class="lyrics-live"><span class="live-dot" aria-hidden="true"></span>Palabra a palabra</p>
+                      <p class="lyrics-live" id="lyrics-live"><span class="live-dot" aria-hidden="true"></span>Lyrics sincronizados</p>
                       <p class="lyrics-source" id="lyrics-source">La letra aparecerá aquí</p>
                     </div>
                     <p class="lyric-prev" id="lyric-prev"></p>
@@ -180,16 +181,33 @@
           </section>
 
           <section class="view" data-view-panel="notices" hidden aria-labelledby="notices-heading">
-            <div class="history-stage">
+            <div class="history-stage notices-stage">
               <div class="player-head">
                 <div>
                   <h2 id="notices-heading" data-icon="notices">Avisos</h2>
-                  <p class="player-sub">Los últimos avisos se quedan aunque estén silenciados.</p>
+                  <p class="player-sub">Bandeja de la app y novedades de cada versión publicada.</p>
                 </div>
                 <button class="btn" type="button" id="mute-notices" data-icon="bell">Silenciar 30 min</button>
               </div>
-              <p class="empty-state" id="notices-empty">Todavía no hay avisos.</p>
-              <ul class="history-list" id="notices-list"></ul>
+              <div class="notice-tabs" role="tablist" aria-label="Tipo de aviso">
+                <button class="notice-tab is-selected" type="button" role="tab" id="notice-tab-inbox" data-notice-tab="inbox" aria-selected="true" aria-controls="notices-inbox">Bandeja</button>
+                <button class="notice-tab" type="button" role="tab" id="notice-tab-releases" data-notice-tab="releases" aria-selected="false" aria-controls="notices-releases">Novedades</button>
+              </div>
+              <div id="notices-inbox" role="tabpanel" aria-labelledby="notice-tab-inbox">
+                <p class="empty-state" id="notices-empty">Todavía no hay avisos.</p>
+                <ul class="notice-feed" id="notices-list"></ul>
+              </div>
+              <div id="notices-releases" role="tabpanel" aria-labelledby="notice-tab-releases" hidden>
+                <div class="release-toolbar">
+                  <p class="player-sub" id="releases-status">Cargando las novedades publicadas…</p>
+                  <div class="shape-row">
+                    <button class="btn" type="button" id="refresh-releases" data-icon="refresh">Actualizar</button>
+                    <button class="btn" type="button" id="open-releases-feed" data-icon="link">Ver en GitHub</button>
+                  </div>
+                </div>
+                <p class="empty-state" id="releases-empty" hidden>No se pudieron cargar las novedades.</p>
+                <ol class="release-feed" id="release-feed"></ol>
+              </div>
             </div>
           </section>
 
@@ -215,7 +233,7 @@
                 </div>
                 <p class="source-label" id="status-light">En espera</p>
               </div>
-              <dl class="status-grid" id="status-grid"></dl>
+              <div class="status-grid" id="status-grid"></div>
               <p class="player-sub" id="browser-diagnosis">Abre Suno, conecta la extensión y recarga la pestaña con Ctrl+R.</p>
               <p class="status-warning" id="extension-warning" hidden></p>
               <div class="shape-row status-actions">
@@ -264,7 +282,7 @@
                   <div class="update-bar" aria-hidden="true"><span id="update-console-bar"></span></div>
                   <pre id="update-console" tabindex="0"></pre>
                 </div>
-                <ol class="notes-list" id="notes-list"></ol>
+                <button class="btn" type="button" id="open-changelog" data-icon="notices">Ver novedades</button>
               </div>
               <div class="more-block">
                 <h3 data-icon="info">Aarideev About</h3>
@@ -638,7 +656,7 @@
             <div>
               <p class="startup-kicker">SUNOSYNC / BOOT LINK</p>
               <h2>Arrancando SunoSync</h2>
-              <p class="player-sub" id="startup-version">Versión 1.5.2 · enlace local</p>
+              <p class="player-sub" id="startup-version">Versión 1.5.3 · enlace local</p>
             </div>
           </div>
           <div class="startup-progress-row">
@@ -689,7 +707,7 @@
             <li>Ctrl+Shift+O · Abrir canción</li>
             <li>Ctrl+Shift+L · Copiar línea de la letra</li>
             <li>Ctrl+Shift+H · Modo privado</li>
-            <li>Ctrl+F · Buscar proyectos</li>
+            <li id="shortcut-projects" hidden>Ctrl+F · Buscar proyectos</li>
             <li>Escape · Cerrar</li>
           </ul>
           <button class="btn" type="button" id="close-shortcuts">Cerrar</button>

@@ -9,6 +9,13 @@ html, body.mini-body {
   background: linear-gradient(160deg, color-mix(in srgb, #211728 72%, transparent), color-mix(in srgb, #0b0b10 78%, transparent));
 }
 
+.mini-app[data-theme="frost"] { background: linear-gradient(160deg, color-mix(in srgb, #14202a 72%, transparent), color-mix(in srgb, #0b1016 78%, transparent)); }
+.mini-app[data-theme="gold"] { background: linear-gradient(160deg, color-mix(in srgb, #22180e 72%, transparent), color-mix(in srgb, #100c08 78%, transparent)); }
+.mini-app[data-theme="wine"] { background: linear-gradient(160deg, color-mix(in srgb, #241018 72%, transparent), color-mix(in srgb, #10080c 78%, transparent)); }
+.mini-app[data-theme="mint"] { background: linear-gradient(160deg, color-mix(in srgb, #10241e 72%, transparent), color-mix(in srgb, #081210 78%, transparent)); }
+.mini-app[data-theme="moon"] { background: linear-gradient(160deg, color-mix(in srgb, #141824 72%, transparent), color-mix(in srgb, #0a0c12 78%, transparent)); }
+.mini-app[data-theme="copper"] { background: linear-gradient(160deg, color-mix(in srgb, #22140e 72%, transparent), color-mix(in srgb, #100a08 78%, transparent)); }
+
 .mini-card {
   height: 100%;
   display: grid;

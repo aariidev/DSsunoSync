@@ -162,15 +162,14 @@ fn build_activity(settings: &AppSettings, track: &TrackInfo, position: f64) -> V
     let state = if settings.private_mode {
         "Modo privado".to_string()
     } else {
-        let base = format_template(
+        format_template(
             if track.is_playing {
                 &settings.playing_state_template
             } else {
                 &settings.paused_presence_text
             },
             track,
-        );
-        append_style(&base, &presence_style(track))
+        )
     };
 
     let mut assets = serde_json::Map::new();
@@ -240,30 +239,6 @@ fn format_template(template: &str, track: &TrackInfo) -> String {
         )
         .replace(['\r', '\n'], " ");
     limit(rendered.trim(), 128)
-}
-
-fn presence_style(track: &TrackInfo) -> String {
-    if track.is_sample {
-        if track.style.trim().is_empty() || track.style.eq_ignore_ascii_case("sample") {
-            "Sample".into()
-        } else if track.style.to_ascii_lowercase().contains("sample") {
-            track.style.clone()
-        } else {
-            format!("Sample · {}", track.style)
-        }
-    } else {
-        track.style.clone()
-    }
-}
-
-fn append_style(state: &str, style: &str) -> String {
-    if style.trim().is_empty() {
-        limit(state, 128)
-    } else if state.trim().is_empty() {
-        limit(style, 128)
-    } else {
-        limit(&format!("{state} · {style}"), 128)
-    }
 }
 
 fn limit(value: &str, max: usize) -> String {

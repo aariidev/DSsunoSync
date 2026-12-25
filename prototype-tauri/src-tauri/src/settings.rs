@@ -235,6 +235,12 @@ pub fn valid_theme(theme: &str) -> bool {
             | "ember"
             | "neon"
             | "synthwave"
+            | "frost"
+            | "gold"
+            | "wine"
+            | "mint"
+            | "moon"
+            | "copper"
             | "corsair-rgb"
     )
 }

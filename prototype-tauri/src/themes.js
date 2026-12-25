@@ -10,6 +10,12 @@ export const THEMES = [
   { id: "ember", name: "Brasas", accent: "#d46a32", strong: "#ff8a4c", second: "#8a3d22", a: "#ff8a4c", b: "#ffb347" },
   { id: "neon", name: "Neón Tokio", accent: "#14b7cc", strong: "#22e6ff", second: "#ff4fd8", a: "#22e6ff", b: "#ff4fd8" },
   { id: "synthwave", name: "Synthwave", accent: "#d24aa8", strong: "#ff5cc8", second: "#6c63ff", a: "#ff5cc8", b: "#6c63ff" },
+  { id: "frost", name: "Escarcha", accent: "#5aa8c4", strong: "#9ee7f2", second: "#6d86b8", a: "#9ee7f2", b: "#c5d4ff" },
+  { id: "gold", name: "Oro", accent: "#c49a3c", strong: "#f0c56e", second: "#a56b2a", a: "#f0c56e", b: "#ffd9a0" },
+  { id: "wine", name: "Vino", accent: "#b24d6a", strong: "#e08aa0", second: "#7a3458", a: "#e08aa0", b: "#c46b8a" },
+  { id: "mint", name: "Menta", accent: "#3cb89a", strong: "#7eebc4", second: "#2f8f86", a: "#7eebc4", b: "#b6f3df" },
+  { id: "moon", name: "Luna", accent: "#8ea0c4", strong: "#d5def0", second: "#6d7ea8", a: "#d5def0", b: "#9eb0d8" },
+  { id: "copper", name: "Cobre", accent: "#c47848", strong: "#e8a06a", second: "#8a4e32", a: "#e8a06a", b: "#f0c2a0" },
   { id: "corsair-rgb", name: "Lucecitas to guapas", accent: "#ff244c", strong: "#ff5a78", second: "#a64cff", a: "#ff244c", b: "#2edee6", exclusive: true },
 ];
 

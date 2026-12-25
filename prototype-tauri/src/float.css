@@ -8,6 +8,13 @@ html, body.float-body {
   background: #121018;
 }
 
+.float-app[data-theme="frost"] { background: #0d141a; }
+.float-app[data-theme="gold"] { background: #14100a; }
+.float-app[data-theme="wine"] { background: #140c10; }
+.float-app[data-theme="mint"] { background: #0a1412; }
+.float-app[data-theme="moon"] { background: #0c0e14; }
+.float-app[data-theme="copper"] { background: #140e0a; }
+
 .float-card {
   height: 100%;
   display: grid;

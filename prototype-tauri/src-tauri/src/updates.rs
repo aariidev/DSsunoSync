@@ -10,6 +10,8 @@ pub struct ReleaseNote {
     pub name: String,
     pub body: String,
     pub page_url: String,
+    #[serde(default)]
+    pub published_at: String,
 }
 
 #[derive(Clone, Serialize)]
@@ -144,6 +146,9 @@ async fn fetch_notes_atom() -> Result<Vec<ReleaseNote>, String> {
         let body = xml_text(entry, "content").unwrap_or_default();
         let link = xml_attr(entry, "link", "href")
             .unwrap_or_else(|| "https://github.com/aariidev/DSsunoSync/releases".into());
+        let published_at = xml_text(entry, "updated")
+            .or_else(|| xml_text(entry, "published"))
+            .unwrap_or_default();
         let tag = title
             .split_whitespace()
             .find(|part| {
@@ -154,8 +159,9 @@ async fn fetch_notes_atom() -> Result<Vec<ReleaseNote>, String> {
         notes.push(ReleaseNote {
             tag,
             name: title,
-            body: strip_html(&body),
+            body: html_to_notes(&body),
             page_url: link,
+            published_at,
         });
         if notes.len() >= 12 {
             break;
@@ -306,6 +312,11 @@ fn release_from_api(value: &Value) -> Option<ReleaseNote> {
             .and_then(Value::as_str)
             .unwrap_or("https://github.com/aariidev/DSsunoSync/releases")
             .to_string(),
+        published_at: value
+            .get("published_at")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
         tag,
     })
 }
@@ -378,10 +389,30 @@ fn decode_xml(value: &str) -> String {
         .replace("&quot;", "\"")
 }
 
-fn strip_html(value: &str) -> String {
+fn html_to_notes(value: &str) -> String {
+    let mut text = value.to_string();
+    for (from, to) in [
+        ("<br>", "\n"),
+        ("<br/>", "\n"),
+        ("<br />", "\n"),
+        ("</p>", "\n"),
+        ("</h1>", "\n"),
+        ("</h2>", "\n"),
+        ("</h3>", "\n"),
+        ("</li>", "\n"),
+        ("<li>", "\n- "),
+        ("<h1>", "\n## "),
+        ("<h2>", "\n## "),
+        ("<h3>", "\n### "),
+        ("</ul>", "\n"),
+        ("</ol>", "\n"),
+        ("</div>", "\n"),
+    ] {
+        text = text.replace(from, to);
+    }
     let mut out = String::new();
     let mut inside = false;
-    for ch in value.chars() {
+    for ch in text.chars() {
         match ch {
             '<' => inside = true,
             '>' => inside = false,
@@ -389,7 +420,38 @@ fn strip_html(value: &str) -> String {
             _ => {}
         }
     }
-    out.split_whitespace().collect::<Vec<_>>().join(" ")
+    let mut notes = String::new();
+    let mut blank = false;
+    for line in out.lines() {
+        let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+        if line.is_empty() {
+            if !blank && !notes.is_empty() {
+                notes.push('\n');
+                blank = true;
+            }
+            continue;
+        }
+        if !notes.is_empty() && !notes.ends_with('\n') {
+            notes.push('\n');
+        }
+        notes.push_str(&line);
+        notes.push('\n');
+        blank = false;
+    }
+    notes.trim().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::html_to_notes;
+
+    #[test]
+    fn html_notes_keep_headings_and_bullets() {
+        let notes = html_to_notes("<h2>Avisos</h2><ul><li>Uno</li><li>Dos</li></ul>");
+        assert!(notes.contains("## Avisos"));
+        assert!(notes.contains("- Uno"));
+        assert!(notes.contains("- Dos"));
+    }
 }
 
 fn save_notes_cache(notes: &[ReleaseNote]) {

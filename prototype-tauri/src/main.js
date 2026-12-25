@@ -3,8 +3,10 @@ import { setAtmosphere } from "./atmosphere.js";
 import { convertText, createCodeTemplate, describeText, drawQr, makeCodeIdentifier } from "./tools.js";
 import { isRgbTheme, startRgbCycle, stopRgbCycle } from "./rgb.js";
 import { iconMarkup, paintIcons } from "./icons.js";
+import { formatNoticeTime, formatReleaseDate, noticeKindLabel, renderReleaseBody } from "./changelog.js";
 
-const APP_VERSION = "1.5.2";
+const APP_VERSION = "1.5.3";
+const LYRICS_VERSION = "v1.5.2-L";
 const VIEWS = ["home", "player", "history", "notices", "themes", "status", "more", "projects", "tools", "developer", "settings"];
 
 const COMMANDS = [
@@ -62,6 +64,10 @@ const state = {
   projectFilter: "Todos",
   editingProjectId: "",
   toolTab: "text",
+  noticeTab: "inbox",
+  releases: [],
+  releasesStamp: "",
+  releasesLoading: false,
 };
 
 const els = {
@@ -75,6 +81,7 @@ const els = {
   themeLabel: document.querySelector("#theme-label"),
   playbackState: document.querySelector("#playback-state"),
   liveLabel: document.querySelector("#live-label"),
+  lyricsLive: document.querySelector("#lyrics-live"),
   lyricPrev: document.querySelector("#lyric-prev"),
   lyricCurrent: document.querySelector("#lyric-current"),
   lyricNext: document.querySelector("#lyric-next"),
@@ -92,6 +99,14 @@ const els = {
   exportHistory: document.querySelector("#export-history"),
   noticesList: document.querySelector("#notices-list"),
   noticesEmpty: document.querySelector("#notices-empty"),
+  noticesInbox: document.querySelector("#notices-inbox"),
+  noticesReleases: document.querySelector("#notices-releases"),
+  releasesStatus: document.querySelector("#releases-status"),
+  releasesEmpty: document.querySelector("#releases-empty"),
+  releaseFeed: document.querySelector("#release-feed"),
+  refreshReleases: document.querySelector("#refresh-releases"),
+  openReleasesFeed: document.querySelector("#open-releases-feed"),
+  openChangelog: document.querySelector("#open-changelog"),
   muteNotices: document.querySelector("#mute-notices"),
   statusGrid: document.querySelector("#status-grid"),
   statusLight: document.querySelector("#status-light"),
@@ -112,7 +127,6 @@ const els = {
   updateConsolePercent: document.querySelector("#update-console-percent"),
   updateConsoleBar: document.querySelector("#update-console-bar"),
   updateConsole: document.querySelector("#update-console"),
-  notesList: document.querySelector("#notes-list"),
   loadAbout: document.querySelector("#load-about"),
   aboutList: document.querySelector("#about-list"),
   aboutStatus: document.querySelector("#about-status"),
@@ -138,6 +152,9 @@ const els = {
   shareCanvas: document.querySelector("#share-canvas"),
   themeGrid: document.querySelector("#theme-grid"),
   railDeveloper: document.querySelector("#rail-developer"),
+  railProjects: document.querySelector("#rail-projects"),
+  railTools: document.querySelector("#rail-tools"),
+  shortcutProjects: document.querySelector("#shortcut-projects"),
   developerGrid: document.querySelector("#developer-grid"),
   developerDaemon: document.querySelector("#developer-daemon"),
   developerDaemonStatus: document.querySelector("#developer-daemon-status"),
@@ -344,10 +361,23 @@ function renderThemes() {
   );
 }
 
+function privateMenuAllowed() {
+  return Boolean(state.snapshot?.developerAuthorized || state.developerAuthorized);
+}
+
+function renderPrivateMenus(allowed) {
+  if (els.railProjects) els.railProjects.hidden = !allowed;
+  if (els.railTools) els.railTools.hidden = !allowed;
+  if (els.railDeveloper) els.railDeveloper.hidden = !allowed;
+  if (els.shortcutProjects) els.shortcutProjects.hidden = !allowed;
+  if (!allowed && (state.view === "projects" || state.view === "tools" || state.view === "developer")) {
+    setView("home", true);
+  }
+}
+
 function renderDeveloper(snapshot) {
   const allowed = Boolean(snapshot.developerAuthorized);
-  els.railDeveloper.hidden = !allowed;
-  if (!allowed && state.view === "developer") setView("home", true);
+  renderPrivateMenus(allowed);
   if (!allowed) return;
   const rows = [
     ["Puente", snapshot.bridge],
@@ -392,9 +422,13 @@ function renderLyricList(lines) {
 }
 
 function setView(nextView, instant = false) {
+  if ((nextView === "projects" || nextView === "tools" || nextView === "developer") && !privateMenuAllowed()) {
+    nextView = "home";
+  }
   if (nextView === state.view) return;
   const goingForward = VIEWS.indexOf(nextView) > VIEWS.indexOf(state.view);
   state.view = nextView;
+  if (nextView === "notices") loadReleaseNotes();
   for (const button of document.querySelectorAll(".rail-btn")) {
     const active = button.dataset.view === nextView;
     button.classList.toggle("is-active", active);
@@ -739,10 +773,36 @@ function toastIcon(kind) {
   return "info";
 }
 
+function toastShiftSnapshot() {
+  return [...els.toastHost.children]
+    .filter((toast) => !toast.classList.contains("is-leaving"))
+    .map((toast) => [toast, toast.getBoundingClientRect().top]);
+}
+
+function playToastShift(before) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (const [toast, top] of before) {
+    if (!toast.isConnected || toast.classList.contains("is-leaving")) continue;
+    const delta = top - toast.getBoundingClientRect().top;
+    if (Math.abs(delta) < 1) continue;
+    toast.style.transition = "none";
+    toast.style.transform = `translateY(${delta}px)`;
+    requestAnimationFrame(() => {
+      toast.style.transition = "";
+      toast.style.transform = "";
+    });
+  }
+}
+
 function dismissToast(toast) {
   if (!toast?.isConnected || toast.classList.contains("is-leaving")) return;
+  const before = toastShiftSnapshot();
   toast.classList.add("is-leaving");
-  window.setTimeout(() => toast.remove(), 180);
+  const exitMs = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 160 : 240;
+  window.setTimeout(() => {
+    toast.remove();
+    playToastShift(before.filter(([item]) => item !== toast));
+  }, exitMs);
 }
 
 function showToast(title, body, kind = "info", notice = {}) {
@@ -805,18 +865,29 @@ function showToast(title, body, kind = "info", notice = {}) {
       dismissToast(toast);
     });
   }
+  if (kind === "track") {
+    for (const existing of [...els.toastHost.querySelectorAll('.toast[data-kind="track"]')]) {
+      dismissToast(existing);
+    }
+  }
+  const before = toastShiftSnapshot();
+  toast.classList.add("is-entering");
   els.toastHost.prepend(toast);
-  while (els.toastHost.children.length > 3) els.toastHost.lastElementChild.remove();
+  playToastShift(before);
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => toast.classList.remove("is-entering"));
+  });
+  const visible = [...els.toastHost.children].filter((item) => !item.classList.contains("is-leaving"));
+  while (visible.length > 3) dismissToast(visible.pop());
   const duration = state.snapshot?.toastDuration || "normal";
   const factor = duration === "short" ? 0.6 : duration === "long" ? 1.6 : 1;
   const total = kind === "track" ? Math.max(3000, Math.round(8000 * factor)) : toastMs();
   let remaining = total;
-  let last = Date.now();
+  let last = performance.now();
   let paused = false;
   const bar = toast.querySelector(".toast-countdown span");
-  const tick = () => {
-    if (!toast.isConnected) return;
-    const now = Date.now();
+  const tick = (now) => {
+    if (!toast.isConnected || toast.classList.contains("is-leaving")) return;
     if (!paused) remaining -= now - last;
     last = now;
     if (bar) bar.style.transform = `scaleX(${Math.max(0, remaining / total)})`;
@@ -824,16 +895,16 @@ function showToast(title, body, kind = "info", notice = {}) {
       dismissToast(toast);
       return;
     }
-    window.setTimeout(tick, 120);
+    requestAnimationFrame(tick);
   };
   toast.addEventListener("mouseenter", () => {
     paused = true;
   });
   toast.addEventListener("mouseleave", () => {
     paused = false;
-    last = Date.now();
+    last = performance.now();
   });
-  window.setTimeout(tick, 120);
+  requestAnimationFrame(tick);
 }
 
 async function copyText(text, okMessage) {
@@ -915,7 +986,24 @@ function applySnapshot(snapshot) {
     : snapshot.isSample
       ? (snapshot.playing ? "Sample" : "Sample en pausa")
       : (snapshot.playing ? "Letra en vivo" : "Letra en pausa");
-  els.lyricsSource.textContent = snapshot.lyricsStatus || "";
+  if (els.lyricsLive) {
+    const synced = String(snapshot.lyricsStatus || "").startsWith("Letra sincronizada");
+    const label = [...els.lyricsLive.childNodes].find((node) => node.nodeType === Node.TEXT_NODE);
+    if (label) {
+      label.textContent = snapshot.isSample
+        ? "Sample"
+        : synced
+          ? "Lyrics sincronizados"
+          : snapshot.hasTrack
+            ? "Letra"
+            : "Lyrics sincronizados";
+    }
+    els.lyricsLive.classList.toggle("is-playing", Boolean(snapshot.hasTrack && snapshot.playing && !snapshot.isSample));
+  }
+  const lyricsStatus = snapshot.lyricsStatus || "";
+  const showLyricsStatus = lyricsStatus && !lyricsStatus.startsWith("Letra sincronizada");
+  els.lyricsSource.textContent = showLyricsStatus ? lyricsStatus : "";
+  els.lyricsSource.hidden = !showLyricsStatus;
   const bridgeReady = String(snapshot.bridge || "").includes("activo");
   els.statusLabel.textContent = bridgeReady ? "Puente operativo" : "Puente en espera";
   els.statusDot.classList.toggle("is-waiting", !bridgeReady);
@@ -936,6 +1024,7 @@ function applySnapshot(snapshot) {
     state.developerAuthorized = Boolean(snapshot.developerAuthorized);
     renderThemes();
   }
+  renderPrivateMenus(Boolean(snapshot.developerAuthorized));
   renderDeveloper(snapshot);
   if (!snapshot.onboardingCompleted && els.onboarding.hidden) showOnboarding();
   els.fullscreenMeta.textContent = snapshot.hasTrack ? snapshot.title : "Letras a pantalla completa";
@@ -988,9 +1077,21 @@ function formatListen(seconds) {
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
+function setNoticeTab(tab) {
+  state.noticeTab = tab === "releases" ? "releases" : "inbox";
+  for (const button of document.querySelectorAll("[data-notice-tab]")) {
+    const selected = button.dataset.noticeTab === state.noticeTab;
+    button.classList.toggle("is-selected", selected);
+    button.setAttribute("aria-selected", selected ? "true" : "false");
+  }
+  if (els.noticesInbox) els.noticesInbox.hidden = state.noticeTab !== "inbox";
+  if (els.noticesReleases) els.noticesReleases.hidden = state.noticeTab !== "releases";
+  if (state.noticeTab === "releases") loadReleaseNotes();
+}
+
 function renderNotices(snapshot) {
   const items = snapshot.toasts ?? [];
-  const stamp = `${snapshot.noticesMuted}|${items.map((item) => `${item.title}|${item.at}`).join(";")}`;
+  const stamp = `${snapshot.noticesMuted}|${items.map((item) => `${item.kind}|${item.title}|${item.at}`).join(";")}`;
   if (stamp === state.noticesStamp) return;
   state.noticesStamp = stamp;
   els.noticesEmpty.hidden = items.length > 0;
@@ -998,11 +1099,106 @@ function renderNotices(snapshot) {
   els.noticesList.replaceChildren(
     ...items.map((item) => {
       const row = document.createElement("li");
-      row.className = "notice-row";
-      row.innerHTML = `<strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.body)}</small><time>${escapeHtml(formatPlayedAt(item.at))}</time>`;
+      row.className = "notice-card";
+      row.dataset.kind = item.kind || "info";
+      const icon = document.createElement("span");
+      icon.className = "notice-icon";
+      icon.innerHTML = iconMarkup(toastIcon(item.kind || "info"));
+      const copy = document.createElement("div");
+      copy.className = "notice-copy";
+      const meta = document.createElement("p");
+      meta.className = "notice-meta";
+      meta.textContent = noticeKindLabel(item.kind);
+      const title = document.createElement("strong");
+      title.textContent = item.title || "Aviso";
+      const body = document.createElement("p");
+      body.textContent = item.body || "";
+      copy.append(meta, title, body);
+      const time = document.createElement("time");
+      time.dateTime = item.at || "";
+      time.textContent = formatNoticeTime(item.at);
+      row.append(icon, copy, time);
       return row;
     }),
   );
+}
+
+function renderReleaseFeed(notes) {
+  if (!els.releaseFeed) return;
+  const stamp = notes.map((note) => `${note.tag}|${note.name}|${note.publishedAt || ""}|${(note.body || "").length}`).join(";");
+  if (stamp === state.releasesStamp) return;
+  state.releasesStamp = stamp;
+  state.releases = notes;
+  if (els.releasesEmpty) els.releasesEmpty.hidden = notes.length > 0;
+  els.releaseFeed.replaceChildren(
+    ...notes.map((note, index) => {
+      const item = document.createElement("li");
+      item.className = "release-card";
+      if (index === 0) item.classList.add("is-latest");
+      const marker = document.createElement("span");
+      marker.className = "release-marker";
+      marker.setAttribute("aria-hidden", "true");
+      const card = document.createElement("article");
+      const head = document.createElement("header");
+      head.className = "release-head";
+      const tag = document.createElement("span");
+      tag.className = "release-tag";
+      tag.textContent = note.tag || "versión";
+      const title = document.createElement("h3");
+      title.textContent = note.name || note.tag || "Publicación";
+      head.append(tag, title);
+      if (index === 0) {
+        const latest = document.createElement("span");
+        latest.className = "release-latest";
+        latest.textContent = "Última";
+        head.append(latest);
+      }
+      const meta = document.createElement("p");
+      meta.className = "release-meta";
+      const published = formatReleaseDate(note.publishedAt);
+      meta.textContent = published ? `Publicada el ${published}` : "Publicación de SunoSync";
+      const body = renderReleaseBody(note.body);
+      const actions = document.createElement("div");
+      actions.className = "shape-row";
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "btn";
+      open.textContent = "Ver publicación";
+      open.addEventListener("click", () => {
+        const url = note.pageUrl || "https://github.com/aariidev/DSsunoSync/releases";
+        invoke("open_external", { url });
+      });
+      actions.append(open);
+      card.append(head, meta, body, actions);
+      item.append(marker, card);
+      return item;
+    }),
+  );
+}
+
+async function loadReleaseNotes(force = false) {
+  if (!els.releaseFeed || state.releasesLoading) return;
+  if (!force && state.releases.length) {
+    renderReleaseFeed(state.releases);
+    return;
+  }
+  state.releasesLoading = true;
+  if (els.releasesStatus) els.releasesStatus.textContent = "Cargando las novedades publicadas…";
+  try {
+    const notes = await invoke("load_release_notes");
+    const list = Array.isArray(notes) ? notes : [];
+    renderReleaseFeed(list);
+    if (els.releasesStatus) {
+      els.releasesStatus.textContent = list.length
+        ? `${list.length} ${list.length === 1 ? "versión publicada" : "versiones publicadas"}`
+        : "No hay novedades guardadas todavía.";
+    }
+  } catch (error) {
+    if (els.releasesStatus) els.releasesStatus.textContent = String(error || "No se pudieron cargar las novedades.");
+    if (els.releasesEmpty) els.releasesEmpty.hidden = false;
+  } finally {
+    state.releasesLoading = false;
+  }
 }
 
 function renderStatus(snapshot) {
@@ -1025,7 +1221,7 @@ function renderStatus(snapshot) {
     ["Puente local", snapshot.bridge],
     ["Discord", snapshot.discord],
     ["Tema", THEMES.find((theme) => theme.id === snapshot.theme)?.name || snapshot.theme],
-    ["Letra", snapshot.lyricsStatus],
+    ["Letra", LYRICS_VERSION],
     ["Canción", snapshot.hasTrack ? snapshot.title : "Sin canción activa"],
     ["Último reporte", formatSession(snapshot.lastReport) || snapshot.lastReport || "Nunca"],
     ["Extensión", snapshot.extensionVersion || "no extraída"],
@@ -1043,12 +1239,15 @@ function renderStatus(snapshot) {
   els.statusLight.textContent = bridgeReady ? "En marcha" : "En espera";
   els.statusLight.classList.toggle("is-waiting", !bridgeReady);
   els.statusGrid.replaceChildren(
-    ...rows.flatMap(([label, value]) => {
+    ...rows.map(([label, value]) => {
+      const card = document.createElement("div");
+      card.className = "status-card";
       const dt = document.createElement("dt");
       const dd = document.createElement("dd");
       dt.textContent = label;
       dd.textContent = value || "—";
-      return [dt, dd];
+      card.append(dt, dd);
+      return card;
     }),
   );
 }
@@ -1137,7 +1336,10 @@ function setOverlay(element, open, instant = false) {
 
 function renderPalette() {
   const query = state.paletteQuery;
-  const items = COMMANDS.filter((item) => item.label.toLowerCase().includes(query));
+  const items = COMMANDS.filter((item) => {
+    if ((item.id === "projects" || item.id === "tools" || item.id === "developer") && !privateMenuAllowed()) return false;
+    return item.label.toLowerCase().includes(query);
+  });
   els.paletteList.replaceChildren(
     ...items.map((item) => {
       const row = document.createElement("li");
@@ -1381,6 +1583,15 @@ function bindUi() {
     const snapshot = await invoke("mute_notices", { minutes: state.snapshot?.noticesMuted ? 0 : 30 });
     if (snapshot) applySnapshot(snapshot);
   });
+  for (const button of document.querySelectorAll("[data-notice-tab]")) {
+    button.addEventListener("click", () => setNoticeTab(button.dataset.noticeTab));
+  }
+  els.refreshReleases?.addEventListener("click", () => loadReleaseNotes(true));
+  els.openReleasesFeed?.addEventListener("click", () => invoke("open_external", { url: "https://github.com/aariidev/DSsunoSync/releases" }));
+  els.openChangelog?.addEventListener("click", () => {
+    setView("notices");
+    setNoticeTab("releases");
+  });
   els.settingFloat.addEventListener("change", () => invoke("toggle_float"));
   els.settingCompact.addEventListener("change", () => savePatch({ compactMode: els.settingCompact.checked }));
   els.settingTint.addEventListener("change", () => savePatch({ coverTintEnabled: els.settingTint.checked }));
@@ -1399,14 +1610,7 @@ function bindUi() {
       els.installUpdate.hidden = !result?.ready;
       els.postponeUpdate.hidden = !result?.ready;
       if (result?.ready) els.postponeUpdate.dataset.version = result.version || "";
-      const notes = await invoke("load_release_notes");
-      els.notesList.replaceChildren(
-        ...(notes || []).map((note) => {
-          const item = document.createElement("li");
-          item.textContent = `${note.tag} · ${note.name}`;
-          return item;
-        }),
-      );
+      await loadReleaseNotes(true);
     } catch (error) {
       els.updateStatus.textContent = String(error || "No se pudo consultar GitHub.");
     }
@@ -1623,7 +1827,7 @@ function bindUi() {
         `Versión ${APP_VERSION}`,
         `Puente: ${snap?.bridge || ""}`,
         `Discord: ${snap?.discord || ""}`,
-        `Letra: ${snap?.lyricsStatus || ""}`,
+        `Letra: ${LYRICS_VERSION}`,
         `Canción: ${snap?.hasTrack ? snap.title : "Sin canción"}`,
         `Extensión: ${snap?.extensionVersion || ""}`,
         `Navegador: ${snap?.browserDiagnosis || ""}`,
@@ -1753,6 +1957,7 @@ function bindUi() {
     }
     if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "f") {
       event.preventDefault();
+      if (!privateMenuAllowed()) return;
       setView("projects", true);
       els.projectsSearch.focus();
       return;

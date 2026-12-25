@@ -10,6 +10,12 @@ const KINDS = {
   ember: "embers",
   neon: "grid",
   synthwave: "synthwave",
+  frost: "snow",
+  gold: "dust",
+  wine: "mist",
+  mint: "pollen",
+  moon: "moon",
+  copper: "sparks",
   "corsair-rgb": "rgb",
 };
 
@@ -94,6 +100,49 @@ function rebuild() {
       hue: (index * 37) % 360,
       driftX: 10 + Math.random() * 18,
       driftY: 12 + Math.random() * 20,
+    }));
+  } else if (kind === "snow") {
+    seed(38, () => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      r: 1.1 + Math.random() * 2.2,
+      vx: -0.08 + Math.random() * 0.18,
+      vy: 0.22 + Math.random() * 0.38,
+      phase: Math.random() * Math.PI * 2,
+    }));
+  } else if (kind === "dust") {
+    seed(32, () => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      r: 0.8 + Math.random() * 1.6,
+      vx: -0.08 + Math.random() * 0.16,
+      vy: 0.12 + Math.random() * 0.22,
+      phase: Math.random() * Math.PI * 2,
+    }));
+  } else if (kind === "pollen") {
+    seed(26, () => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      r: 1.4 + Math.random() * 2.4,
+      vx: 0.08 + Math.random() * 0.18,
+      vy: 0.1 + Math.random() * 0.18,
+      phase: Math.random() * Math.PI * 2,
+    }));
+  } else if (kind === "sparks") {
+    seed(24, () => ({
+      x: Math.random() * width,
+      y: height + Math.random() * 40,
+      r: 1.1 + Math.random() * 2,
+      vy: 0.28 + Math.random() * 0.48,
+      vx: -0.12 + Math.random() * 0.24,
+      phase: Math.random() * Math.PI * 2,
+    }));
+  } else if (kind === "moon") {
+    seed(36, () => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      r: 0.6 + Math.random() * 1.5,
+      phase: Math.random() * Math.PI * 2,
     }));
   } else {
     particles = [];
@@ -203,11 +252,71 @@ function draw(time) {
     }
   }
 
+  if (kind === "mist") {
+    for (let i = 0; i < 3; i += 1) {
+      const drift = reduceMotion.matches ? 0 : Math.sin(time / 2800 + i) * 28;
+      const y = height * (0.28 + i * 0.22);
+      const wash = context.createLinearGradient(0, y - 70, 0, y + 70);
+      wash.addColorStop(0, "rgba(0, 0, 0, 0)");
+      wash.addColorStop(0.5, i === 1 ? "rgba(224, 138, 160, 0.16)" : "rgba(178, 77, 106, 0.12)");
+      wash.addColorStop(1, "rgba(0, 0, 0, 0)");
+      context.fillStyle = wash;
+      context.fillRect(drift - 40, y - 70, width + 80, 140);
+    }
+  }
+
+  if (kind === "moon") {
+    const mx = width * 0.82;
+    const my = height * 0.16;
+    const glow = context.createRadialGradient(mx, my, 10, mx, my, 96);
+    glow.addColorStop(0, "rgba(220, 230, 255, 0.28)");
+    glow.addColorStop(1, "rgba(220, 230, 255, 0)");
+    context.fillStyle = glow;
+    context.beginPath();
+    context.arc(mx, my, 96, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "rgba(236, 242, 255, 0.78)";
+    context.beginPath();
+    context.arc(mx, my, 26, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "rgba(16, 20, 28, 0.55)";
+    context.beginPath();
+    context.arc(mx + 10, my - 4, 22, 0, Math.PI * 2);
+    context.fill();
+  }
+
   for (const particle of particles) {
-    if (kind === "stars") {
+    if (kind === "stars" || kind === "moon") {
       const glow = 0.35 + Math.sin(time / 700 + particle.phase) * 0.35;
       context.globalAlpha = glow;
-      context.fillStyle = "#f4f7ff";
+      context.fillStyle = kind === "moon" ? "#e8eefc" : "#f4f7ff";
+      context.beginPath();
+      context.arc(particle.x, particle.y, particle.r, 0, Math.PI * 2);
+      context.fill();
+      context.globalAlpha = 1;
+      continue;
+    }
+    if (kind === "snow" || kind === "dust" || kind === "pollen" || kind === "sparks") {
+      if (!reduceMotion.matches) {
+        const sway = Math.sin(time / 1400 + (particle.phase || 0)) * (kind === "snow" ? 0.28 : 0.12);
+        particle.x += (particle.vx || 0) + sway;
+        particle.y += kind === "dust" || kind === "sparks" ? -(particle.vy || 0) : particle.vy || 0;
+        if (particle.y > height + 16) particle.y = -12;
+        if (particle.y < -16) particle.y = height + 10;
+        if (particle.x > width + 16) particle.x = -10;
+        if (particle.x < -16) particle.x = width + 10;
+      }
+      const twinkle = kind === "dust" || kind === "sparks"
+        ? 0.38 + Math.sin(time / 520 + (particle.phase || 0)) * 0.28
+        : 0.62;
+      context.globalAlpha = twinkle;
+      context.fillStyle = kind === "snow"
+        ? "#e8f6ff"
+        : kind === "dust"
+          ? "#f0c56e"
+          : kind === "pollen"
+            ? color
+            : "#e8a06a";
       context.beginPath();
       context.arc(particle.x, particle.y, particle.r, 0, Math.PI * 2);
       context.fill();

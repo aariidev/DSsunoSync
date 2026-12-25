@@ -188,6 +188,17 @@ struct Engine {
     bridge_theme: Arc<Mutex<String>>,
     live_extension_version: String,
     last_update_notice_version: String,
+    last_track_notice_key: String,
+    last_track_notice_label: String,
+    previous_track_notice_key: String,
+    last_track_notice_at: Option<std::time::Instant>,
+    pending_track_notice: Option<PendingTrackNotice>,
+}
+
+struct PendingTrackNotice {
+    due: std::time::Instant,
+    key: String,
+    label: String,
 }
 
 impl Engine {
@@ -399,6 +410,132 @@ fn show_main_window(app: &tauri::AppHandle) {
         let _ = window.show();
         let _ = window.set_focus();
     }
+}
+
+fn notify_still_running(app: &tauri::AppHandle) {
+    use tauri_plugin_notification::NotificationExt;
+    if let Err(error) = app
+        .notification()
+        .builder()
+        .title("SunoSync sigue en segundo plano")
+        .body("La ventana se cerró, pero SunoSync sigue activo en la bandeja.")
+        .show()
+    {
+        let engine = engine_state(app).inner().clone();
+        let mut state = engine.lock().expect("engine");
+        remember_error(
+            &mut state.errors,
+            &format!("No se pudo avisar que SunoSync sigue en segundo plano: {error}"),
+        );
+    }
+}
+
+#[cfg(windows)]
+fn register_notification_identity() {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn SetCurrentProcessExplicitAppUserModelID(app_id: *const u16) -> i32;
+    }
+    let app_id: Vec<u16> = std::ffi::OsStr::new("com.aarideev.sunosync")
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    // SAFETY: app_id is a NUL-terminated UTF-16 string that lives for the call.
+    let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(app_id.as_ptr()) };
+    register_notification_aumid();
+}
+
+#[cfg(windows)]
+fn register_notification_aumid() {
+    use std::os::windows::ffi::OsStrExt;
+    type Hkey = isize;
+    const HKEY_CURRENT_USER: Hkey = 0x8000_0001u32 as i32 as isize;
+    const KEY_WRITE: u32 = 0x20006;
+    const REG_SZ: u32 = 1;
+    const REG_OPTION_NON_VOLATILE: u32 = 0;
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn RegCreateKeyExW(
+            key: Hkey,
+            sub: *const u16,
+            reserved: u32,
+            class: *const u16,
+            options: u32,
+            sam: u32,
+            security: *const u8,
+            result: *mut Hkey,
+            disposition: *mut u32,
+        ) -> i32;
+        fn RegSetValueExW(
+            key: Hkey,
+            name: *const u16,
+            reserved: u32,
+            kind: u32,
+            data: *const u8,
+            len: u32,
+        ) -> i32;
+        fn RegCloseKey(key: Hkey) -> i32;
+    }
+    fn wide(value: &str) -> Vec<u16> {
+        std::ffi::OsStr::new(value)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    }
+    let sub = wide(r"Software\Classes\AppUserModelId\com.aarideev.sunosync");
+    let mut key: Hkey = 0;
+    // SAFETY: sub is NUL-terminated and key is a valid out pointer.
+    let status = unsafe {
+        RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            sub.as_ptr(),
+            0,
+            std::ptr::null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_WRITE,
+            std::ptr::null(),
+            &mut key,
+            std::ptr::null_mut(),
+        )
+    };
+    if status != 0 {
+        return;
+    }
+    let exe = std::env::current_exe()
+        .ok()
+        .map(|path| path.display().to_string())
+        .unwrap_or_default();
+    for (name, value) in [("DisplayName", "SunoSync"), ("IconUri", exe.as_str())] {
+        let name = wide(name);
+        let data = wide(value);
+        // SAFETY: key was created above and data is a NUL-terminated UTF-16 string.
+        let _ = unsafe {
+            RegSetValueExW(
+                key,
+                name.as_ptr(),
+                0,
+                REG_SZ,
+                data.as_ptr().cast(),
+                (data.len() * 2) as u32,
+            )
+        };
+    }
+    // SAFETY: key was opened above and is closed once.
+    let _ = unsafe { RegCloseKey(key) };
+}
+
+#[cfg(not(windows))]
+fn register_notification_identity() {}
+
+fn hide_main_to_background(app: &tauri::AppHandle, window: &tauri::WebviewWindow) {
+    let engine = engine_state(app).inner().clone();
+    remember_window_position(app, &engine, "main");
+    let mut state = engine.lock().expect("engine");
+    let _ = persist(&mut state);
+    drop(state);
+    let _ = window.hide();
+    notify_still_running(app);
 }
 
 fn apply_mini_shape(app: &tauri::AppHandle, shape: &str) {
@@ -633,6 +770,115 @@ fn notice_media(
         }
         _ => (None, None),
     }
+}
+
+const TRACK_NOTICE_SETTLE: std::time::Duration = std::time::Duration::from_millis(800);
+const TRACK_NOTICE_BOUNCE: std::time::Duration = std::time::Duration::from_millis(1400);
+
+fn track_notice_key(track: &TrackInfo) -> String {
+    match track
+        .audio_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+    {
+        Some(id) => format!("id:{id}"),
+        None => format!(
+            "song:{}|{}",
+            track.title.to_lowercase(),
+            track.artist.to_lowercase()
+        ),
+    }
+}
+
+fn track_notice_label(track: &TrackInfo) -> String {
+    format!("{}|{}", track.title.to_lowercase(), track.artist.to_lowercase())
+}
+
+fn schedule_track_notice(state: &mut Engine, changed_song: bool) {
+    if !state.track.has_track {
+        state.pending_track_notice = None;
+        return;
+    }
+    if !state.settings().notify_on_track_changes {
+        state.pending_track_notice = None;
+        return;
+    }
+    let key = track_notice_key(&state.track);
+    let label = track_notice_label(&state.track);
+    if !state.last_track_notice_key.is_empty() && key == state.last_track_notice_key {
+        state.pending_track_notice = None;
+        state.last_track_notice_label = label;
+        return;
+    }
+    if !state.last_track_notice_label.is_empty() && label == state.last_track_notice_label {
+        state.pending_track_notice = None;
+        state.last_track_notice_key = key;
+        return;
+    }
+    if !changed_song
+        && state.pending_track_notice.is_none()
+        && (state.last_track_notice_key.is_empty() || key == state.last_track_notice_key)
+    {
+        return;
+    }
+    let same_pending = state
+        .pending_track_notice
+        .as_ref()
+        .is_some_and(|pending| pending.label == label);
+    let due = if same_pending {
+        state
+            .pending_track_notice
+            .as_ref()
+            .map(|pending| pending.due)
+            .unwrap_or_else(|| std::time::Instant::now() + TRACK_NOTICE_SETTLE)
+    } else {
+        std::time::Instant::now() + TRACK_NOTICE_SETTLE
+    };
+    state.pending_track_notice = Some(PendingTrackNotice { due, key, label });
+}
+
+fn take_due_track_notice(state: &mut Engine) -> Option<(String, String, String)> {
+    let pending = state.pending_track_notice.as_ref()?;
+    if std::time::Instant::now() < pending.due {
+        return None;
+    }
+    let pending = state.pending_track_notice.take()?;
+    if !state.track.has_track || !state.settings().notify_on_track_changes {
+        return None;
+    }
+    let key = track_notice_key(&state.track);
+    let label = track_notice_label(&state.track);
+    if label != pending.label && key != pending.key {
+        state.pending_track_notice = Some(PendingTrackNotice {
+            due: std::time::Instant::now() + TRACK_NOTICE_SETTLE,
+            key,
+            label,
+        });
+        return None;
+    }
+    if !state.last_track_notice_label.is_empty() && label == state.last_track_notice_label {
+        state.last_track_notice_key = key;
+        return None;
+    }
+    if !state.previous_track_notice_key.is_empty()
+        && key == state.previous_track_notice_key
+        && state
+            .last_track_notice_at
+            .is_some_and(|seen| seen.elapsed() < TRACK_NOTICE_BOUNCE)
+    {
+        return None;
+    }
+    state.previous_track_notice_key = std::mem::take(&mut state.last_track_notice_key);
+    state.last_track_notice_key = key;
+    state.last_track_notice_label = label;
+    state.last_track_notice_at = Some(std::time::Instant::now());
+    let body = if state.settings().private_mode {
+        "Canción de Suno".to_string()
+    } else {
+        format!("{} · {}", state.track.title, state.track.artist)
+    };
+    Some(("track".into(), "Nueva canción".into(), body))
 }
 
 fn record_notice(
@@ -975,6 +1221,7 @@ fn save_project(
     engine: tauri::State<Arc<Mutex<Engine>>>,
     draft: ProjectDraft,
 ) -> Result<Snapshot, String> {
+    require_developer(engine.inner())?;
     let mut state = engine.lock().expect("engine");
     upsert_project(&mut state.projects, draft)?;
     persist_projects(&mut state)?;
@@ -986,6 +1233,7 @@ fn delete_saved_project(
     engine: tauri::State<Arc<Mutex<Engine>>>,
     id: String,
 ) -> Result<Snapshot, String> {
+    require_developer(engine.inner())?;
     let mut state = engine.lock().expect("engine");
     delete_project(&mut state.projects, &id);
     persist_projects(&mut state)?;
@@ -997,6 +1245,7 @@ fn toggle_project_pin(
     engine: tauri::State<Arc<Mutex<Engine>>>,
     id: String,
 ) -> Result<Snapshot, String> {
+    require_developer(engine.inner())?;
     let mut state = engine.lock().expect("engine");
     toggle_pin(&mut state.projects, &id);
     persist_projects(&mut state)?;
@@ -1008,6 +1257,7 @@ fn duplicate_saved_project(
     engine: tauri::State<Arc<Mutex<Engine>>>,
     id: String,
 ) -> Result<Snapshot, String> {
+    require_developer(engine.inner())?;
     let mut state = engine.lock().expect("engine");
     duplicate_project(&mut state.projects, &id);
     persist_projects(&mut state)?;
@@ -1085,7 +1335,11 @@ fn open_browser_extensions() -> Result<(), String> {
 }
 
 #[tauri::command]
-fn open_project_link(url: String) -> Result<(), String> {
+fn open_project_link(
+    engine: tauri::State<Arc<Mutex<Engine>>>,
+    url: String,
+) -> Result<(), String> {
+    require_developer(engine.inner())?;
     let url = url.trim();
     if url.starts_with("https://") && !url.contains('@') && url.len() <= 512 {
         launch_url(url)
@@ -1216,7 +1470,7 @@ fn extension_version_notice(extension_version: &str, require_version: bool) -> O
             "No se pudo leer la versión de la extensión. Recárgala desde la página de extensiones del navegador.".into(),
         );
     };
-    let app = parse_version(extension::APP_VERSION).unwrap_or((1, 5, 2));
+    let app = parse_version(extension::APP_VERSION).unwrap_or((1, 5, 3));
     if extension == app {
         return None;
     }
@@ -1483,7 +1737,7 @@ fn start_engine(app: tauri::AppHandle, engine: Arc<Mutex<Engine>>) {
                                         track.captured_at_unix_ms,
                                     );
                                 }
-                                let mut notice = None;
+                                let notice: Option<(&str, String, String)> = None;
                                 if !(same_song && !state.lines.is_empty()) && changed_song {
                                     state.stats.begin(&track);
                                     state.lines.clear();
@@ -1521,14 +1775,6 @@ fn start_engine(app: tauri::AppHandle, engine: Arc<Mutex<Engine>>) {
                                         ));
                                     }
                                     remember_song(&mut state.history, &track);
-                                    if track.has_track && state.settings().notify_on_track_changes {
-                                        let body = if state.settings().private_mode {
-                                            "Canción de Suno".into()
-                                        } else {
-                                            format!("{} · {}", track.title, track.artist)
-                                        };
-                                        notice = Some(("track", "Nueva canción".to_string(), body));
-                                    }
                                 } else if same_song
                                     && track.has_track
                                     && state.lines.is_empty()
@@ -1550,6 +1796,7 @@ fn start_engine(app: tauri::AppHandle, engine: Arc<Mutex<Engine>>) {
                                     ));
                                 }
                                 state.track = track;
+                                schedule_track_notice(&mut state, changed_song);
                                 notice
                             }
                             BridgeEvent::Lyrics { audio_id, payload } => {
@@ -1667,6 +1914,13 @@ fn start_engine(app: tauri::AppHandle, engine: Arc<Mutex<Engine>>) {
                             };
                         }
                     }
+                    let due_notice = {
+                        let mut state = engine.lock().expect("engine");
+                        take_due_track_notice(&mut state)
+                    };
+                    if let Some((kind, title, body)) = due_notice {
+                        record_notice(&app, &engine, &kind, &title, &body);
+                    }
                     let snapshot = engine.lock().expect("engine").snapshot();
                     let _ = app.emit("playback", &snapshot);
                     update_taskbar(&app, &snapshot);
@@ -1748,6 +2002,11 @@ pub fn run() {
         bridge_theme: Arc::new(Mutex::new(String::new())),
         live_extension_version: String::new(),
         last_update_notice_version: String::new(),
+        last_track_notice_key: String::new(),
+        last_track_notice_label: String::new(),
+        previous_track_notice_key: String::new(),
+        last_track_notice_at: None,
+        pending_track_notice: None,
     }));
     {
         let state = engine.lock().expect("engine");
@@ -1758,6 +2017,7 @@ pub fn run() {
     }
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             let incoming_setup = args.first().is_some_and(|path| {
                 std::path::Path::new(path)
@@ -1844,6 +2104,7 @@ pub fn run() {
         .manage(PendingUpdate::default())
         .manage(CheckGate::default())
         .setup(move |app| {
+            register_notification_identity();
             if install::launch_mode() != "app" {
                 hide_player_windows(app.handle());
                 show_setup_window(app.handle())?;
@@ -1912,11 +2173,7 @@ pub fn run() {
                     }
                     "hide" => {
                         if let Some(window) = app.get_webview_window("main") {
-                            let engine = engine_state(app).inner().clone();
-                            remember_window_position(app, &engine, "main");
-                            let mut state = engine.lock().expect("engine");
-                            let _ = persist(&mut state);
-                            let _ = window.hide();
+                            hide_main_to_background(app, &window);
                         }
                     }
                     "quit" => {
@@ -2027,12 +2284,10 @@ pub fn run() {
             if window.label() == "main" {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
-                    let app = window.app_handle();
-                    let engine = engine_state(app).inner().clone();
-                    remember_window_position(app, &engine, "main");
-                    let mut state = engine.lock().expect("engine");
-                    let _ = persist(&mut state);
-                    let _ = window.hide();
+                    let app = window.app_handle().clone();
+                    if let Some(main) = app.get_webview_window("main") {
+                        hide_main_to_background(&app, &main);
+                    }
                 }
             }
         })

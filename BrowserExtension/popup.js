@@ -39,6 +39,12 @@ const themeNames = {
   ember: "Brasas",
   neon: "Neón",
   synthwave: "Synthwave",
+  frost: "Escarcha",
+  gold: "Oro",
+  wine: "Vino",
+  mint: "Menta",
+  moon: "Luna",
+  copper: "Cobre",
   "corsair-rgb": "Corsair RGB"
 };
 
