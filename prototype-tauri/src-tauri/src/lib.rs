@@ -1475,7 +1475,7 @@ fn extension_version_notice(extension_version: &str, require_version: bool) -> O
             "No se pudo leer la versión de la extensión. Recárgala desde la página de extensiones del navegador.".into(),
         );
     };
-    let app = parse_version(extension::APP_VERSION).unwrap_or((1, 5, 4));
+    let app = parse_version(extension::APP_VERSION).unwrap_or((1, 5, 5));
     if extension == app {
         return None;
     }
@@ -1671,7 +1671,10 @@ fn start_engine(app: tauri::AppHandle, engine: Arc<Mutex<Engine>>) {
                         let mut state = engine.lock().expect("engine");
                         match event {
                             BridgeEvent::Status(message) => {
-                                if message.contains("Cierra SunoSync") || message.contains("no se pudo") {
+                                if message.contains("Cierra la otra copia")
+                                    || message.contains("Cierra SunoSync")
+                                    || message.contains("no se pudo")
+                                {
                                     remember_error(&mut state.errors, &message);
                                 }
                                 state.bridge = message;

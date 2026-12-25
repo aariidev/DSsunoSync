@@ -65,7 +65,7 @@ function applyMode(mode, info) {
   els.primary.disabled = false;
   setProgress(0, "Listo para empezar.");
 
-  const versionLabel = `SunoSync ${info?.version || "1.5.4"}`;
+  const versionLabel = `SunoSync ${info?.version || "1.5.5"}`;
   if (state.mode === "uninstall") {
     document.title = "SunoSync · Desinstalación";
     els.title.textContent = "Desinstalar SunoSync";

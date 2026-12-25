@@ -5,7 +5,7 @@ import { isRgbTheme, startRgbCycle, stopRgbCycle } from "./rgb.js";
 import { iconMarkup, paintIcons } from "./icons.js";
 import { formatNoticeTime, formatReleaseDate, noticeKindLabel, renderReleaseBody } from "./changelog.js";
 
-const APP_VERSION = "1.5.4";
+const APP_VERSION = "1.5.5";
 const LYRICS_VERSION = "v1.5.2-L";
 const VIEWS = ["home", "player", "history", "notices", "themes", "status", "more", "projects", "tools", "developer", "settings"];
 
@@ -428,6 +428,7 @@ function setView(nextView, instant = false) {
   if (nextView === state.view) return;
   const goingForward = VIEWS.indexOf(nextView) > VIEWS.indexOf(state.view);
   state.view = nextView;
+  els.app.dataset.view = nextView;
   if (nextView === "notices") loadReleaseNotes();
   for (const button of document.querySelectorAll(".rail-btn")) {
     const active = button.dataset.view === nextView;
@@ -1609,10 +1610,12 @@ function bindUi() {
       els.updateStatus.textContent = result?.message || "No se pudo comprobar.";
       els.installUpdate.hidden = !result?.ready;
       els.postponeUpdate.hidden = !result?.ready;
+      els.updateConsoleCard.hidden = !result?.ready;
       if (result?.ready) els.postponeUpdate.dataset.version = result.version || "";
       await loadReleaseNotes(true);
     } catch (error) {
       els.updateStatus.textContent = String(error || "No se pudo consultar GitHub.");
+      els.updateConsoleCard.hidden = true;
     }
   });
   els.installUpdate.addEventListener("click", async () => {
