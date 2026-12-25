@@ -792,7 +792,11 @@ fn track_notice_key(track: &TrackInfo) -> String {
 }
 
 fn track_notice_label(track: &TrackInfo) -> String {
-    format!("{}|{}", track.title.to_lowercase(), track.artist.to_lowercase())
+    format!(
+        "{}|{}",
+        track.title.to_lowercase(),
+        track.artist.to_lowercase()
+    )
 }
 
 fn schedule_track_notice(state: &mut Engine, changed_song: bool) {
@@ -1335,10 +1339,7 @@ fn open_browser_extensions() -> Result<(), String> {
 }
 
 #[tauri::command]
-fn open_project_link(
-    engine: tauri::State<Arc<Mutex<Engine>>>,
-    url: String,
-) -> Result<(), String> {
+fn open_project_link(engine: tauri::State<Arc<Mutex<Engine>>>, url: String) -> Result<(), String> {
     require_developer(engine.inner())?;
     let url = url.trim();
     if url.starts_with("https://") && !url.contains('@') && url.len() <= 512 {
@@ -1393,10 +1394,14 @@ fn apply_preferred_source(state: &mut Engine) {
 fn remember_source(state: &mut Engine, track: &TrackInfo) {
     let id = track.source_id.clone().unwrap_or_else(|| "unknown".into());
     let now = std::time::Instant::now();
-    state
+    state.sources.retain(|(_, _, seen_at)| {
+        now.duration_since(*seen_at) <= std::time::Duration::from_secs(8)
+    });
+    if let Some(existing) = state
         .sources
-        .retain(|(_, _, seen_at)| now.duration_since(*seen_at) <= std::time::Duration::from_secs(8));
-    if let Some(existing) = state.sources.iter_mut().find(|(source, _, _)| source == &id) {
+        .iter_mut()
+        .find(|(source, _, _)| source == &id)
+    {
         existing.1 = track.clone();
         existing.2 = now;
     } else {
@@ -1470,7 +1475,7 @@ fn extension_version_notice(extension_version: &str, require_version: bool) -> O
             "No se pudo leer la versión de la extensión. Recárgala desde la página de extensiones del navegador.".into(),
         );
     };
-    let app = parse_version(extension::APP_VERSION).unwrap_or((1, 5, 3));
+    let app = parse_version(extension::APP_VERSION).unwrap_or((1, 5, 4));
     if extension == app {
         return None;
     }
@@ -2025,7 +2030,8 @@ pub fn run() {
                     .and_then(|name| name.to_str())
                     .is_some_and(|name| name.to_ascii_lowercase().contains("setup"))
             });
-            if let Some(mode) = install::mode_from_args(&args).or(incoming_setup.then_some("setup")) {
+            if let Some(mode) = install::mode_from_args(&args).or(incoming_setup.then_some("setup"))
+            {
                 let current = std::env::current_exe().ok();
                 let incoming = args.first().map(std::path::PathBuf::from);
                 if incoming

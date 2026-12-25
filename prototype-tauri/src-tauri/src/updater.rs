@@ -219,9 +219,8 @@ async fn latest_release_from_feed() -> Result<Value, String> {
         return Err("No se pudo leer la última versión publicada.".into());
     }
     let setup = format!("ArideevSunoPresence-Setup-x64-{version}.exe");
-    let download = format!(
-        "https://github.com/aariidev/DSsunoSync/releases/download/v{version}/{setup}"
-    );
+    let download =
+        format!("https://github.com/aariidev/DSsunoSync/releases/download/v{version}/{setup}");
     Ok(serde_json::json!({
         "tag_name": format!("v{version}"),
         "body": title,

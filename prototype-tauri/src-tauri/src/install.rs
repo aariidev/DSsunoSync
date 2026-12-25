@@ -64,8 +64,7 @@ pub fn finish_pending_uninstall() -> bool {
                 current.display()
             ),
         ]);
-        detach_command(&mut command);
-        let _ = command.spawn();
+        let _ = spawn_detached(command);
     }
     true
 }
@@ -363,10 +362,12 @@ pub fn launch_update_installer_after_exit(path: &Path) -> Result<(), String> {
     if !path.is_file() {
         return Err("No está el instalador descargado.".into());
     }
-    relaunch_after_exit(&[
-        path.display().to_string(),
-        "--after-update".into(),
-    ])
+    // Same handoff SunoSync 1.4.8 used: ShellExecute the downloaded installer
+    // with the silent update flags, then let the running app exit.
+    shell_execute(
+        path,
+        "/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /AFTERUPDATE=1",
+    )
 }
 
 pub fn relaunch_after_exit(args: &[String]) -> Result<(), String> {
@@ -375,18 +376,66 @@ pub fn relaunch_after_exit(args: &[String]) -> Result<(), String> {
         .filter(|value| !value.trim().is_empty())
         .cloned()
         .ok_or_else(|| "No está el instalador.".to_string())?;
-    let mut command_line = format!(
-        "ping 127.0.0.1 -n 3 >nul & start \"\" \"{}\"",
-        exe.replace('"', "")
-    );
-    for arg in args.iter().skip(1) {
-        command_line.push_str(&format!(" \"{}\"", arg.replace('"', "")));
+    let parameters = args
+        .iter()
+        .skip(1)
+        .map(|arg| format!("\"{}\"", arg.replace('"', "")))
+        .collect::<Vec<_>>()
+        .join(" ");
+    shell_execute(Path::new(&exe), &parameters)
+}
+
+fn shell_execute(file: &Path, parameters: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+
+        fn wide(value: &std::ffi::OsStr) -> Vec<u16> {
+            value.encode_wide().chain(std::iter::once(0)).collect()
+        }
+
+        let operation = wide(std::ffi::OsStr::new("open"));
+        let file_w = wide(file.as_os_str());
+        let parameters_w = wide(std::ffi::OsStr::new(parameters));
+        #[link(name = "shell32")]
+        unsafe extern "system" {
+            fn ShellExecuteW(
+                hwnd: isize,
+                operation: *const u16,
+                file: *const u16,
+                parameters: *const u16,
+                directory: *const u16,
+                show: i32,
+            ) -> isize;
+        }
+        // SAFETY: operation, file, and parameters are NUL-terminated UTF-16 buffers
+        // that stay alive for the duration of the ShellExecuteW call.
+        let result = unsafe {
+            ShellExecuteW(
+                0,
+                operation.as_ptr(),
+                file_w.as_ptr(),
+                parameters_w.as_ptr(),
+                std::ptr::null(),
+                1,
+            )
+        };
+        if result <= 32 {
+            return Err("Windows no pudo iniciar el instalador.".into());
+        }
+        Ok(())
     }
-    let mut command = hidden_command("cmd");
-    command.args(["/C", &command_line]);
-    detach_command(&mut command);
-    command.spawn().map_err(|error| error.to_string())?;
-    Ok(())
+    #[cfg(not(windows))]
+    {
+        let mut command = Command::new(file);
+        if !parameters.trim().is_empty() {
+            command.args(parameters.split_whitespace());
+        }
+        command
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
 }
 
 fn step(report: &mut impl FnMut(SetupProgress), percent: u8, status: &str, line: &str) {
@@ -527,7 +576,9 @@ fn remove_legacy_shortcuts() {
         let _ = fs::remove_file(desktop.join("SunoSync Rust.lnk"));
         let _ = fs::remove_file(desktop.join("SunoSync by aarideev.lnk"));
     }
-    delete_uninstall_key(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\SunoSyncRustPreview");
+    delete_uninstall_key(
+        r"Software\Microsoft\Windows\CurrentVersion\Uninstall\SunoSyncRustPreview",
+    );
     delete_uninstall_key(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ArideevSunoSync");
 }
 
@@ -650,8 +701,7 @@ fn schedule_delete(dir: &Path, remove_logs: bool) -> Result<(), String> {
     if remove_logs {
         command.arg("--remove-setup-logs");
     }
-    detach_command(&mut command);
-    if command.spawn().is_err() {
+    if spawn_detached(command).is_err() {
         let mut fallback = Command::new(&helper);
         fallback.arg("--finish-uninstall");
         fallback.arg("--wait-pid");
@@ -681,7 +731,7 @@ fn hide_console(command: &mut Command) {
     }
 }
 
-fn detach_command(command: &mut Command) {
+fn detach_command(command: &mut Command, breakaway: bool) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -689,12 +739,30 @@ fn detach_command(command: &mut Command) {
         const DETACHED_PROCESS: u32 = 0x00000008;
         const CREATE_NEW_PROCESS_GROUP: u32 = 0x00000200;
         const CREATE_NO_WINDOW: u32 = 0x08000000;
-        command.creation_flags(
-            CREATE_BREAKAWAY_FROM_JOB
-                | DETACHED_PROCESS
-                | CREATE_NEW_PROCESS_GROUP
-                | CREATE_NO_WINDOW,
-        );
+        let mut flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW;
+        if breakaway {
+            flags |= CREATE_BREAKAWAY_FROM_JOB;
+        }
+        command.creation_flags(flags);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (command, breakaway);
+    }
+}
+
+fn spawn_detached(mut command: Command) -> Result<(), String> {
+    detach_command(&mut command, true);
+    match command.spawn() {
+        Ok(_) => Ok(()),
+        Err(error) if error.raw_os_error() == Some(5) => {
+            detach_command(&mut command, false);
+            command
+                .spawn()
+                .map(|_| ())
+                .map_err(|error| error.to_string())
+        }
+        Err(error) => Err(error.to_string()),
     }
 }
 
