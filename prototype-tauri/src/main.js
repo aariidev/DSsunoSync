@@ -6,7 +6,7 @@ import { isRgbTheme, startRgbCycle, stopRgbCycle } from "./rgb.js";
 import { iconMarkup, paintIcons } from "./icons.js";
 import { formatNoticeTime, formatReleaseDate, noticeKindLabel, renderReleaseBody } from "./changelog.js";
 
-const APP_VERSION = "1.6.0";
+const APP_VERSION = "1.6.1";
 const LYRICS_VERSION = "v1.5.2-L";
 const VIEWS = ["home", "player", "history", "notices", "themes", "status", "more", "projects", "tools", "developer", "settings"];
 const reduceMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -25,6 +25,7 @@ const COMMANDS = [
   { id: "settings", label: "Ajustes", run: () => setView("settings", true) },
   { id: "developer", label: "Taller de Ari", run: () => setView("developer", true) },
   { id: "user-preview", label: "Ver como usuario", run: () => setUserPreview(true) },
+  { id: "repair", label: "Reparar conexión", run: () => openRepairDialog() },
   { id: "mini", label: "Mini reproductor", run: () => invoke("toggle_mini") },
   { id: "float", label: "Letras flotantes", run: () => invoke("toggle_float") },
   { id: "full", label: "Letras a pantalla completa", run: () => setFullscreen(true) },
@@ -38,7 +39,7 @@ const ONBOARDING = [
   ["Tu música, en Discord", "SunoSync detecta lo que suena en Suno y lo muestra en tu perfil."],
   ["Conecta la extensión", "La extensión lee la canción del navegador. Si ya estaba instalada, recárgala una vez."],
   ["Letra en vivo", "Con la sesión de Suno iniciada, la letra puede seguir palabra a palabra."],
-  ["Enlaza Discord", "Deja Discord abierto. El Application ID se guarda en Ajustes."],
+  ["Enlaza Discord", "SunoSync ya incluye su propia Application ID. Solo deja Discord abierto y listo."],
   ["Elige un tema", "Puedes cambiar la paleta cuando quieras desde Temas."],
 ];
 
@@ -149,7 +150,21 @@ const els = {
   settingStartup: document.querySelector("#setting-startup"),
   settingQuiet: document.querySelector("#setting-quiet"),
   settingAppId: document.querySelector("#setting-app-id"),
+  discordIdStatus: document.querySelector("#discord-id-status"),
   saveAppId: document.querySelector("#save-app-id"),
+  resetAppId: document.querySelector("#reset-app-id"),
+  repairConnection: document.querySelector("#repair-connection"),
+  repairConnectionSettings: document.querySelector("#repair-connection-settings"),
+  repairDialog: document.querySelector("#repair-dialog"),
+  repairSummary: document.querySelector("#repair-summary"),
+  repairChecks: document.querySelector("#repair-checks"),
+  repairFeedback: document.querySelector("#repair-feedback"),
+  repairRetry: document.querySelector("#repair-retry"),
+  repairLaunchDiscord: document.querySelector("#repair-launch-discord"),
+  repairReloadExt: document.querySelector("#repair-reload-ext"),
+  repairOpenExtensions: document.querySelector("#repair-open-extensions"),
+  repairCopy: document.querySelector("#repair-copy"),
+  repairClose: document.querySelector("#repair-close"),
   startup: document.querySelector("#startup"),
   startupLine: document.querySelector("#startup-line"),
   onboarding: document.querySelector("#onboarding"),
@@ -210,6 +225,7 @@ const els = {
   settingSecond: document.querySelector("#setting-second-button"),
   settingPrivate: document.querySelector("#setting-private"),
   settingNotice: document.querySelector("#setting-track-notice"),
+  settingNativeTracks: document.querySelector("#setting-native-tracks"),
   settingMini: document.querySelector("#setting-mini"),
   shapeRow: document.querySelector("#shape-row"),
   tplPlayDetails: document.querySelector("#tpl-play-details"),
@@ -1067,6 +1083,7 @@ function settingsStamp(snapshot) {
     snapshot.privateMode,
     snapshot.discordSecondButton,
     snapshot.notifyOnTrackChanges,
+    snapshot.notifyNativeTracks,
     snapshot.miniPlayerOpen,
     snapshot.miniPlayerShape,
     snapshot.floatingLyricsOpen,
@@ -1081,6 +1098,7 @@ function settingsStamp(snapshot) {
     snapshot.notifyOnSunoUploads,
     snapshot.toastDuration,
     snapshot.discordApplicationId,
+    snapshot.discordUsingDefaultId,
     snapshot.playingDetailsTemplate,
     snapshot.playingStateTemplate,
     snapshot.pausedDetailsTemplate,
@@ -1105,6 +1123,7 @@ function renderSettings(snapshot) {
   els.settingSecond.checked = snapshot.discordSecondButton;
   els.settingPrivate.checked = snapshot.privateMode;
   els.settingNotice.checked = snapshot.notifyOnTrackChanges;
+  if (els.settingNativeTracks) els.settingNativeTracks.checked = snapshot.notifyNativeTracks !== false;
   els.settingMini.checked = snapshot.miniPlayerOpen;
   els.settingFloat.checked = snapshot.floatingLyricsOpen;
   els.settingCompact.checked = snapshot.compactMode;
@@ -1117,6 +1136,11 @@ function renderSettings(snapshot) {
   els.quietStart.value = String(snapshot.quietHoursStart ?? 23);
   els.quietEnd.value = String(snapshot.quietHoursEnd ?? 8);
   els.settingAppId.value = snapshot.discordApplicationId || "";
+  if (els.discordIdStatus) {
+    els.discordIdStatus.textContent = snapshot.discordUsingDefaultId !== false
+      ? "Listo para usar: SunoSync está usando su propia Application ID integrada."
+      : "Usando tu Application ID personalizada (puedes volver a la integrada cuando quieras).";
+  }
   for (const button of els.toastDurationRow.querySelectorAll("[data-duration]")) {
     button.classList.toggle("is-selected", button.dataset.duration === snapshot.toastDuration);
   }
@@ -1838,6 +1862,63 @@ function openShare() {
   setOverlay(els.share, true);
 }
 
+function showRepairFeedback(message) {
+  if (!els.repairFeedback) return;
+  els.repairFeedback.textContent = message || "";
+  els.repairFeedback.hidden = !message;
+}
+
+function renderRepairReport(report) {
+  state.lastRepairReport = report || null;
+  if (els.repairSummary) {
+    els.repairSummary.textContent = report?.summary || "No se pudo completar el diagnóstico.";
+  }
+  if (!els.repairChecks) return;
+  const checks = Array.isArray(report?.checks) ? report.checks : [];
+  els.repairChecks.replaceChildren(
+    ...checks.map((check) => {
+      const row = document.createElement("li");
+      row.className = "repair-row";
+      row.dataset.status = check.status || "warn";
+      const badge = document.createElement("span");
+      badge.className = `repair-badge is-${check.status || "warn"}`;
+      badge.textContent = check.status === "ok" ? "OK" : check.status === "error" ? "Error" : "Aviso";
+      const copy = document.createElement("div");
+      copy.className = "repair-copy";
+      const label = document.createElement("strong");
+      label.textContent = check.label || "";
+      const detail = document.createElement("p");
+      detail.textContent = check.detail || "";
+      copy.append(label, detail);
+      row.append(badge, copy);
+      return row;
+    }),
+  );
+}
+
+async function runRepairAction(command) {
+  if (!els.repairSummary || !els.repairChecks) return;
+  els.repairSummary.textContent = command === "repair_connection"
+    ? "Reintentando conexión y comprobando todo…"
+    : "Comprobando Discord, puerto local y extensión…";
+  if (els.repairRetry) els.repairRetry.disabled = true;
+  showRepairFeedback("");
+  try {
+    const report = await invoke(command);
+    renderRepairReport(report);
+  } catch (error) {
+    els.repairSummary.textContent = String(error || "No se pudo ejecutar el diagnóstico.");
+  } finally {
+    if (els.repairRetry) els.repairRetry.disabled = false;
+  }
+}
+
+function openRepairDialog() {
+  if (!els.repairDialog) return;
+  setOverlay(els.repairDialog, true);
+  void runRepairAction("diagnose_connection");
+}
+
 function renderSources(snapshot) {
   const sources = snapshot.sources || [];
   els.sourcePickerWrap.hidden = sources.length < 2;
@@ -2023,6 +2104,40 @@ function bindUi() {
   els.settingStartup.addEventListener("change", () => savePatch({ startWithWindows: els.settingStartup.checked }));
   els.settingQuiet.addEventListener("change", () => savePatch({ quietHoursEnabled: els.settingQuiet.checked }));
   els.saveAppId.addEventListener("click", () => savePatch({ discordApplicationId: els.settingAppId.value.trim() }));
+  els.resetAppId?.addEventListener("click", async () => {
+    els.settingAppId.value = "";
+    await savePatch({ discordApplicationId: "" });
+    showSnackbar("Application ID de SunoSync restaurada");
+  });
+  els.repairConnection?.addEventListener("click", () => openRepairDialog());
+  els.repairConnectionSettings?.addEventListener("click", () => openRepairDialog());
+  els.repairClose?.addEventListener("click", () => setOverlay(els.repairDialog, false));
+  els.repairRetry?.addEventListener("click", () => runRepairAction("repair_connection"));
+  els.repairLaunchDiscord?.addEventListener("click", async () => {
+    try {
+      await invoke("launch_discord");
+      showRepairFeedback("Abriendo Discord… Espera unos segundos y pulsa «Reintentar».");
+    } catch (error) {
+      showRepairFeedback(String(error || "No se pudo abrir Discord."));
+    }
+  });
+  els.repairReloadExt?.addEventListener("click", async () => {
+    try {
+      const message = await invoke("reload_extension");
+      showRepairFeedback(message || "Orden de recarga enviada.");
+    } catch (error) {
+      showRepairFeedback(String(error || "No se pudo recargar la extensión."));
+    }
+  });
+  els.repairOpenExtensions?.addEventListener("click", () => invoke("open_browser_extensions"));
+  els.repairCopy?.addEventListener("click", () => {
+    const text = state.lastRepairReport?.reportText || "";
+    if (!text) {
+      showSnackbar("Primero ejecuta el diagnóstico");
+      return;
+    }
+    copyText(text, "Diagnóstico copiado");
+  });
   els.checkUpdates.addEventListener("click", async () => {
     els.updateStatus.textContent = "Buscando…";
     els.installUpdate.hidden = true;
@@ -2312,6 +2427,7 @@ function bindUi() {
     if (state.snapshot) renderSettingsPresence(state.snapshot);
   });
   els.settingNotice.addEventListener("change", () => savePatch({ notifyOnTrackChanges: els.settingNotice.checked }));
+  els.settingNativeTracks?.addEventListener("change", () => savePatch({ notifyNativeTracks: els.settingNativeTracks.checked }));
   els.settingMini.addEventListener("change", () => invoke("toggle_mini"));
   for (const button of els.shapeRow.querySelectorAll("[data-shape]")) {
     button.addEventListener("click", () => savePatch({ miniPlayerShape: button.dataset.shape }));
@@ -2506,6 +2622,7 @@ function bindUi() {
       setOverlay(els.shortcuts, false);
       setOverlay(els.share, false);
       setOverlay(els.projectEditor, false);
+      if (els.repairDialog) setOverlay(els.repairDialog, false);
       return;
     }
     if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "f") {
@@ -2575,6 +2692,7 @@ async function connectLive() {
   if (api.event?.listen) {
     await api.event.listen("playback", (event) => applySnapshot(event.payload));
     await api.event.listen("copy-track", () => copyCurrentTrack());
+    await api.event.listen("toggle-fullscreen", () => setFullscreen(!state.fullscreen));
     await api.event.listen("notice", (event) => {
       const notice = event.payload || {};
       showToast(notice.title || "Aviso", notice.body || "", notice.kind || "info", notice);

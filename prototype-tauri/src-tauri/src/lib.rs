@@ -1,5 +1,6 @@
 mod bridge;
 mod clock;
+mod diagnostics;
 mod discord;
 mod errors;
 mod extension;
@@ -8,6 +9,7 @@ mod install;
 mod lyrics;
 mod lyrics_cache;
 mod lyrics_fetch;
+mod native_notify;
 mod notices;
 mod offsets;
 mod projects;
@@ -22,7 +24,7 @@ mod updater;
 mod updates;
 mod version;
 
-use bridge::{BridgeConfig, BridgeEvent, run_bridge};
+use bridge::{BridgeConfig, BridgeEvent, CommandQueue, push_bridge_command, run_bridge};
 use clock::PlaybackClock;
 use discord::DiscordClient;
 use errors::{load_errors, remember_error};
@@ -54,7 +56,7 @@ use std::{
 use suno_feed::{SunoFeedView, cached_feed, check_feed, mark_all_read};
 use tauri::{
     Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent,
-    menu::{Menu, MenuItem},
+    menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     window::{ProgressBarState, ProgressBarStatus},
 };
@@ -72,6 +74,8 @@ struct Snapshot {
     private_mode: bool,
     discord_second_button: bool,
     discord_application_id: String,
+    discord_using_default_id: bool,
+    discord_default_application_id: String,
     playing_details_template: String,
     playing_state_template: String,
     paused_details_template: String,
@@ -90,6 +94,7 @@ struct Snapshot {
     floating_lyrics_open: bool,
     floating_lyrics_mode: String,
     notify_on_track_changes: bool,
+    notify_native_tracks: bool,
     notify_on_updates: bool,
     notify_on_errors: bool,
     start_with_windows: bool,
@@ -167,6 +172,7 @@ struct SettingsPatch {
     mini_player_shape: Option<String>,
     floating_lyrics_mode: Option<String>,
     notify_on_track_changes: Option<bool>,
+    notify_native_tracks: Option<bool>,
     notify_on_updates: Option<bool>,
     notify_on_errors: Option<bool>,
     start_with_windows: Option<bool>,
@@ -202,12 +208,14 @@ struct Engine {
     lyrics_word_synced: bool,
     lyrics_fallback_pending: bool,
     last_report: String,
+    last_report_at: Option<std::time::Instant>,
     errors: Vec<String>,
     projects: Vec<PrivateProject>,
     sources: Vec<(String, TrackInfo, std::time::Instant)>,
     discord_user_id: String,
     user_preview: bool,
     bridge_theme: Arc<Mutex<String>>,
+    bridge_commands: CommandQueue,
     live_extension_version: String,
     last_update_notice_version: String,
     last_track_notice_key: String,
@@ -299,7 +307,9 @@ impl Engine {
             enabled: settings.enabled,
             private_mode: settings.private_mode,
             discord_second_button: settings.discord_second_button,
-            discord_application_id: settings.discord_application_id.clone(),
+            discord_application_id: settings.custom_discord_application_id(),
+            discord_using_default_id: settings.custom_discord_application_id().is_empty(),
+            discord_default_application_id: settings::DEFAULT_DISCORD_APPLICATION_ID.to_string(),
             playing_details_template: settings.playing_details_template.clone(),
             playing_state_template: settings.playing_state_template.clone(),
             paused_details_template: settings.paused_details_template.clone(),
@@ -318,6 +328,7 @@ impl Engine {
             floating_lyrics_open: settings.floating_lyrics_open,
             floating_lyrics_mode: normalize_float_mode(&settings.floating_lyrics_mode),
             notify_on_track_changes: settings.notify_on_track_changes,
+            notify_native_tracks: settings.notify_native_tracks,
             notify_on_updates: settings.notify_on_updates,
             notify_on_errors: settings.notify_on_errors,
             start_with_windows: settings.start_with_windows,
@@ -680,26 +691,46 @@ fn hide_mini_player(app: &tauri::AppHandle, engine: &Arc<Mutex<Engine>>, persist
 }
 
 #[cfg(desktop)]
-fn register_mini_hotkey(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+fn register_global_hotkeys(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     use tauri_plugin_global_shortcut::{
         Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState,
     };
 
-    let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyM);
+    let mini = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyM);
+    let float = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyG);
+    let full = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyF);
     let handle = app.clone();
     app.plugin(
         tauri_plugin_global_shortcut::Builder::new()
             .with_handler(move |_app, pressed, event| {
-                if pressed == &shortcut && event.state() == ShortcutState::Pressed {
+                if event.state() != ShortcutState::Pressed {
+                    return;
+                }
+                if pressed == &mini {
                     toggle_mini_player(&handle);
+                } else if pressed == &float {
+                    toggle_floating_lyrics(&handle);
+                } else if pressed == &full {
+                    toggle_fullscreen_lyrics(&handle);
                 }
             })
             .build(),
     )?;
-    if let Err(error) = app.global_shortcut().register(shortcut) {
-        eprintln!("No se pudo registrar Ctrl+Shift+M: {error}");
+    for (shortcut, label) in [
+        (mini, "Ctrl+Shift+M"),
+        (float, "Ctrl+Shift+G"),
+        (full, "Ctrl+Shift+F"),
+    ] {
+        if let Err(error) = app.global_shortcut().register(shortcut) {
+            eprintln!("No se pudo registrar {label}: {error}");
+        }
     }
     Ok(())
+}
+
+fn toggle_fullscreen_lyrics(app: &tauri::AppHandle) {
+    show_main_window(app);
+    let _ = app.emit("toggle-fullscreen", ());
 }
 
 fn toggle_mini_player(app: &tauri::AppHandle) {
@@ -936,10 +967,14 @@ fn record_notice(
     title: &str,
     body: &str,
 ) {
-    let muted = {
+    let (muted, native_tracks, private_mode) = {
         let mut state = engine.lock().expect("engine");
         remember_toast(&mut state.toasts, kind, title, body);
-        state.notices_muted()
+        (
+            state.notices_muted(),
+            state.settings().notify_native_tracks,
+            state.settings().private_mode,
+        )
     };
     if !muted {
         let (cover_url, action_url) = notice_media(engine, kind, body);
@@ -960,6 +995,20 @@ fn record_notice(
                 "version": version
             }),
         );
+        if kind == "track" && native_tracks {
+            let os_cover = if private_mode { None } else { cover_url };
+            let os_url = if private_mode {
+                Some("https://suno.com".to_string())
+            } else {
+                action_url
+            };
+            native_notify::show_track_notification(
+                title.to_string(),
+                body.to_string(),
+                os_cover,
+                os_url,
+            );
+        }
     }
 }
 
@@ -1032,16 +1081,17 @@ fn save_settings(
         }
         if let Some(app_id) = patch.discord_application_id {
             let trimmed = app_id.trim().to_string();
-            if !trimmed.is_empty()
-                && !(trimmed.len() >= 17
-                    && trimmed.len() <= 20
-                    && trimmed.bytes().all(|byte| byte.is_ascii_digit()))
-            {
+            if !trimmed.is_empty() && !discord::valid_app_id(&trimmed) {
                 return Err(
                     "El Application ID de Discord debe tener entre 17 y 20 dígitos.".into(),
                 );
             }
-            state.store.values.discord_application_id = trimmed;
+            state.store.values.discord_application_id =
+                if trimmed == settings::DEFAULT_DISCORD_APPLICATION_ID {
+                    String::new()
+                } else {
+                    trimmed
+                };
         }
         if let Some(value) = patch.playing_details_template {
             state.store.values.playing_details_template = clip_template(&value);
@@ -1090,6 +1140,9 @@ fn save_settings(
         }
         if let Some(notify) = patch.notify_on_track_changes {
             state.store.values.notify_on_track_changes = notify;
+        }
+        if let Some(notify) = patch.notify_native_tracks {
+            state.store.values.notify_native_tracks = notify;
         }
         if let Some(notify) = patch.notify_on_updates {
             state.store.values.notify_on_updates = notify;
@@ -1445,10 +1498,9 @@ async fn test_discord(engine: tauri::State<'_, Arc<Mutex<Engine>>>) -> Result<St
         .lock()
         .expect("engine")
         .settings()
-        .discord_application_id
-        .clone();
+        .effective_discord_application_id();
     let mut client = DiscordClient::new();
-    client.test_connection(app_id.trim()).await
+    client.test_connection(&app_id).await
 }
 
 #[tauri::command]
@@ -1457,11 +1509,138 @@ async fn clear_presence(engine: tauri::State<'_, Arc<Mutex<Engine>>>) -> Result<
         .lock()
         .expect("engine")
         .settings()
-        .discord_application_id
-        .clone();
+        .effective_discord_application_id();
     let mut client = DiscordClient::new();
-    client.test_connection(app_id.trim()).await?;
+    client.test_connection(&app_id).await?;
     client.clear_now().await
+}
+
+async fn run_connection_diagnosis(engine: &Arc<Mutex<Engine>>) -> diagnostics::ConnectionReport {
+    let (
+        effective_app_id,
+        using_default_id,
+        extracted_extension_version,
+        live_extension_version,
+        last_report_age_secs,
+        has_track,
+        is_playing,
+        diagnosis_text,
+    ) = {
+        let state = engine.lock().expect("engine");
+        (
+            state.settings().effective_discord_application_id(),
+            state.settings().custom_discord_application_id().is_empty(),
+            extension::manifest_version(),
+            state.live_extension_version.clone(),
+            state.last_report_at.map(|seen| seen.elapsed().as_secs()),
+            state.track.has_track,
+            state.track.is_playing,
+            browser_diagnosis(&state),
+        )
+    };
+    let (discord_probe, local_port_probe) = tokio::join!(
+        diagnostics::probe_discord(&effective_app_id),
+        diagnostics::probe_local_health()
+    );
+    diagnostics::build_connection_report(diagnostics::ReportInputs {
+        effective_app_id,
+        using_default_id,
+        discord_probe,
+        local_port_probe,
+        extracted_extension_version,
+        live_extension_version,
+        last_report_age_secs,
+        has_track,
+        is_playing,
+        browser_diagnosis: diagnosis_text,
+    })
+}
+
+#[tauri::command]
+async fn diagnose_connection(
+    engine: tauri::State<'_, Arc<Mutex<Engine>>>,
+) -> Result<diagnostics::ConnectionReport, String> {
+    Ok(run_connection_diagnosis(engine.inner()).await)
+}
+
+#[tauri::command]
+async fn repair_connection(
+    app: tauri::AppHandle,
+    engine: tauri::State<'_, Arc<Mutex<Engine>>>,
+) -> Result<diagnostics::ConnectionReport, String> {
+    let token = {
+        let mut state = engine.lock().expect("engine");
+        if let Ok(true) = extension::ensure_bridge_token(&mut state.store.values.bridge_token) {
+            let _ = persist(&mut state);
+        }
+        state.last_fingerprint.clear();
+        state.settings().bridge_token.clone()
+    };
+    if let Err(error) = extension::extract_extension(&token) {
+        let mut state = engine.lock().expect("engine");
+        remember_error(&mut state.errors, &error);
+    }
+    if diagnostics::probe_local_health().await.is_err() {
+        if let Some(restart) = app.try_state::<watch::Sender<u64>>() {
+            let next = restart.borrow().wrapping_add(1);
+            let _ = restart.send(next);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(550)).await;
+    }
+    Ok(run_connection_diagnosis(engine.inner()).await)
+}
+
+#[tauri::command]
+fn launch_discord() -> Result<(), String> {
+    diagnostics::launch_discord_app()
+}
+
+#[tauri::command]
+fn reload_extension(engine: tauri::State<Arc<Mutex<Engine>>>) -> Result<String, String> {
+    let (token, queue, seen_recently) = {
+        let state = engine.lock().expect("engine");
+        let recent = state
+            .last_report_at
+            .is_some_and(|seen| seen.elapsed() <= std::time::Duration::from_secs(20));
+        (
+            state.settings().bridge_token.clone(),
+            state.bridge_commands.clone(),
+            recent,
+        )
+    };
+    extension::extract_extension(&token)?;
+    push_bridge_command(&queue, "reload");
+    if seen_recently {
+        Ok("Orden de recarga enviada. La extensión se reiniciará en unos instantes.".into())
+    } else {
+        Ok("Extensión actualizada. Recárgala en el navegador desde «Extensiones» si aún no conecta.".into())
+    }
+}
+
+#[tauri::command]
+fn send_media_command(
+    engine: tauri::State<Arc<Mutex<Engine>>>,
+    command: String,
+) -> Result<String, String> {
+    queue_media_command(engine.inner(), &command)
+}
+
+fn queue_media_command(engine: &Arc<Mutex<Engine>>, command: &str) -> Result<String, String> {
+    if !matches!(command, "toggle-play" | "next" | "prev") {
+        return Err("Orden multimedia no válida.".into());
+    }
+    let (queue, seen_recently) = {
+        let state = engine.lock().expect("engine");
+        let recent = state
+            .last_report_at
+            .is_some_and(|seen| seen.elapsed() <= std::time::Duration::from_secs(20));
+        (state.bridge_commands.clone(), recent)
+    };
+    if !seen_recently {
+        return Err("La extensión no está conectada en este momento.".into());
+    }
+    push_bridge_command(&queue, command);
+    Ok("Orden enviada a Suno.".into())
 }
 
 fn persist_projects(state: &mut Engine) -> Result<(), String> {
@@ -1886,9 +2065,14 @@ fn start_engine(app: tauri::AppHandle, engine: Arc<Mutex<Engine>>) {
     let (tx, mut rx) = mpsc::unbounded_channel();
 
     if token_is_valid(&settings.bridge_token) {
+        let (theme, commands) = {
+            let state = engine.lock().expect("engine");
+            (state.bridge_theme.clone(), state.bridge_commands.clone())
+        };
         let config = BridgeConfig {
             token: settings.bridge_token.clone(),
-            theme: engine.lock().expect("engine").bridge_theme.clone(),
+            theme,
+            commands,
         };
         let restart = app.state::<watch::Sender<u64>>().subscribe();
         tauri::async_runtime::spawn(run_bridge(config, tx.clone(), restart));
@@ -1923,6 +2107,7 @@ fn start_engine(app: tauri::AppHandle, engine: Arc<Mutex<Engine>>) {
                             }
                             BridgeEvent::Track(track) => {
                                 state.last_report = timeutil::rfc3339_localish();
+                                state.last_report_at = Some(std::time::Instant::now());
                                 if !track.extension_version.trim().is_empty() {
                                     state.live_extension_version = track.extension_version.clone();
                                 }
@@ -2127,6 +2312,14 @@ fn start_engine(app: tauri::AppHandle, engine: Arc<Mutex<Engine>>) {
                         let tooltip = tray_tooltip(&engine.lock().expect("engine"));
                         let _ = tray.set_tooltip(Some(tooltip));
                     }
+                    if let Some(tray_state) = app.try_state::<TrayMediaItems>() {
+                        let label = if snapshot.has_track && snapshot.playing {
+                            "Pausar"
+                        } else {
+                            "Reanudar"
+                        };
+                        let _ = tray_state.play_pause.set_text(label);
+                    }
 
                     let (settings, track, position, fingerprint, lyric) = {
                         let state = engine.lock().expect("engine");
@@ -2198,12 +2391,14 @@ pub fn run() {
         lyrics_word_synced: false,
         lyrics_fallback_pending: false,
         last_report: String::new(),
+        last_report_at: None,
         errors: load_errors(),
         projects,
         sources: Vec::new(),
         discord_user_id: String::new(),
         user_preview: false,
         bridge_theme: Arc::new(Mutex::new(String::new())),
+        bridge_commands: Arc::new(Mutex::new(std::collections::VecDeque::new())),
         live_extension_version: String::new(),
         last_update_notice_version: String::new(),
         last_track_notice_key: String::new(),
@@ -2291,6 +2486,11 @@ pub fn run() {
             open_project_link,
             test_discord,
             clear_presence,
+            diagnose_connection,
+            repair_connection,
+            launch_discord,
+            reload_extension,
+            send_media_command,
             open_local_config,
             open_updates_cache,
             open_extension_manifest,
@@ -2328,6 +2528,13 @@ pub fn run() {
                     let _ = startup::apply_start_with_windows(settings.start_with_windows);
                 }
             }
+            let play_pause =
+                MenuItem::with_id(app, "play-pause", "Pausar / Reanudar", true, None::<&str>)?;
+            let next_track =
+                MenuItem::with_id(app, "next-track", "Siguiente canción", true, None::<&str>)?;
+            let prev_track =
+                MenuItem::with_id(app, "prev-track", "Canción anterior", true, None::<&str>)?;
+            let sep_media = PredefinedMenuItem::separator(app)?;
             let show = MenuItem::with_id(app, "show", "Abrir SunoSync", true, None::<&str>)?;
             let mini = MenuItem::with_id(app, "mini", "Mini reproductor", true, None::<&str>)?;
             let float = MenuItem::with_id(app, "float", "Letras flotantes", true, None::<&str>)?;
@@ -2341,6 +2548,10 @@ pub fn run() {
             let menu = Menu::with_items(
                 app,
                 &[
+                    &play_pause,
+                    &next_track,
+                    &prev_track,
+                    &sep_media,
                     &show,
                     &mini,
                     &float,
@@ -2351,12 +2562,27 @@ pub fn run() {
                     &quit,
                 ],
             )?;
+            app.manage(TrayMediaItems {
+                play_pause: play_pause.clone(),
+            });
 
             let mut tray = TrayIconBuilder::with_id("tray")
                 .menu(&menu)
                 .tooltip("SunoSync by aarideev")
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
+                    "play-pause" => {
+                        let engine = engine_state(app).inner().clone();
+                        let _ = queue_media_command(&engine, "toggle-play");
+                    }
+                    "next-track" => {
+                        let engine = engine_state(app).inner().clone();
+                        let _ = queue_media_command(&engine, "next");
+                    }
+                    "prev-track" => {
+                        let engine = engine_state(app).inner().clone();
+                        let _ = queue_media_command(&engine, "prev");
+                    }
                     "show" => show_main_window(app),
                     "mini" => toggle_mini_player(app),
                     "float" => toggle_floating_lyrics(app),
@@ -2485,7 +2711,7 @@ pub fn run() {
 
             start_engine(app.handle().clone(), engine.clone());
             #[cfg(desktop)]
-            register_mini_hotkey(app.handle())?;
+            register_global_hotkeys(app.handle())?;
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -2511,6 +2737,10 @@ struct PendingUpdate {
 
 #[derive(Default)]
 struct CheckGate(Mutex<bool>);
+
+struct TrayMediaItems {
+    play_pause: MenuItem<tauri::Wry>,
+}
 
 fn remember_pending_update(pending: &PendingUpdate, package: &updater::UpdatePackage) {
     if package.ready {

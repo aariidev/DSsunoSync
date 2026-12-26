@@ -3,6 +3,7 @@
 const LOCAL_TRACK_URL = "http://127.0.0.1:47831/track";
 const LOCAL_LYRICS_URL = "http://127.0.0.1:47831/lyrics";
 const LOCAL_HEALTH_URL = "http://127.0.0.1:47831/health";
+const LOCAL_COMMAND_URL = "http://127.0.0.1:47831/command";
 const BRIDGE_AUTH_TOKEN = "__SUNOSYNC_BRIDGE_TOKEN__";
 const RETRY_ALARM = "ARIDEEV_RETRY_LATEST_TRACK";
 const APP_UPDATE_ALARM = "ARIDEEV_CHECK_APP_UPDATE";
@@ -126,7 +127,53 @@ async function postToDesktop(payload) {
     const body = await response.text().catch(() => "");
     throw new Error(`Puente local HTTP ${response.status}${body ? `: ${body.slice(0, 160)}` : ""}`);
   }
-  return response.json().catch(() => ({ ok: true }));
+  const result = await response.json().catch(() => ({ ok: true }));
+  if (result?.command) void handleBridgeCommand(result.command);
+  return result;
+}
+
+async function handleBridgeCommand(command) {
+  const cmd = String(command || "").trim();
+  if (!cmd) return;
+  if (cmd === "reload") {
+    console.info("[SunoSync] Recargando extensión por solicitud de la app.");
+    chrome.runtime.reload();
+    return;
+  }
+  if (!["toggle-play", "next", "prev"].includes(cmd)) return;
+  try {
+    const reports = await loadReportsCache();
+    const list = Object.values(reports || {});
+    const target = list
+      .filter(report => report.hasTrack && report.isPlaying)
+      .sort((a, b) => b.lastSeenAt - a.lastSeenAt)[0]
+      || list.sort((a, b) => b.lastSeenAt - a.lastSeenAt)[0];
+    let tabId = target?.tabId;
+    if (!Number.isInteger(tabId)) {
+      const tabs = await chrome.tabs.query({ url: ["https://suno.com/*", "https://*.suno.com/*"] });
+      tabId = tabs?.[0]?.id;
+    }
+    if (Number.isInteger(tabId)) {
+      await chrome.tabs.sendMessage(tabId, { type: "ARIDEEV_MEDIA_COMMAND", command: cmd });
+    }
+  } catch (error) {
+    console.debug("[SunoSync] No se pudo enviar el control remoto a Suno:", error);
+  }
+}
+
+async function pollBridgeCommand() {
+  try {
+    const response = await fetch(LOCAL_COMMAND_URL, {
+      method: "GET",
+      mode: "cors",
+      headers: { "X-SunoSync-Token": BRIDGE_AUTH_TOKEN },
+      cache: "no-store",
+      targetAddressSpace: "loopback"
+    });
+    if (!response.ok) return;
+    const data = await response.json().catch(() => null);
+    if (data?.command) await handleBridgeCommand(data.command);
+  } catch { /* App offline or idle; next heartbeat retries. */ }
 }
 
 async function setBridgeStatus(connected, error = "") {
@@ -396,6 +443,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ ok: false, error: "La consulta solo puede iniciarse desde SunoSync Connector." });
       return false;
     }
+    void pollBridgeCommand();
     getStatusSnapshot().then(sendResponse).catch(error => sendResponse({ ok: false, error: String(error) }));
     return true;
   }

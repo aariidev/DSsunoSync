@@ -42,7 +42,7 @@
         <div class="top-status">
           <span class="status-dot" id="status-dot" aria-hidden="true"></span>
           <p class="status-label" id="status-label">Puente en espera</p>
-          <p class="app-version" id="app-version">1.6.0</p>
+          <p class="app-version" id="app-version">1.6.1</p>
           <p class="traffic-label" id="traffic-label" hidden>En espera</p>
           <p class="theme-label" id="theme-label" hidden>Rosa noche</p>
         </div>
@@ -255,7 +255,8 @@
               <p class="player-sub" id="browser-diagnosis">Abre Suno, conecta la extensión y recarga la pestaña con Ctrl+R.</p>
               <p class="status-warning" id="extension-warning" hidden></p>
               <div class="shape-row status-actions">
-                <button class="btn btn-primary" type="button" id="test-discord" data-icon="discord">Probar Discord</button>
+                <button class="btn btn-primary" type="button" id="repair-connection" data-icon="shield">Reparar conexión</button>
+                <button class="btn" type="button" id="test-discord" data-icon="discord">Probar Discord</button>
                 <button class="btn" type="button" id="restart-bridge" data-icon="refresh">Reiniciar puente local</button>
                 <button class="btn" type="button" id="open-extension-folder" data-icon="folder">Abrir carpeta</button>
                 <button class="btn" type="button" id="open-browser-extensions" data-icon="link">Extensiones</button>
@@ -583,6 +584,13 @@
                 </label>
                 <label class="setting-row">
                   <span>
+                    <strong>Notificaciones del sistema</strong>
+                    <small>Aviso nativo con portada y botón «Abrir en Suno» (respeta el horario silencioso).</small>
+                  </span>
+                  <input id="setting-native-tracks" type="checkbox" />
+                </label>
+                <label class="setting-row">
+                  <span>
                     <strong>Nuevas versiones</strong>
                     <small>Avisarme cuando haya una actualización.</small>
                   </span>
@@ -614,14 +622,14 @@
                 <label class="setting-row">
                   <span>
                     <strong>Mini reproductor</strong>
-                    <small>Ventana pequeña siempre visible, con Ctrl+Shift+M.</small>
+                    <small>Ventana pequeña siempre visible (atajo global Ctrl+Shift+M).</small>
                   </span>
                   <input id="setting-mini" type="checkbox" />
                 </label>
                 <label class="setting-row">
                   <span>
                     <strong>Letras flotantes</strong>
-                    <small>Isla encima de otras ventanas, con Ctrl+Shift+G.</small>
+                    <small>Isla encima de otras ventanas (atajo global Ctrl+Shift+G).</small>
                   </span>
                   <input id="setting-float" type="checkbox" />
                 </label>
@@ -665,11 +673,19 @@
                 <h3 class="settings-group" data-icon="text">Textos de Discord</h3>
                 <div class="setting-block">
                   <strong>Application ID de Discord</strong>
-                  <label class="search-field">
-                    <span>Entre 17 y 20 dígitos</span>
-                    <input id="setting-app-id" inputmode="numeric" maxlength="20" />
-                  </label>
-                  <button class="btn" type="button" id="save-app-id">Guardar Application ID</button>
+                  <p class="player-sub" id="discord-id-status">Listo para usar: SunoSync incluye su propia Application ID.</p>
+                  <details class="setting-details">
+                    <summary>Opción avanzada: usar una Application ID personalizada</summary>
+                    <label class="search-field">
+                      <span>Entre 17 y 20 dígitos (vacío = ID de SunoSync)</span>
+                      <input id="setting-app-id" inputmode="numeric" maxlength="20" placeholder="Opcional" />
+                    </label>
+                    <div class="shape-row">
+                      <button class="btn" type="button" id="save-app-id">Guardar Application ID</button>
+                      <button class="btn" type="button" id="reset-app-id">Usar ID de SunoSync</button>
+                      <button class="btn" type="button" id="open-discord-portal">Developer Portal</button>
+                    </div>
+                  </details>
                 </div>
 
                 <div class="setting-block">
@@ -742,7 +758,7 @@
                   <div class="shape-row">
                     <button class="btn" type="button" id="test-discord-settings">Probar Discord</button>
                     <button class="btn" type="button" id="clear-presence">Limpiar presencia ahora</button>
-                    <button class="btn" type="button" id="open-discord-portal">Developer Portal</button>
+                    <button class="btn btn-primary" type="button" id="repair-connection-settings" data-icon="shield">Reparar conexión</button>
                   </div>
                 </div>
               </div>
@@ -776,7 +792,7 @@
             <div>
               <p class="startup-kicker">SUNOSYNC / BOOT LINK</p>
               <h2>Arrancando SunoSync</h2>
-              <p class="player-sub" id="startup-version">Versión 1.6.0 · enlace local</p>
+              <p class="player-sub" id="startup-version">Versión 1.6.1 · enlace local</p>
             </div>
           </div>
           <div class="startup-progress-row">
@@ -819,9 +835,9 @@
           <ul class="notes-list">
             <li>Ctrl+K · Paleta de comandos</li>
             <li>Ctrl+/ · Esta lista</li>
-            <li>Ctrl+Shift+M · Mini reproductor</li>
-            <li>Ctrl+Shift+G · Letras flotantes</li>
-            <li>Ctrl+Shift+F · Pantalla completa</li>
+            <li>Ctrl+Shift+M · Mini reproductor (global)</li>
+            <li>Ctrl+Shift+G · Letras flotantes (global)</li>
+            <li>Ctrl+Shift+F · Pantalla completa (global)</li>
             <li>Ctrl+Shift+T · Temas</li>
             <li>Ctrl+Shift+C · Copiar canción</li>
             <li>Ctrl+Shift+O · Abrir canción</li>
@@ -866,6 +882,27 @@
             <button class="btn" type="button" id="share-story">Historia</button>
             <button class="btn btn-primary" type="button" id="share-save">Guardar PNG</button>
             <button class="btn" type="button" id="share-close">Cerrar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="overlay" id="repair-dialog" hidden>
+        <div class="overlay-card repair-card">
+          <div class="player-head">
+            <div>
+              <h2>Reparar conexión</h2>
+              <p class="player-sub" id="repair-summary">Comprobando Discord, puerto local y extensión…</p>
+            </div>
+          </div>
+          <ul class="repair-list" id="repair-checks"></ul>
+          <p class="player-sub repair-feedback" id="repair-feedback" hidden></p>
+          <div class="shape-row repair-actions">
+            <button class="btn btn-primary" type="button" id="repair-retry" data-icon="refresh">Reintentar</button>
+            <button class="btn" type="button" id="repair-launch-discord" data-icon="discord">Abrir Discord</button>
+            <button class="btn" type="button" id="repair-reload-ext" data-icon="refresh">Recargar extensión</button>
+            <button class="btn" type="button" id="repair-open-extensions" data-icon="link">Extensiones</button>
+            <button class="btn" type="button" id="repair-copy" data-icon="copy">Copiar diagnóstico</button>
+            <button class="btn" type="button" id="repair-close">Cerrar</button>
           </div>
         </div>
       </div>

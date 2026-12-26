@@ -643,6 +643,77 @@
     invalidateMetadata();
     reportSoon();
   });
+  const clickButtonByHints = (patterns, root = document) => {
+    const buttons = [...(root.querySelectorAll?.('button, [role="button"]') || [])];
+    for (const button of buttons) {
+      if (button.disabled || button.offsetParent === null) continue;
+      const hint = clean([
+        button.getAttribute?.("aria-label"),
+        button.getAttribute?.("title"),
+        button.getAttribute?.("data-testid")
+      ].filter(Boolean).join(" ")).toLowerCase();
+      if (!hint) continue;
+      if (patterns.some(pattern => pattern.test(hint))) {
+        button.click();
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const handleMediaCommand = command => {
+    const mediaElements = collectMediaElements();
+    const active = mediaElements.find(item => !item.paused && !item.ended)
+      || (lastActiveMedia && mediaElements.includes(lastActiveMedia) ? lastActiveMedia : null)
+      || mediaElements.find(item => item.currentSrc || item.src)
+      || null;
+    const playerRoot = getPlayerRoot(active);
+
+    if (command === "toggle-play") {
+      if (active) {
+        if (active.paused) void active.play().catch(() => {});
+        else active.pause();
+        reportSoon();
+        return;
+      }
+      if (clickButtonByHints([/\bpause\b|\bpausar\b/, /\bplay\b|\breproducir\b/, /play[-_]?pause/], playerRoot)
+        || clickButtonByHints([/\bpause\b|\bpausar\b/, /\bplay\b|\breproducir\b/, /play[-_]?pause/], document)) {
+        reportSoon();
+      }
+      return;
+    }
+
+    if (command === "next") {
+      if (clickButtonByHints([/\bnext\b/, /\bsiguiente\b/, /skip[-_\s]?forward/, /next[-_\s]?song|next[-_\s]?track/], playerRoot)
+        || clickButtonByHints([/\bnext\b/, /\bsiguiente\b/, /skip[-_\s]?forward/, /next[-_\s]?song|next[-_\s]?track/], document)) {
+        reportSoon();
+      }
+      return;
+    }
+
+    if (command === "prev") {
+      if (active && active.currentTime > 4) {
+        active.currentTime = 0;
+        reportSoon();
+        return;
+      }
+      if (clickButtonByHints([/\bprevious\b|\bprev\b/, /\banterior\b/, /skip[-_\s]?back/, /prev[-_\s]?song|prev[-_\s]?track/], playerRoot)
+        || clickButtonByHints([/\bprevious\b|\bprev\b/, /\banterior\b/, /skip[-_\s]?back/, /prev[-_\s]?song|prev[-_\s]?track/], document)) {
+        reportSoon();
+      } else if (active) {
+        active.currentTime = 0;
+        reportSoon();
+      }
+    }
+  };
+
+  window.addEventListener("message", event => {
+    if (event.source !== window || event.origin !== location.origin || !event.data) return;
+    if (event.data.source === SOURCE + "_CMD") {
+      handleMediaCommand(String(event.data.command || ""));
+    }
+  });
+
   window.setInterval(report, REPORT_INTERVAL_MS);
   let mutationReportTimer = 0;
   new MutationObserver(() => {

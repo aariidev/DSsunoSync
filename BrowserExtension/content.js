@@ -26,6 +26,13 @@
       });
   };
 
+  chrome.runtime.onMessage.addListener(message => {
+    if (message?.type !== "ARIDEEV_MEDIA_COMMAND") return;
+    const command = String(message.command || "");
+    if (!["toggle-play", "next", "prev"].includes(command)) return;
+    window.postMessage({ source: SOURCE + "_CMD", command }, location.origin);
+  });
+
   window.addEventListener("message", event => {
     if (event.source !== window || event.origin !== location.origin || !event.data) return;
 

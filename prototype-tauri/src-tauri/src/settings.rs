@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::{env, fs, path::PathBuf};
 
+pub const DEFAULT_DISCORD_APPLICATION_ID: &str = "1546823738102784070";
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct AppSettings {
@@ -53,6 +55,8 @@ pub struct AppSettings {
     pub mini_player_shape: String,
     #[serde(default)]
     pub notify_on_track_changes: bool,
+    #[serde(default = "default_true")]
+    pub notify_native_tracks: bool,
     #[serde(default = "default_true")]
     pub notify_on_updates: bool,
     #[serde(default = "default_true")]
@@ -157,6 +161,26 @@ pub fn normalize_toast_duration(value: &str) -> String {
     }
 }
 
+impl AppSettings {
+    pub fn effective_discord_application_id(&self) -> String {
+        let custom = self.discord_application_id.trim();
+        if crate::discord::valid_app_id(custom) {
+            custom.to_string()
+        } else {
+            DEFAULT_DISCORD_APPLICATION_ID.to_string()
+        }
+    }
+
+    pub fn custom_discord_application_id(&self) -> String {
+        let custom = self.discord_application_id.trim();
+        if custom.is_empty() || custom == DEFAULT_DISCORD_APPLICATION_ID {
+            String::new()
+        } else {
+            custom.to_string()
+        }
+    }
+}
+
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
@@ -184,6 +208,7 @@ impl Default for AppSettings {
             mini_player_top: None,
             mini_player_shape: default_mini_shape(),
             notify_on_track_changes: false,
+            notify_native_tracks: true,
             notify_on_updates: true,
             notify_on_errors: true,
             start_with_windows: false,
@@ -449,6 +474,11 @@ fn merge_known_fields(store: &mut SettingsStore) {
         &mut store.document,
         "NotifyOnTrackChanges",
         Value::Bool(values.notify_on_track_changes),
+    );
+    insert(
+        &mut store.document,
+        "NotifyNativeTracks",
+        Value::Bool(values.notify_native_tracks),
     );
     insert(
         &mut store.document,

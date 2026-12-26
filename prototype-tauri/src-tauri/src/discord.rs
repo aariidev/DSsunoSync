@@ -7,6 +7,9 @@ use tokio::{
     time::{Duration, timeout},
 };
 
+pub const DEFAULT_COVER_URL: &str =
+    "https://raw.githubusercontent.com/aariidev/DSsunoSync/v1.6.0/Assets/SunoSync.png";
+
 #[cfg(windows)]
 use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient};
 #[cfg(unix)]
@@ -64,7 +67,8 @@ impl DiscordClient {
             self.clear().await;
             return Ok("Rich Presence desactivada".into());
         }
-        let app_id = settings.discord_application_id.trim();
+        let app_id = settings.effective_discord_application_id();
+        let app_id = app_id.as_str();
         if !valid_app_id(app_id) {
             return Err("Falta un Application ID válido de Discord.".into());
         }
@@ -191,9 +195,13 @@ fn build_activity(settings: &AppSettings, track: &TrackInfo, position: f64, lyri
         assets.insert("large_text".into(), json!(hover));
     }
     if settings.discord_show_cover {
-        if let Some(cover) = track.cover_url.as_deref().filter(|url| url.len() <= 256) {
-            assets.insert("large_image".into(), json!(cover));
-        }
+        let cover = track
+            .cover_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|url| !url.is_empty() && url.len() <= 256)
+            .unwrap_or(DEFAULT_COVER_URL);
+        assets.insert("large_image".into(), json!(cover));
         if let Some(page) = track.page_url.as_deref().filter(|url| url.len() <= 512) {
             assets.insert("large_url".into(), json!(page));
         }
@@ -308,8 +316,25 @@ fn limit(value: &str, max: usize) -> String {
     value.chars().take(max).collect()
 }
 
-fn valid_app_id(value: &str) -> bool {
+pub fn valid_app_id(value: &str) -> bool {
     (17..=20).contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+pub async fn probe_ipc(app_id: &str) -> Result<String, String> {
+    if !valid_app_id(app_id) {
+        return Err("El Application ID de Discord no es válido.".into());
+    }
+    let mut last_error = "Discord de escritorio no está abierto.".to_string();
+    for index in 0..10 {
+        let Ok(mut pipe) = open_ipc(index).await else {
+            continue;
+        };
+        match handshake(&mut pipe, app_id).await {
+            Ok(user_id) => return Ok(user_id),
+            Err(error) => last_error = error,
+        }
+    }
+    Err(last_error)
 }
 
 #[cfg(windows)]

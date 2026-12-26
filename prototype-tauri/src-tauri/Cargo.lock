@@ -4,10 +4,11 @@ version = 4
 
 [[package]]
 name = "SunoSync"
-version = "1.6.0"
+version = "1.6.1"
 dependencies = [
  "getrandom 0.2.17",
  "libc",
+ "notify-rust",
  "qrcode",
  "reqwest 0.12.28",
  "serde",
@@ -18,6 +19,7 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "tauri-plugin-notification",
  "tauri-plugin-single-instance",
+ "tauri-winrt-notification",
  "tokio",
 ]
 

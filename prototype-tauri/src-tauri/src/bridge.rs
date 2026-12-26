@@ -1,6 +1,6 @@
 use crate::track::{TrackInfo, valid_identifier};
 use serde_json::Value;
-use std::sync::Arc;
+use std::{collections::VecDeque, sync::{Arc, Mutex}};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
@@ -12,10 +12,38 @@ const MAX_BODY: usize = 32 * 1024;
 const MAX_LYRICS_BODY: usize = 512 * 1024;
 const MAX_HEADER: usize = 16 * 1024;
 
+pub type CommandQueue = Arc<Mutex<VecDeque<String>>>;
+
+pub fn valid_bridge_command(command: &str) -> bool {
+    matches!(command, "toggle-play" | "next" | "prev" | "reload")
+}
+
+pub fn push_bridge_command(queue: &CommandQueue, command: &str) -> bool {
+    if !valid_bridge_command(command) {
+        return false;
+    }
+    let Ok(mut items) = queue.lock() else {
+        return false;
+    };
+    if items.back().is_some_and(|last| last == command) {
+        return true;
+    }
+    if items.len() >= 8 {
+        items.pop_front();
+    }
+    items.push_back(command.to_string());
+    true
+}
+
+fn pop_bridge_command(queue: &CommandQueue) -> Option<String> {
+    queue.lock().ok()?.pop_front()
+}
+
 #[derive(Clone)]
 pub struct BridgeConfig {
     pub token: String,
-    pub theme: Arc<std::sync::Mutex<String>>,
+    pub theme: Arc<Mutex<String>>,
+    pub commands: CommandQueue,
 }
 
 pub enum BridgeEvent {
@@ -158,6 +186,13 @@ async fn handle_client(
         return Ok(());
     }
 
+    if method == "GET" && path == "/command" {
+        let cmd = pop_bridge_command(&config.commands);
+        let body = serde_json::json!({ "ok": true, "command": cmd }).to_string();
+        write_response(&mut stream, 200, "OK", &body, Some(&cors)).await?;
+        return Ok(());
+    }
+
     let lyrics_request = method == "POST" && path == "/lyrics";
     if method != "POST" || (path != "/track" && !lyrics_request) {
         write_response(&mut stream, 404, "Not Found", "", Some(&cors)).await?;
@@ -199,7 +234,12 @@ async fn handle_client(
     match serde_json::from_slice::<TrackInfo>(&body) {
         Ok(track) => {
             let _ = events.send(BridgeEvent::Track(track.sanitized()));
-            write_response(&mut stream, 200, "OK", "{\"ok\":true}", Some(&cors)).await?;
+            let cmd = pop_bridge_command(&config.commands);
+            let reply = match cmd {
+                Some(command) => serde_json::json!({ "ok": true, "command": command }).to_string(),
+                None => "{\"ok\":true}".to_string(),
+            };
+            write_response(&mut stream, 200, "OK", &reply, Some(&cors)).await?;
         }
         Err(_) => write_response(&mut stream, 400, "Bad Request", "", Some(&cors)).await?,
     }
