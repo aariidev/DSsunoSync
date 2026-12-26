@@ -6,7 +6,7 @@ import { isRgbTheme, startRgbCycle, stopRgbCycle } from "./rgb.js";
 import { iconMarkup, paintIcons } from "./icons.js";
 import { formatNoticeTime, formatReleaseDate, noticeKindLabel, renderReleaseBody } from "./changelog.js";
 
-const APP_VERSION = "1.5.8";
+const APP_VERSION = "1.5.9";
 const LYRICS_VERSION = "v1.5.2-L";
 const VIEWS = ["home", "player", "history", "notices", "themes", "status", "more", "projects", "tools", "developer", "settings"];
 const reduceMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -2600,6 +2600,7 @@ function appendStartupLog(line) {
 async function playStartup() {
   els.startup.hidden = false;
   els.startupConsole.textContent = "";
+  els.app?.classList.add("is-booting");
   setStartupProgress(4, "Iniciando el enlace de arranque…");
   appendStartupLog("Enlace de arranque iniciado.");
   await new Promise((resolve) => window.setTimeout(resolve, 160));
@@ -2620,6 +2621,7 @@ async function playStartup() {
   appendStartupLog("Arranque completado.");
   await new Promise((resolve) => window.setTimeout(resolve, 220));
   els.startup.hidden = true;
+  els.app?.classList.remove("is-booting");
 }
 
 paintIcons();

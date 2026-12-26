@@ -174,8 +174,6 @@ button, img { font: inherit; }
   letter-spacing: -0.03em;
 }
 
-.brand-title span { color: #a49aaa; font-weight: 450; }
-
 .now-title, .now-meta, .status-label, .theme-label, .source-label, .live-label, .track-artist, .track-style {
   margin: 0;
 }
@@ -1853,4 +1851,108 @@ button, img { font: inherit; }
   .fullscreen-cover,
   .fullscreen-list li.is-active { transform: none; }
   .lyric-current .word.is-active::after { transform: scaleX(1); }
+}
+
+/* Marca SunoSync: letras de neón que se encienden como un cartel. */
+.brand {
+  position: relative;
+}
+
+.brand-title {
+  display: inline-flex;
+  align-items: baseline;
+  animation: brand-neon-breathe 3.8s 1.9s var(--ease-in-out) infinite;
+}
+
+.brand-word {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.brand-letter {
+  --neon-core: color-mix(in srgb, var(--accent-strong) 58%, #ffffff);
+  position: relative;
+  display: inline-block;
+  color: var(--neon-core);
+  text-shadow:
+    0 0 5px color-mix(in srgb, var(--accent-strong) 78%, transparent),
+    0 0 14px color-mix(in srgb, var(--accent) 52%, transparent),
+    0 0 28px color-mix(in srgb, var(--accent) 28%, transparent);
+  animation: brand-neon-ignite 0.95s var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 84ms);
+}
+
+.brand-word-sync .brand-letter {
+  --neon-core: color-mix(in srgb, var(--accent-strong) 44%, #e7e1ee);
+  font-weight: 450;
+  animation-delay: calc(66ms + var(--i, 0) * 84ms);
+}
+
+.brand-letter::after {
+  content: attr(data-char);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: transparent;
+  background: linear-gradient(104deg, transparent 36%, rgba(255, 255, 255, 0.94) 50%, transparent 64%);
+  background-size: 340% 100%;
+  background-position: 170% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: brand-neon-glint 7s linear infinite;
+  animation-delay: calc(2.3s + var(--i, 0) * 95ms);
+}
+
+@keyframes brand-neon-ignite {
+  0% {
+    color: color-mix(in srgb, var(--accent-strong) 22%, #5b5566);
+    text-shadow: 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+  11% {
+    color: color-mix(in srgb, var(--accent-strong) 46%, #d9d2e4);
+    text-shadow: 0 0 9px color-mix(in srgb, var(--accent) 36%, transparent);
+  }
+  16% {
+    color: color-mix(in srgb, var(--accent-strong) 22%, #5b5566);
+    text-shadow: 0 0 2px color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+  24% {
+    color: var(--neon-core);
+    text-shadow:
+      0 0 6px color-mix(in srgb, var(--accent-strong) 64%, transparent),
+      0 0 16px color-mix(in srgb, var(--accent) 46%, transparent);
+  }
+  31% {
+    color: color-mix(in srgb, var(--accent-strong) 30%, #777081);
+    text-shadow: 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  40%, 100% {
+    color: var(--neon-core);
+    text-shadow:
+      0 0 5px color-mix(in srgb, var(--accent-strong) 78%, transparent),
+      0 0 14px color-mix(in srgb, var(--accent) 52%, transparent),
+      0 0 28px color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+}
+
+@keyframes brand-neon-glint {
+  0% { background-position: 170% 0; }
+  14%, 100% { background-position: -70% 0; }
+}
+
+@keyframes brand-neon-breathe {
+  0%, 100% { filter: brightness(1) saturate(1); }
+  50% { filter: brightness(1.08) saturate(1.06); }
+}
+
+.app.is-booting .brand-title,
+.app.is-booting .brand-letter,
+.app.is-booting .brand-letter::after { animation-play-state: paused; }
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-title,
+  .brand-letter,
+  .brand-letter::after { animation: none; }
+  .brand-title { filter: none; }
+  .brand-letter::after { opacity: 0; }
 }
