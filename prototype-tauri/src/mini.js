@@ -60,7 +60,7 @@ function applySnapshot(snapshot) {
   els.lyric.textContent = snapshot.miniPlayerShape === "cover"
     ? ""
     : snapshot.currentLyric || (snapshot.hasTrack ? "♪" : "");
-  els.cover.src = snapshot.coverUrl || "/arideev.png";
+  els.cover.src = snapshot.coverUrl || "/sunosync.png";
   els.app.classList.toggle("is-playing", Boolean(snapshot.hasTrack && snapshot.playing));
   renderClock();
 }

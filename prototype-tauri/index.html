@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>SunoSync by aarideev</title>
+    <link rel="icon" type="image/png" href="/sunosync.png" />
     <link rel="stylesheet" href="/src/styles.css" />
     <script type="module" src="/src/main.js"></script>
   </head>
@@ -16,7 +17,7 @@
 
       <header class="topbar">
         <div class="brand">
-          <img class="brand-mark" src="/arideev.png" alt="" width="44" height="44" />
+          <img class="brand-mark" src="/sunosync.png" alt="" width="44" height="44" />
           <div>
             <h1 class="brand-title" aria-label="SunoSync">
               <span class="brand-word" aria-hidden="true">
@@ -41,7 +42,7 @@
         <div class="top-status">
           <span class="status-dot" id="status-dot" aria-hidden="true"></span>
           <p class="status-label" id="status-label">Puente en espera</p>
-          <p class="app-version" id="app-version">1.5.9</p>
+          <p class="app-version" id="app-version">1.6.0</p>
           <p class="traffic-label" id="traffic-label" hidden>En espera</p>
           <p class="theme-label" id="theme-label" hidden>Rosa noche</p>
         </div>
@@ -104,7 +105,7 @@
               <div class="player-body">
                 <figure class="cover-stage">
                   <div class="cover-frame">
-                    <img class="cover" id="cover-image" src="/arideev.png" alt="Portada de la canción actual" />
+                    <img class="cover" id="cover-image" src="/sunosync.png" alt="Portada de la canción actual" />
                   </div>
                 </figure>
                 <div class="track-copy">
@@ -281,8 +282,13 @@
                 <ul class="history-list" id="stats-list"></ul>
               </div>
               <div class="more-block">
-                <h3 data-icon="update">Actualizaciones</h3>
-                <p class="player-sub" id="update-status">Pulsa para consultar la última versión publicada.</p>
+                <div class="update-brand">
+                  <img class="update-mark" src="/sunosync.png" alt="" width="56" height="56" />
+                  <div>
+                    <h3 data-icon="update">Actualizaciones</h3>
+                    <p class="player-sub" id="update-status">Pulsa para consultar la última versión publicada.</p>
+                  </div>
+                </div>
                 <div class="shape-row">
                   <button class="btn btn-primary" type="button" id="check-updates" data-icon="refresh">Buscar actualizaciones</button>
                   <button class="btn" type="button" id="install-update" data-icon="download" hidden>Instalar actualización</button>
@@ -721,7 +727,7 @@
                   <div class="presence-preview">
                     <strong>Vista previa de Discord</strong>
                     <div class="presence-card">
-                      <img id="presence-preview-cover" src="/arideev.png" alt="" width="60" height="60" hidden />
+                      <img id="presence-preview-cover" src="/sunosync.png" alt="" width="60" height="60" hidden />
                       <div>
                         <p class="presence-activity" id="presence-preview-activity">Escuchando Suno</p>
                         <p id="presence-preview-details">Pon una canción para ver la primera línea.</p>
@@ -750,7 +756,7 @@
         <p class="fullscreen-kicker" id="fullscreen-meta">Letras a pantalla completa</p>
         <div class="fullscreen-body">
           <aside class="fullscreen-side">
-            <img class="fullscreen-cover" id="fullscreen-cover" src="/arideev.png" alt="" />
+            <img class="fullscreen-cover" id="fullscreen-cover" src="/sunosync.png" alt="" />
             <h2 id="fullscreen-title">Sin canción</h2>
             <p id="fullscreen-artist">SunoSync</p>
             <p class="fullscreen-style" id="fullscreen-style" hidden></p>
@@ -766,11 +772,11 @@
       <div class="overlay startup-overlay" id="startup" hidden>
         <div class="startup-card">
           <div class="startup-head">
-            <img src="/arideev.png" alt="" width="40" height="40" />
+            <img src="/sunosync.png" alt="" width="40" height="40" />
             <div>
               <p class="startup-kicker">SUNOSYNC / BOOT LINK</p>
               <h2>Arrancando SunoSync</h2>
-              <p class="player-sub" id="startup-version">Versión 1.5.9 · enlace local</p>
+              <p class="player-sub" id="startup-version">Versión 1.6.0 · enlace local</p>
             </div>
           </div>
           <div class="startup-progress-row">

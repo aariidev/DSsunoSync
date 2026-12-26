@@ -63,7 +63,7 @@ button, img { font: inherit; }
 .ambient-cover {
   position: absolute;
   inset: 0;
-  background: url("/arideev.png") center / cover no-repeat;
+  background: url("/sunosync.png") center / cover no-repeat;
   filter: blur(56px) saturate(1.1);
   opacity: 0.22;
   transform: scale(1.12);
@@ -151,11 +151,11 @@ button, img { font: inherit; }
 }
 
 .brand-mark {
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   border-radius: 12px;
-  object-fit: cover;
-  box-shadow: var(--shadow);
+  object-fit: contain;
+  filter: drop-shadow(0 8px 16px color-mix(in srgb, var(--accent) 34%, transparent));
 }
 
 .now-meta, .player-sub, .track-album, .privacy-note, .lyrics-source, .theme-label {
@@ -719,6 +719,17 @@ button, img { font: inherit; }
 .notice-card[data-kind="update"] .notice-icon { color: #9ad7b0; background: color-mix(in srgb, #2f8f5b 22%, transparent); }
 .notice-card[data-kind="upload"] .notice-icon { color: #f0c36a; background: color-mix(in srgb, #c9a960 20%, transparent); }
 .notice-card[data-kind="discord"] .notice-icon { color: #b7c4ff; background: color-mix(in srgb, #5865f2 22%, transparent); }
+.notice-icon.has-logo,
+.notice-card[data-kind="update"] .notice-icon.has-logo {
+  padding: 3px;
+  border-color: color-mix(in srgb, var(--accent-strong) 42%, transparent);
+  background: color-mix(in srgb, var(--panel-2) 84%, transparent);
+}
+.notice-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
 
 .notice-copy { min-width: 0; display: grid; gap: 3px; }
 .notice-meta, .notice-card time, .release-meta {
@@ -848,6 +859,16 @@ button, img { font: inherit; }
 
 .more-block { margin-top: 22px; }
 .more-block h3 { margin: 0 0 8px; font-size: 18px; }
+.update-brand { display: flex; align-items: center; gap: 14px; }
+.update-brand h3 { margin: 0; }
+.update-brand .player-sub { margin-top: 4px; }
+.update-mark {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 18px color-mix(in srgb, var(--accent) 36%, transparent));
+}
 #open-changelog { margin-top: 12px; }
 
 .developer-now {
@@ -1120,7 +1141,7 @@ button, img { font: inherit; }
   padding: 28px 36px 32px;
   background:
     linear-gradient(180deg, rgba(8, 7, 12, 0.84), rgba(8, 7, 12, 0.94)),
-    url("/arideev.png") center / cover no-repeat;
+    url("/sunosync.png") center / cover no-repeat;
   background-blend-mode: normal;
 }
 
@@ -1222,6 +1243,15 @@ button, img { font: inherit; }
 .toast-icon .icon {
   width: 22px;
   height: 22px;
+}
+.toast-icon.has-logo {
+  padding: 3px;
+  background: color-mix(in srgb, var(--panel-2) 84%, transparent);
+}
+.toast-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .toast-countdown {
@@ -1543,7 +1573,13 @@ button, img { font: inherit; }
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
 }
 .startup-head { display: flex; gap: 12px; align-items: center; }
-.startup-head img { width: 40px; height: 40px; border-radius: 12px; }
+.startup-head img {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--accent) 34%, transparent));
+}
 .startup-head h2 { margin: 2px 0 0; }
 .startup-kicker {
   margin: 14px 0 8px;

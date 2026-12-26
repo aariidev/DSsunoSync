@@ -6,7 +6,7 @@ import { isRgbTheme, startRgbCycle, stopRgbCycle } from "./rgb.js";
 import { iconMarkup, paintIcons } from "./icons.js";
 import { formatNoticeTime, formatReleaseDate, noticeKindLabel, renderReleaseBody } from "./changelog.js";
 
-const APP_VERSION = "1.5.9";
+const APP_VERSION = "1.6.0";
 const LYRICS_VERSION = "v1.5.2-L";
 const VIEWS = ["home", "player", "history", "notices", "themes", "status", "more", "projects", "tools", "developer", "settings"];
 const reduceMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -1033,7 +1033,7 @@ function renderHistory() {
       open.type = "button";
       open.className = "history-open";
       open.innerHTML = `
-        <img src="${escapeHtml(item.coverUrl || "/arideev.png")}" alt="" />
+        <img src="${escapeHtml(item.coverUrl || "/sunosync.png")}" alt="" />
         <span>
           <strong>${escapeHtml(item.title)}</strong>
           <small>${escapeHtml(item.artist)}${item.style ? ` · ${escapeHtml(item.style)}` : ""}</small>
@@ -1230,6 +1230,13 @@ function showToast(title, body, kind = "info", notice = {}) {
     cover.src = notice.coverUrl;
     cover.alt = "";
     icon.append(cover);
+  } else if (kind === "update") {
+    icon.classList.add("has-logo");
+    const logo = document.createElement("img");
+    logo.className = "toast-logo";
+    logo.src = "/sunosync.png";
+    logo.alt = "";
+    icon.append(logo);
   } else {
     icon.innerHTML = iconMarkup(toastIcon(kind));
   }
@@ -1448,7 +1455,7 @@ function applySnapshot(snapshot) {
   els.fullscreenArtist.textContent = snapshot.hasTrack ? (privateMode ? "SunoSync" : snapshot.artist) : "SunoSync";
   els.fullscreenStyle.textContent = styleLabel;
   els.fullscreenStyle.hidden = !styleLabel;
-  els.fullscreenCover.src = snapshot.coverUrl || "/arideev.png";
+  els.fullscreenCover.src = snapshot.coverUrl || "/sunosync.png";
   if (snapshot.hasTrack && snapshot.coverUrl) {
     els.cover.src = snapshot.coverUrl;
     document.querySelector(".ambient-cover").style.backgroundImage = `url("${snapshot.coverUrl}")`;
@@ -1468,8 +1475,8 @@ function applySnapshot(snapshot) {
     }
   } else if (state.lastCoverUrl) {
     state.lastCoverUrl = "";
-    els.cover.src = "/arideev.png";
-    els.fullscreenCover.src = "/arideev.png";
+    els.cover.src = "/sunosync.png";
+    els.fullscreenCover.src = "/sunosync.png";
     document.querySelector(".ambient-cover").style.backgroundImage = "";
     els.fullscreen.style.backgroundImage = "";
     if (!isRgbTheme(visibleThemeId(snapshot) || state.theme)) applyThemeVars(els.app, visibleThemeId(snapshot) || state.theme);
@@ -1524,7 +1531,17 @@ function renderNotices(snapshot) {
       row.dataset.kind = item.kind || "info";
       const icon = document.createElement("span");
       icon.className = "notice-icon";
-      icon.innerHTML = iconMarkup(toastIcon(item.kind || "info"));
+      const noticeKind = item.kind || "info";
+      if (noticeKind === "update") {
+        icon.classList.add("has-logo");
+        const logo = document.createElement("img");
+        logo.className = "notice-logo";
+        logo.src = "/sunosync.png";
+        logo.alt = "";
+        icon.append(logo);
+      } else {
+        icon.innerHTML = iconMarkup(toastIcon(noticeKind));
+      }
       const copy = document.createElement("div");
       copy.className = "notice-copy";
       const meta = document.createElement("p");
@@ -1910,7 +1927,7 @@ function renderSunoFeed(view) {
       button.type = "button";
       button.className = "history-open";
       button.innerHTML = `
-        <img src="${escapeHtml(item.imageUrl || "/arideev.png")}" alt="" />
+        <img src="${escapeHtml(item.imageUrl || "/sunosync.png")}" alt="" />
         <span>
           <strong>${escapeHtml(item.title)}${item.isUnread ? " · NUEVA" : ""}</strong>
           <small>${escapeHtml(item.artistLine)} · ${escapeHtml(item.metaLine)}</small>
@@ -1939,7 +1956,7 @@ async function generateQr() {
     const matrix = await invoke("make_qr", { payload: els.qrInput.value });
     const styles = getComputedStyle(els.app);
     const logo = new Image();
-    logo.src = "/arideev.png";
+    logo.src = "/sunosync.png";
     await logo.decode().catch(() => {});
     drawQr(
       els.qrCanvas,

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="Assets/Arideev.png" alt="Arideev" width="110">
+<img src="Assets/SunoSync.png" alt="SunoSync" width="110">
 
 # SunoSync
 
@@ -100,7 +100,7 @@ Cada tema lleva su propia atmósfera animada: pétalos, burbujas, rayos de sol, 
 
 **Letras palabra a palabra:** en Configuración → Letras sincronizadas pega tu clave de SunoAPI.org. Se guarda cifrada con DPAPI. Si no hay clave o Suno no expone el ID de tarea, SunoSync busca una letra sincronizada en LRCLIB antes de aceptar un texto plano estimado.
 
-**Letras en vivo:** la tarjeta de letras sigue el tema activo con brillo, línea anterior y siguiente, barra de progreso de la línea actual y palabras individuales que cambian de color, tamaño y halo. Un pulso rítmico derivado de la sincronización hace latir la palabra activa, la línea actual, la tarjeta de letras, la portada, la barra de progreso y la atmósfera del tema (también en el mini reproductor y en las letras flotantes), con destellos y un ecualizador animado en la cabecera. Las letras de SunoSync se encienden como un cartel de neón al abrir la app: primero «Suno», luego «Sync», con un parpadeo breve, brillo estable con respiración lenta y un destello que recorre la palabra cada pocos segundos. La extensión envía la posición cada ~70 ms y el reloj interno compensa la latencia de captura, las pausas y los seeks; las animaciones respetan la preferencia de movimiento reducido de Windows.
+**Letras en vivo:** la tarjeta de letras sigue el tema activo con brillo, línea anterior y siguiente, barra de progreso de la línea actual y palabras individuales que cambian de color, tamaño y halo. Un pulso rítmico derivado de la sincronización hace latir la palabra activa, la línea actual, la tarjeta de letras, la portada, la barra de progreso y la atmósfera del tema (también en el mini reproductor y en las letras flotantes), con destellos y un ecualizador animado en la cabecera. Las letras de SunoSync se encienden como un cartel de neón al abrir la app: primero «Suno», luego «Sync», con un parpadeo breve, brillo estable con respiración lenta y un destello que recorre la palabra cada pocos segundos. El logo nuevo (`Assets/SunoSync.png`) aparece en la pantalla principal, en la esquina superior izquierda junto a «SunoSync», en el instalador, en el actualizador y en los avisos de actualización. La extensión envía la posición cada ~70 ms y el reloj interno compensa la latencia de captura, las pausas y los seeks; las animaciones respetan la preferencia de movimiento reducido de Windows.
 
 **Aarideev About:** carga tus repos públicos de GitHub, con descripción, lenguaje, estrellas y accesos al código / README.
 
