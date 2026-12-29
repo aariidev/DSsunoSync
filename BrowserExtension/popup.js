@@ -223,7 +223,7 @@ function renderSnapshot(snapshot) {
   const appVersion = appStatus.version;
   if (appStatus.connected && appVersion && appVersion !== extensionVersion) {
     versionWarning.style.display = "block";
-    versionWarning.textContent = `Ari, la app está en ${appVersion} y la extensión en ${extensionVersion}. Actualiza SunoSync y recarga la extensión desde brave://extensions, chrome://extensions o edge://extensions.`;
+    versionWarning.textContent = `Ari, la app está en ${appVersion} y la extensión en ${extensionVersion}. Actualiza SunoSync y la extensión desde la tienda del navegador o recárgala en brave://extensions, chrome://extensions o edge://extensions.`;
   } else {
     versionWarning.style.display = "none";
     versionWarning.textContent = "";
@@ -288,7 +288,7 @@ async function checkAppHealth({ testWorker = false, silent = false } = {}) {
     await reportBridgeStatus(false, message);
     showStatus(healthReached
       ? `Ari, la app responde, pero falló el envío de la extensión. Detalle: ${message}`
-      : `Ari, no pude conectar con SunoSync. Comprueba que esté abierto y permite el acceso local si Brave lo pregunta. Detalle: ${message}`, "bad");
+      : `Ari, no pude conectar con SunoSync. Comprueba que esté abierto y permite el acceso local si el navegador lo pregunta. Detalle: ${message}`, "bad");
   } finally {
     if (!silent) connectButton.disabled = false;
     renderSnapshot(latestSnapshot);

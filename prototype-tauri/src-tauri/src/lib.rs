@@ -136,6 +136,7 @@ struct Snapshot {
     user_preview: bool,
     extension_version: String,
     extracted_extension_version: String,
+    extension_path: String,
     lyrics_word_synced: bool,
     browser_diagnosis: String,
     extension_warning: String,
@@ -393,6 +394,7 @@ impl Engine {
             user_preview: self.user_preview && developer_authorized(&self.discord_user_id),
             extension_version: self.reported_extension_version(),
             extracted_extension_version: extension::manifest_version(),
+            extension_path: extension::extension_dir().display().to_string(),
             lyrics_word_synced: self.lyrics_word_synced,
             browser_diagnosis: browser_diagnosis(self),
             extension_warning: extension_version_notice(&self.reported_extension_version(), false)
@@ -459,9 +461,82 @@ fn launch_url(url: &str) -> Result<(), String> {
     Ok(())
 }
 
+// Windows coloca las ventanas minimizadas en (-32000, -32000). Si ese
+// valor llega a guardarse como posicion, la proxima vez la ventana se
+// restaura fuera de pantalla y parece que la app no abre.
+const MINIMIZED_WINDOW_COORD: f64 = -30000.0;
+const MIN_VISIBLE_WINDOW_EDGE: f64 = 120.0;
+
+fn physical_screens(window: &tauri::WebviewWindow) -> Vec<(f64, f64, f64, f64)> {
+    window
+        .available_monitors()
+        .map(|monitors| {
+            monitors
+                .into_iter()
+                .map(|monitor| {
+                    (
+                        monitor.position().x as f64,
+                        monitor.position().y as f64,
+                        monitor.size().width as f64,
+                        monitor.size().height as f64,
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn rect_visible_on_screens(
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    screens: &[(f64, f64, f64, f64)],
+) -> bool {
+    if !x.is_finite()
+        || !y.is_finite()
+        || !width.is_finite()
+        || !height.is_finite()
+        || width <= 0.0
+        || height <= 0.0
+        || x <= MINIMIZED_WINDOW_COORD
+        || y <= MINIMIZED_WINDOW_COORD
+    {
+        return false;
+    }
+    if screens.is_empty() {
+        return x.abs() < 100_000.0 && y.abs() < 100_000.0;
+    }
+    let min_width = MIN_VISIBLE_WINDOW_EDGE.min(width);
+    let min_height = MIN_VISIBLE_WINDOW_EDGE.min(height);
+    screens
+        .iter()
+        .any(|&(screen_x, screen_y, screen_width, screen_height)| {
+            let overlap_width = (x + width).min(screen_x + screen_width) - x.max(screen_x);
+            let overlap_height = (y + height).min(screen_y + screen_height) - y.max(screen_y);
+            overlap_width >= min_width && overlap_height >= min_height
+        })
+}
+
+fn window_has_visible_area(window: &tauri::WebviewWindow) -> bool {
+    let (Ok(position), Ok(size)) = (window.outer_position(), window.outer_size()) else {
+        return true;
+    };
+    rect_visible_on_screens(
+        position.x as f64,
+        position.y as f64,
+        size.width as f64,
+        size.height as f64,
+        &physical_screens(window),
+    )
+}
+
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
+        if !window.is_minimized().unwrap_or(false) && !window_has_visible_area(&window) {
+            let _ = window.center();
+        }
         let _ = window.show();
         let _ = window.set_focus();
     }
@@ -621,15 +696,31 @@ fn remember_window_position(app: &tauri::AppHandle, engine: &Arc<Mutex<Engine>>,
     let Some(window) = app.get_webview_window(label) else {
         return;
     };
+    if window.is_minimized().unwrap_or(false) {
+        return;
+    }
     let Ok(position) = window.outer_position() else {
         return;
     };
     let Ok(scale) = window.scale_factor() else {
         return;
     };
+    if !scale.is_finite() || scale <= 0.0 {
+        return;
+    }
+    let physical_left = position.x as f64;
+    let physical_top = position.y as f64;
+    if physical_left <= MINIMIZED_WINDOW_COORD || physical_top <= MINIMIZED_WINDOW_COORD {
+        return;
+    }
+    let left = physical_left / scale;
+    let top = physical_top / scale;
+    if !left.is_finite() || !top.is_finite() {
+        return;
+    }
+    let left = Some(left);
+    let top = Some(top);
     let mut state = engine.lock().expect("engine");
-    let left = Some(position.x as f64 / scale);
-    let top = Some(position.y as f64 / scale);
     match label {
         "mini" => {
             state.store.values.mini_player_left = left;
@@ -1444,35 +1535,82 @@ fn open_extension_folder(engine: tauri::State<Arc<Mutex<Engine>>>) -> Result<(),
     open_folder(extension::extension_dir())
 }
 
+#[cfg(windows)]
+fn windows_browser_exe(name: &str) -> Option<std::path::PathBuf> {
+    let relative: &[&str] = match name {
+        "chrome" => &[r"Google\Chrome\Application\chrome.exe"],
+        "msedge" => &[r"Microsoft\Edge\Application\msedge.exe"],
+        "brave" => &[r"BraveSoftware\Brave-Browser\Application\brave.exe"],
+        _ => &[],
+    };
+    let mut candidates = Vec::new();
+    for key in ["PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"] {
+        if let Some(root) = std::env::var_os(key) {
+            let root = std::path::PathBuf::from(root);
+            for path in relative {
+                candidates.push(root.join(path));
+            }
+        }
+    }
+    candidates.into_iter().find(|path| path.is_file())
+}
+
+#[cfg(windows)]
+fn launch_windows_browser(exe: &str, url: &str) -> bool {
+    windows_browser_exe(exe)
+        .is_some_and(|path| install::hidden_command(path).arg(url).spawn().is_ok())
+}
+
 #[tauri::command]
-fn open_browser_extensions() -> Result<(), String> {
+fn open_browser_extensions(browser: Option<String>) -> Result<(), String> {
+    let target = browser
+        .as_deref()
+        .map(str::trim)
+        .unwrap_or("")
+        .to_ascii_lowercase();
     #[cfg(windows)]
     {
-        for url in [
-            "brave://extensions",
-            "chrome://extensions",
-            "edge://extensions",
-        ] {
-            if install::hidden_command("cmd")
-                .args(["/C", "start", "", url])
-                .spawn()
-                .is_ok()
-            {
+        let candidates: Vec<(&str, &str)> = match target.as_str() {
+            "brave" => vec![("brave", "brave://extensions")],
+            "chrome" => vec![("chrome", "chrome://extensions")],
+            "edge" => vec![("msedge", "edge://extensions")],
+            _ => vec![
+                ("brave", "brave://extensions"),
+                ("chrome", "chrome://extensions"),
+                ("msedge", "edge://extensions"),
+            ],
+        };
+        for (exe, url) in candidates {
+            if launch_windows_browser(exe, url) {
                 return Ok(());
             }
         }
     }
     #[cfg(not(windows))]
     {
-        for (program, url) in [
-            ("brave-browser", "brave://extensions"),
-            ("brave", "brave://extensions"),
-            ("google-chrome", "chrome://extensions"),
-            ("google-chrome-stable", "chrome://extensions"),
-            ("microsoft-edge", "edge://extensions"),
-            ("chromium", "chrome://extensions"),
-            ("chromium-browser", "chrome://extensions"),
-        ] {
+        let candidates: Vec<(&str, &str)> = match target.as_str() {
+            "brave" => vec![
+                ("brave-browser", "brave://extensions"),
+                ("brave", "brave://extensions"),
+            ],
+            "chrome" => vec![
+                ("google-chrome", "chrome://extensions"),
+                ("google-chrome-stable", "chrome://extensions"),
+                ("chromium", "chrome://extensions"),
+                ("chromium-browser", "chrome://extensions"),
+            ],
+            "edge" => vec![("microsoft-edge", "edge://extensions")],
+            _ => vec![
+                ("brave-browser", "brave://extensions"),
+                ("brave", "brave://extensions"),
+                ("google-chrome", "chrome://extensions"),
+                ("google-chrome-stable", "chrome://extensions"),
+                ("microsoft-edge", "edge://extensions"),
+                ("chromium", "chrome://extensions"),
+                ("chromium-browser", "chrome://extensions"),
+            ],
+        };
+        for (program, url) in candidates {
             if install::hidden_command(program).arg(url).spawn().is_ok() {
                 return Ok(());
             }
@@ -1739,37 +1877,34 @@ fn extension_manifest_path() -> PathBuf {
     extension::extension_dir().join("manifest.json")
 }
 
-fn parse_version(value: &str) -> Option<(u32, u32, u32)> {
+fn parse_version(value: &str) -> Option<crate::version::Version> {
     crate::version::parse_version(value)
 }
 
 fn extension_version_notice(extension_version: &str, require_version: bool) -> Option<String> {
     if extension_version.trim().is_empty() || extension_version == "no extraída" {
         return require_version.then(|| {
-            "No se recibe la versión de la extensión. Recárgala desde brave://extensions, chrome://extensions o edge://extensions.".into()
+            "No se recibe la versión de la extensión. Instálala desde la tienda del navegador o recárgala en la página de extensiones.".into()
         });
     }
     let Some(extension) = parse_version(extension_version) else {
         return Some(
-            "No se pudo leer la versión de la extensión. Recárgala desde la página de extensiones del navegador.".into(),
+            "No se pudo leer la versión de la extensión. Recárgala o reinstálala desde la tienda del navegador.".into(),
         );
     };
-    let app = parse_version(extension::APP_VERSION).unwrap_or((1, 5, 7));
+    let app = parse_version(extension::APP_VERSION).unwrap_or((1, 5, 7, 0));
     if extension == app {
         return None;
     }
+    let extension_label = crate::version::format_version(extension);
     if extension < app {
         Some(format!(
-            "La extensión v{}.{}.{} está desactualizada. Recárgala una vez desde brave://extensions, chrome://extensions o edge://extensions.",
-            extension.0, extension.1, extension.2
+            "La extensión v{extension_label} está desactualizada. Actualízala desde la tienda del navegador o, si la cargaste descomprimida, recárgala en brave://extensions, chrome://extensions o edge://extensions."
         ))
     } else {
         Some(format!(
-            "La app v{} es anterior a la extensión v{}.{}.{}. Actualiza SunoSync para que coincidan.",
-            extension::APP_VERSION,
-            extension.0,
-            extension.1,
-            extension.2
+            "La app v{} es anterior a la extensión v{extension_label}. Actualiza SunoSync para que coincidan.",
+            extension::APP_VERSION
         ))
     }
 }
@@ -1810,7 +1945,8 @@ fn spawn_lyrics_fallback(
         }
         if clip.is_sample {
             state.track.is_sample = true;
-            if state.track.style.trim().is_empty() || state.track.style.eq_ignore_ascii_case("sample")
+            if state.track.style.trim().is_empty()
+                || state.track.style.eq_ignore_ascii_case("sample")
             {
                 state.track.style = "Sample".into();
             }
@@ -1837,7 +1973,7 @@ fn spawn_lyrics_fallback(
 
 fn browser_diagnosis(engine: &Engine) -> String {
     if engine.last_report.is_empty() {
-        return "Abre Suno, conecta la extensión desde su popup y recarga la pestaña con Ctrl+R."
+        return "Abre Suno, instala o conecta la extensión con la Guía de extensión y recarga la pestaña con Ctrl+R."
             .into();
     }
     let track = &engine.track;
@@ -2640,14 +2776,38 @@ pub fn run() {
 
             if let Some(main) = app.get_webview_window("main") {
                 let settings = engine.lock().expect("engine").settings().clone();
-                if let (Some(width), Some(height)) = (settings.window_width, settings.window_height)
-                {
-                    if width >= 1000.0 && height >= 760.0 {
-                        let _ = main.set_size(LogicalSize::new(width, height));
+                let saved_width = settings
+                    .window_width
+                    .filter(|value| value.is_finite() && *value >= 1000.0);
+                let saved_height = settings
+                    .window_height
+                    .filter(|value| value.is_finite() && *value >= 760.0);
+                if let (Some(width), Some(height)) = (saved_width, saved_height) {
+                    let _ = main.set_size(LogicalSize::new(width, height));
+                }
+                let mut position_restored = false;
+                if let (Some(left), Some(top)) = (settings.window_left, settings.window_top) {
+                    let scale = main.scale_factor().unwrap_or(1.0);
+                    let width = saved_width.unwrap_or(1240.0) * scale;
+                    let height = saved_height.unwrap_or(880.0) * scale;
+                    if rect_visible_on_screens(
+                        left * scale,
+                        top * scale,
+                        width,
+                        height,
+                        &physical_screens(&main),
+                    ) {
+                        let _ = main.set_position(LogicalPosition::new(left, top));
+                        position_restored = true;
                     }
                 }
-                if let (Some(left), Some(top)) = (settings.window_left, settings.window_top) {
-                    let _ = main.set_position(LogicalPosition::new(left, top));
+                if !position_restored
+                    && (settings.window_left.is_some() || settings.window_top.is_some())
+                {
+                    let mut state = engine.lock().expect("engine");
+                    state.store.values.window_left = None;
+                    state.store.values.window_top = None;
+                    let _ = persist(&mut state);
                 }
                 if settings.window_maximized {
                     let _ = main.maximize();
@@ -3043,4 +3203,91 @@ fn mute_notices_inner(engine: &Arc<Mutex<Engine>>, minutes: i64) -> Result<(), S
     let mut state = engine.lock().expect("engine");
     state.store.values.notifications_muted_until = Some(timeutil::local_plus_minutes(minutes));
     persist(&mut state)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SCREEN: (f64, f64, f64, f64) = (0.0, 0.0, 1920.0, 1080.0);
+
+    #[test]
+    fn rejects_minimized_offscreen_coordinates() {
+        assert!(!rect_visible_on_screens(
+            -32000.0,
+            0.0,
+            1304.0,
+            1036.0,
+            &[SCREEN]
+        ));
+        assert!(!rect_visible_on_screens(
+            100.0,
+            -32000.0,
+            1304.0,
+            1036.0,
+            &[SCREEN]
+        ));
+    }
+
+    #[test]
+    fn rejects_windows_entirely_outside_available_screens() {
+        assert!(!rect_visible_on_screens(
+            2000.0,
+            100.0,
+            1304.0,
+            1036.0,
+            &[SCREEN]
+        ));
+        assert!(!rect_visible_on_screens(
+            100.0,
+            1200.0,
+            1304.0,
+            1036.0,
+            &[SCREEN]
+        ));
+        assert!(!rect_visible_on_screens(
+            f64::NAN,
+            100.0,
+            1304.0,
+            1036.0,
+            &[SCREEN]
+        ));
+    }
+
+    #[test]
+    fn accepts_positions_with_enough_visible_area() {
+        assert!(rect_visible_on_screens(
+            100.0,
+            100.0,
+            1304.0,
+            1036.0,
+            &[SCREEN]
+        ));
+        assert!(rect_visible_on_screens(
+            1800.0,
+            100.0,
+            1304.0,
+            1036.0,
+            &[SCREEN]
+        ));
+        assert!(!rect_visible_on_screens(
+            1801.0,
+            100.0,
+            1304.0,
+            1036.0,
+            &[SCREEN]
+        ));
+    }
+
+    #[test]
+    fn accepts_a_window_on_a_secondary_monitor_to_the_left() {
+        let left_screen = (-1920.0, 0.0, 1920.0, 1080.0);
+        assert!(rect_visible_on_screens(
+            -1500.0,
+            100.0,
+            1304.0,
+            1036.0,
+            &[SCREEN, left_screen]
+        ));
+    }
 }

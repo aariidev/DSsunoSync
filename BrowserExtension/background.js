@@ -4,7 +4,15 @@ const LOCAL_TRACK_URL = "http://127.0.0.1:47831/track";
 const LOCAL_LYRICS_URL = "http://127.0.0.1:47831/lyrics";
 const LOCAL_HEALTH_URL = "http://127.0.0.1:47831/health";
 const LOCAL_COMMAND_URL = "http://127.0.0.1:47831/command";
+const LOCAL_PAIR_URL = "http://127.0.0.1:47831/pair";
+const BRIDGE_TOKEN_PLACEHOLDER = "__SUNOSYNC_BRIDGE_TOKEN__";
 const BRIDGE_AUTH_TOKEN = "__SUNOSYNC_BRIDGE_TOKEN__";
+// La copia local que extrae la app lleva el token incrustado. La versión de
+// tienda conserva el marcador y pide el token al puente al arrancar.
+const HAS_EMBEDDED_TOKEN = BRIDGE_AUTH_TOKEN !== BRIDGE_TOKEN_PLACEHOLDER;
+const STORAGE_TOKEN_KEY = "sunosyncBridgeToken";
+let runtimeBridgeToken = HAS_EMBEDDED_TOKEN ? BRIDGE_AUTH_TOKEN : "";
+let pairingInFlight = null;
 const RETRY_ALARM = "ARIDEEV_RETRY_LATEST_TRACK";
 const APP_UPDATE_ALARM = "ARIDEEV_CHECK_APP_UPDATE";
 const APP_UPDATE_CHECK_INTERVAL_MINUTES = 5;
@@ -59,6 +67,9 @@ async function ensureAppUpdateAlarm() {
 }
 
 async function checkForAppUpdate() {
+  // Solo la copia local (extraída por la app) puede recargarse para adoptar
+  // archivos nuevos. La versión de tienda se actualiza desde el navegador.
+  if (!HAS_EMBEDDED_TOKEN) return;
   if (appUpdateCheckInFlight) return;
   appUpdateCheckInFlight = true;
   try {
@@ -84,6 +95,7 @@ async function checkForAppUpdate() {
 }
 
 function scheduleAppUpdateCheck() {
+  if (!HAS_EMBEDDED_TOKEN) return;
   ensureAppUpdateAlarm().catch(error =>
     console.error("[SunoSync] No se pudo programar la comprobación de actualizaciones:", error));
 }
@@ -92,17 +104,71 @@ chrome.runtime.onInstalled.addListener(scheduleAppUpdateCheck);
 chrome.runtime.onStartup.addListener(scheduleAppUpdateCheck);
 scheduleAppUpdateCheck();
 
-async function postLyricsToDesktop(payload) {
-  const response = await fetch(LOCAL_LYRICS_URL, {
-    method: "POST",
+async function getBridgeToken({ forceRepair = false } = {}) {
+  if (HAS_EMBEDDED_TOKEN) return BRIDGE_AUTH_TOKEN;
+  if (!forceRepair && runtimeBridgeToken) return runtimeBridgeToken;
+  if (!forceRepair) {
+    const stored = await chrome.storage.local.get(STORAGE_TOKEN_KEY);
+    if (stored?.[STORAGE_TOKEN_KEY]) {
+      runtimeBridgeToken = String(stored[STORAGE_TOKEN_KEY]);
+      return runtimeBridgeToken;
+    }
+  }
+  if (!pairingInFlight) {
+    pairingInFlight = (async () => {
+      const response = await fetch(LOCAL_PAIR_URL, {
+        method: "POST",
+        mode: "cors",
+        cache: "no-store",
+        targetAddressSpace: "loopback"
+      });
+      if (!response.ok) {
+        throw new Error(`No se pudo emparejar con SunoSync (HTTP ${response.status})`);
+      }
+      const data = await response.json();
+      const token = String(data?.token || "").trim();
+      if (!token) throw new Error("SunoSync no devolvió un token válido.");
+      runtimeBridgeToken = token;
+      await chrome.storage.local.set({ [STORAGE_TOKEN_KEY]: token });
+      return token;
+    })().finally(() => {
+      pairingInFlight = null;
+    });
+  }
+  return pairingInFlight;
+}
+
+async function fetchBridgeWithToken(url, options = {}) {
+  let token = await getBridgeToken();
+  const buildHeaders = currentToken => ({
+    ...(options.headers || {}),
+    "X-SunoSync-Token": currentToken
+  });
+  let response = await fetch(url, {
+    ...options,
+    headers: buildHeaders(token),
     mode: "cors",
-    headers: {
-      "Content-Type": "application/json",
-      "X-SunoSync-Token": BRIDGE_AUTH_TOKEN
-    },
-    body: JSON.stringify(payload),
     cache: "no-store",
     targetAddressSpace: "loopback"
+  });
+  if (response.status === 401 && !HAS_EMBEDDED_TOKEN) {
+    token = await getBridgeToken({ forceRepair: true });
+    response = await fetch(url, {
+      ...options,
+      headers: buildHeaders(token),
+      mode: "cors",
+      cache: "no-store",
+      targetAddressSpace: "loopback"
+    });
+  }
+  return response;
+}
+
+async function postLyricsToDesktop(payload) {
+  const response = await fetchBridgeWithToken(LOCAL_LYRICS_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
   });
   if (!response.ok) {
     const body = await response.text().catch(() => "");
@@ -111,16 +177,10 @@ async function postLyricsToDesktop(payload) {
 }
 
 async function postToDesktop(payload) {
-  const response = await fetch(LOCAL_TRACK_URL, {
+  const response = await fetchBridgeWithToken(LOCAL_TRACK_URL, {
     method: "POST",
-    mode: "cors",
-    headers: {
-      "Content-Type": "application/json",
-      "X-SunoSync-Token": BRIDGE_AUTH_TOKEN
-    },
-    body: JSON.stringify(payload),
-    cache: "no-store",
-    targetAddressSpace: "loopback"
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
   });
 
   if (!response.ok) {
@@ -163,13 +223,7 @@ async function handleBridgeCommand(command) {
 
 async function pollBridgeCommand() {
   try {
-    const response = await fetch(LOCAL_COMMAND_URL, {
-      method: "GET",
-      mode: "cors",
-      headers: { "X-SunoSync-Token": BRIDGE_AUTH_TOKEN },
-      cache: "no-store",
-      targetAddressSpace: "loopback"
-    });
+    const response = await fetchBridgeWithToken(LOCAL_COMMAND_URL, { method: "GET" });
     if (!response.ok) return;
     const data = await response.json().catch(() => null);
     if (data?.command) await handleBridgeCommand(data.command);

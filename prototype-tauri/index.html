@@ -42,7 +42,7 @@
         <div class="top-status">
           <span class="status-dot" id="status-dot" aria-hidden="true"></span>
           <p class="status-label" id="status-label">Puente en espera</p>
-          <p class="app-version" id="app-version">1.6.1</p>
+          <p class="app-version" id="app-version">1.6.1.1</p>
           <p class="traffic-label" id="traffic-label" hidden>En espera</p>
           <p class="theme-label" id="theme-label" hidden>Rosa noche</p>
         </div>
@@ -256,6 +256,7 @@
               <p class="status-warning" id="extension-warning" hidden></p>
               <div class="shape-row status-actions">
                 <button class="btn btn-primary" type="button" id="repair-connection" data-icon="shield">Reparar conexión</button>
+                <button class="btn" type="button" id="open-extension-guide" data-icon="spark">Guía de extensión</button>
                 <button class="btn" type="button" id="test-discord" data-icon="discord">Probar Discord</button>
                 <button class="btn" type="button" id="restart-bridge" data-icon="refresh">Reiniciar puente local</button>
                 <button class="btn" type="button" id="open-extension-folder" data-icon="folder">Abrir carpeta</button>
@@ -792,7 +793,7 @@
             <div>
               <p class="startup-kicker">SUNOSYNC / BOOT LINK</p>
               <h2>Arrancando SunoSync</h2>
-              <p class="player-sub" id="startup-version">Versión 1.6.1 · enlace local</p>
+              <p class="player-sub" id="startup-version">Versión 1.6.1.1 · enlace local</p>
             </div>
           </div>
           <div class="startup-progress-row">
@@ -806,15 +807,149 @@
         </div>
       </div>
 
-      <div class="overlay" id="onboarding" hidden>
-        <div class="overlay-card">
-          <p class="source-label" id="onboard-count">1 de 5</p>
-          <h2 id="onboard-title">Tu música, en Discord</h2>
-          <p class="player-sub" id="onboard-body"></p>
-          <div class="shape-row">
-            <button class="btn" type="button" id="onboard-skip">Saltar</button>
-            <button class="btn" type="button" id="onboard-back">Atrás</button>
-            <button class="btn btn-primary" type="button" id="onboard-next">Continuar</button>
+      <div class="overlay onboard-overlay" id="onboarding" hidden>
+        <div class="overlay-card onboard-card">
+          <div class="onboard-orbs" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="onboard-head">
+            <div class="onboard-brand">
+              <div class="onboard-logo">
+                <img src="/sunosync.png" alt="" width="48" height="48" />
+              </div>
+              <div>
+                <p class="source-label onboard-eyebrow" id="onboard-count">Paso 1 de 4</p>
+                <h2 id="onboard-title">Todo casi listo</h2>
+              </div>
+            </div>
+            <div class="onboard-stepper" id="onboard-stepper" aria-hidden="true">
+              <span class="is-active" data-label="Preparado"></span>
+              <span data-label="Navegador"></span>
+              <span data-label="Discord"></span>
+              <span data-label="Estilo"></span>
+            </div>
+          </div>
+
+          <div class="onboard-body">
+            <div class="onboard-panel" data-onboard-panel="0">
+              <p class="player-sub onboard-lead">SunoSync prepara la conexión automáticamente para que solo tengas que abrir Suno y escuchar música.</p>
+              <div class="onboard-flow" aria-hidden="true">
+                <div class="onboard-flow-node">
+                  <span class="onboard-flow-icon is-suno" data-icon="lyrics"></span>
+                  <strong>Suno</strong>
+                  <small>Tu música</small>
+                </div>
+                <span class="onboard-flow-link"><i></i></span>
+                <div class="onboard-flow-node is-core">
+                  <span class="onboard-flow-logo"><img src="/sunosync.png" alt="" width="40" height="40" /></span>
+                  <strong>SunoSync</strong>
+                  <small>En tu PC</small>
+                </div>
+                <span class="onboard-flow-link"><i></i></span>
+                <div class="onboard-flow-node">
+                  <span class="onboard-flow-icon is-discord" data-icon="discord"></span>
+                  <strong>Discord</strong>
+                  <small>Lo que suena</small>
+                </div>
+              </div>
+              <ul class="onboard-auto-list" id="onboard-auto-list"></ul>
+            </div>
+
+            <div class="onboard-panel" data-onboard-panel="1" hidden>
+              <p class="player-sub onboard-lead">Elige tu navegador. Copiamos la ruta de la extensión por ti para que solo tengas que pegarla.</p>
+              <div class="browser-tabs onboard-browser-tabs" id="onboard-browsers" role="group" aria-label="Navegador">
+                <button class="notice-tab is-selected" type="button" data-browser="chrome" aria-pressed="true"><span class="browser-glyph" aria-hidden="true">C</span><span>Chrome</span></button>
+                <button class="notice-tab" type="button" data-browser="edge" aria-pressed="false"><span class="browser-glyph" aria-hidden="true">E</span><span>Edge</span></button>
+                <button class="notice-tab" type="button" data-browser="brave" aria-pressed="false"><span class="browser-glyph" aria-hidden="true">B</span><span>Brave</span></button>
+              </div>
+              <div class="onboard-browser-preview" aria-hidden="true">
+                <div class="onboard-browser-bar">
+                  <span></span><span></span><span></span>
+                  <code id="onboard-preview-url">chrome://extensions</code>
+                </div>
+                <div class="onboard-browser-body">
+                  <div class="onboard-browser-toolbar">
+                    <span class="onboard-dev-toggle"><i></i></span>
+                    <small>Modo de desarrollador</small>
+                  </div>
+                  <div class="onboard-extension-tile">
+                    <span class="onboard-extension-icon"><img src="/sunosync.png" alt="" width="30" height="30" /></span>
+                    <div>
+                      <strong>SunoSync Connector</strong>
+                      <small>Extensión lista para cargar</small>
+                    </div>
+                    <span class="onboard-extension-check" data-icon="spark"></span>
+                  </div>
+                </div>
+              </div>
+              <div class="onboard-path-box">
+                <div class="onboard-path-head">
+                  <span class="onboard-pill is-ok" id="onboard-copy-badge">Ruta lista</span>
+                  <button class="btn" type="button" id="onboard-copy-path" data-icon="copy">Copiar ruta</button>
+                </div>
+                <code class="onboard-path" id="onboard-ext-path">...</code>
+              </div>
+              <ol class="onboard-steps" id="onboard-browser-steps"></ol>
+              <div class="shape-row onboard-guide-actions">
+                <button class="btn btn-primary" type="button" id="onboard-open-ext-page" data-icon="link">Abrir extensiones</button>
+                <button class="btn" type="button" id="onboard-open-folder" data-icon="folder">Abrir carpeta</button>
+                <button class="btn" type="button" id="onboard-open-suno" data-icon="play">Abrir Suno</button>
+              </div>
+              <div class="onboard-live-check" id="onboard-ext-live">
+                <span class="onboard-pill is-wait" id="onboard-ext-pill">Esperando</span>
+                <p id="onboard-ext-text">Cuando la cargues y abras Suno, aparecerá aquí conectada al instante.</p>
+              </div>
+            </div>
+
+            <div class="onboard-panel" data-onboard-panel="2" hidden>
+              <p class="player-sub onboard-lead">SunoSync ya incluye su propio Application ID de Discord y sincroniza las letras palabra a palabra cuando inicias sesión en Suno.</p>
+              <div class="onboard-discord-grid">
+                <div class="onboard-presence-preview" aria-hidden="true">
+                  <p class="onboard-presence-label"><span class="live-dot"></span>Escuchando en Suno</p>
+                  <div class="onboard-presence-card">
+                    <span class="onboard-presence-cover"><img src="/sunosync.png" alt="" width="54" height="54" /></span>
+                    <div class="onboard-presence-copy">
+                      <strong>Tu canción</strong>
+                      <small>por tu artista</small>
+                      <span class="onboard-presence-bars"><i></i><i></i><i></i><i></i><i></i></span>
+                    </div>
+                  </div>
+                  <div class="onboard-presence-progress"><span></span></div>
+                  <div class="onboard-presence-times"><span>01:12</span><span>03:45</span></div>
+                </div>
+                <div class="onboard-discord-side">
+                  <div class="onboard-live-check" id="onboard-discord-live">
+                    <span class="onboard-pill is-wait" id="onboard-discord-pill">Comprobando</span>
+                    <p id="onboard-discord-text">Deja Discord abierto en segundo plano y tu canción aparecerá sola.</p>
+                  </div>
+                  <div class="shape-row onboard-guide-actions">
+                    <button class="btn btn-primary" type="button" id="onboard-launch-discord" data-icon="discord">Abrir Discord</button>
+                    <button class="btn" type="button" id="onboard-test-discord" data-icon="refresh">Probar Discord</button>
+                  </div>
+                </div>
+              </div>
+              <div class="onboard-tips">
+                <div class="onboard-tip">
+                  <strong>Atajos globales</strong>
+                  <p><code>Ctrl+Shift+M</code> mini reproductor · <code>Ctrl+Shift+G</code> letras flotantes · <code>Ctrl+Shift+F</code> pantalla completa.</p>
+                </div>
+                <div class="onboard-tip">
+                  <strong>Control desde la bandeja</strong>
+                  <p>Haz clic derecho en el icono de la bandeja para pausar, reanudar o pasar de canción.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="onboard-panel" data-onboard-panel="3" hidden>
+              <p class="player-sub onboard-lead">Elige la paleta con la que quieres empezar. Se aplica en vivo y puedes cambiarla cuando quieras en Temas.</p>
+              <div class="onboard-theme-grid" id="onboard-themes"></div>
+            </div>
+          </div>
+
+          <div class="onboard-footer">
+            <button class="btn onboard-skip" type="button" id="onboard-skip">Saltar</button>
+            <div class="shape-row">
+              <button class="btn" type="button" id="onboard-back">Atrás</button>
+              <button class="btn btn-primary" type="button" id="onboard-next">Continuar</button>
+            </div>
           </div>
         </div>
       </div>
@@ -901,6 +1036,7 @@
             <button class="btn" type="button" id="repair-launch-discord" data-icon="discord">Abrir Discord</button>
             <button class="btn" type="button" id="repair-reload-ext" data-icon="refresh">Recargar extensión</button>
             <button class="btn" type="button" id="repair-open-extensions" data-icon="link">Extensiones</button>
+            <button class="btn" type="button" id="repair-open-guide" data-icon="spark">Guía paso a paso</button>
             <button class="btn" type="button" id="repair-copy" data-icon="copy">Copiar diagnóstico</button>
             <button class="btn" type="button" id="repair-close">Cerrar</button>
           </div>

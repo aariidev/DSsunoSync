@@ -6,8 +6,8 @@ import { isRgbTheme, startRgbCycle, stopRgbCycle } from "./rgb.js";
 import { iconMarkup, paintIcons } from "./icons.js";
 import { formatNoticeTime, formatReleaseDate, noticeKindLabel, renderReleaseBody } from "./changelog.js";
 
-const APP_VERSION = "1.6.1";
-const LYRICS_VERSION = "v1.5.2-L";
+const APP_VERSION = "1.6.1.1";
+const LYRICS_VERSION = "v1.6.0-L";
 const VIEWS = ["home", "player", "history", "notices", "themes", "status", "more", "projects", "tools", "developer", "settings"];
 const reduceMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
 const rhythm = createRhythm();
@@ -26,6 +26,7 @@ const COMMANDS = [
   { id: "developer", label: "Taller de Ari", run: () => setView("developer", true) },
   { id: "user-preview", label: "Ver como usuario", run: () => setUserPreview(true) },
   { id: "repair", label: "Reparar conexión", run: () => openRepairDialog() },
+  { id: "ext-guide", label: "Guía de extensión", run: () => showOnboarding(1) },
   { id: "mini", label: "Mini reproductor", run: () => invoke("toggle_mini") },
   { id: "float", label: "Letras flotantes", run: () => invoke("toggle_float") },
   { id: "full", label: "Letras a pantalla completa", run: () => setFullscreen(true) },
@@ -35,13 +36,42 @@ const COMMANDS = [
   { id: "share", label: "Tarjeta para compartir", run: () => openShare() },
 ];
 
-const ONBOARDING = [
-  ["Tu música, en Discord", "SunoSync detecta lo que suena en Suno y lo muestra en tu perfil."],
-  ["Conecta la extensión", "La extensión lee la canción del navegador. Si ya estaba instalada, recárgala una vez."],
-  ["Letra en vivo", "Con la sesión de Suno iniciada, la letra puede seguir palabra a palabra."],
-  ["Enlaza Discord", "SunoSync ya incluye su propia Application ID. Solo deja Discord abierto y listo."],
-  ["Elige un tema", "Puedes cambiar la paleta cuando quieras desde Temas."],
+const ONBOARDING_TITLES = [
+  "SunoSync lo prepara por ti",
+  "Conecta tu navegador",
+  "Discord y letras en vivo",
+  "Elige tu estilo",
 ];
+
+const BROWSER_GUIDES = {
+  chrome: {
+    name: "Chrome",
+    url: "chrome://extensions",
+    steps: [
+      ["Abre extensiones", "Pulsa «Abrir extensiones de Chrome» o entra en chrome://extensions."],
+      ["Activa el modo desarrollador", "Enciende el interruptor «Modo de desarrollador» arriba a la derecha."],
+      ["Carga la carpeta", "Pulsa «Cargar descomprimida», pega la ruta ya copiada (Ctrl+V) y acepta."],
+    ],
+  },
+  edge: {
+    name: "Edge",
+    url: "edge://extensions",
+    steps: [
+      ["Abre extensiones", "Pulsa «Abrir extensiones de Edge» o entra en edge://extensions."],
+      ["Activa el modo desarrollador", "Activa «Modo de desarrollador» en el panel izquierdo."],
+      ["Carga la carpeta", "Pulsa «Cargar sin empaquetar», pega la ruta ya copiada (Ctrl+V) y acepta."],
+    ],
+  },
+  brave: {
+    name: "Brave",
+    url: "brave://extensions",
+    steps: [
+      ["Abre extensiones", "Pulsa «Abrir extensiones de Brave» o entra en brave://extensions."],
+      ["Activa el modo desarrollador", "Enciende el interruptor «Modo de desarrollador» arriba a la derecha."],
+      ["Carga la carpeta", "Pulsa «Cargar descomprimida», pega la ruta ya copiada (Ctrl+V) y acepta."],
+    ],
+  },
+};
 
 const state = {
   view: "home",
@@ -65,6 +95,8 @@ const state = {
   lastTrackKey: "",
   fullscreen: false,
   onboardStep: 0,
+  onboardBrowser: "chrome",
+  onboardCopiedStep: false,
   shareStory: false,
   paletteQuery: "",
   developerDaemon: false,
@@ -170,7 +202,27 @@ const els = {
   onboarding: document.querySelector("#onboarding"),
   onboardCount: document.querySelector("#onboard-count"),
   onboardTitle: document.querySelector("#onboard-title"),
-  onboardBody: document.querySelector("#onboard-body"),
+  onboardStepper: document.querySelector("#onboard-stepper"),
+  onboardAutoList: document.querySelector("#onboard-auto-list"),
+  onboardBrowsers: document.querySelector("#onboard-browsers"),
+  onboardCopyBadge: document.querySelector("#onboard-copy-badge"),
+  onboardCopyPath: document.querySelector("#onboard-copy-path"),
+  onboardExtPath: document.querySelector("#onboard-ext-path"),
+  onboardBrowserSteps: document.querySelector("#onboard-browser-steps"),
+  onboardOpenExtPage: document.querySelector("#onboard-open-ext-page"),
+  onboardOpenFolder: document.querySelector("#onboard-open-folder"),
+  onboardOpenSuno: document.querySelector("#onboard-open-suno"),
+  onboardExtPill: document.querySelector("#onboard-ext-pill"),
+  onboardExtText: document.querySelector("#onboard-ext-text"),
+  onboardDiscordPill: document.querySelector("#onboard-discord-pill"),
+  onboardDiscordText: document.querySelector("#onboard-discord-text"),
+  onboardLaunchDiscord: document.querySelector("#onboard-launch-discord"),
+  onboardTestDiscord: document.querySelector("#onboard-test-discord"),
+  onboardThemes: document.querySelector("#onboard-themes"),
+  onboardBack: document.querySelector("#onboard-back"),
+  onboardNext: document.querySelector("#onboard-next"),
+  openExtensionGuide: document.querySelector("#open-extension-guide"),
+  repairOpenGuide: document.querySelector("#repair-open-guide"),
   palette: document.querySelector("#palette"),
   paletteInput: document.querySelector("#palette-input"),
   paletteList: document.querySelector("#palette-list"),
@@ -774,21 +826,15 @@ function renderLyricList(lines) {
     : "Cuando suene una canción, la letra aparecerá aquí.";
   if (els.lyricList.dataset.signature === signature) return;
   els.lyricList.dataset.signature = signature;
-  const items = lines.map((entry, index) => {
+  const makeItem = (entry, index) => {
     const item = document.createElement("li");
     item.dataset.index = String(index);
+    item.style.setProperty("--line-i", String(Math.min(index, 14)));
     item.textContent = entry.text;
     return item;
-  });
-  els.lyricList.replaceChildren(...items);
-  els.fullscreenList.replaceChildren(
-    ...lines.map((entry, index) => {
-      const item = document.createElement("li");
-      item.dataset.index = String(index);
-      item.textContent = entry.text;
-      return item;
-    }),
-  );
+  };
+  els.lyricList.replaceChildren(...lines.map(makeItem));
+  els.fullscreenList.replaceChildren(...lines.map(makeItem));
 }
 
 function setView(nextView, instant = false) {
@@ -1351,13 +1397,32 @@ function showToast(title, body, kind = "info", notice = {}) {
   requestAnimationFrame(tick);
 }
 
-async function copyText(text, okMessage) {
+async function writeClipboard(text) {
   try {
     await navigator.clipboard.writeText(text);
-    showSnackbar(okMessage);
+    return true;
   } catch {
-    showSnackbar("No se pudo copiar");
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.append(area);
+    area.select();
+    let copied = false;
+    try {
+      copied = document.execCommand("copy");
+    } catch {
+      copied = false;
+    }
+    area.remove();
+    return copied;
   }
+}
+
+async function copyText(text, okMessage) {
+  if (await writeClipboard(text)) showSnackbar(okMessage);
+  else showSnackbar("No se pudo copiar");
 }
 
 function copyCurrentTrack() {
@@ -1473,7 +1538,8 @@ function applySnapshot(snapshot) {
   }
   renderPrivateMenus(privateMenuAllowed());
   renderDeveloper(snapshot);
-  if (!snapshot.onboardingCompleted && els.onboarding.hidden) showOnboarding();
+  if (!els.onboarding.hidden) updateOnboardingLive();
+  if (!snapshot.onboardingCompleted && els.onboarding.hidden) showOnboarding(0);
   els.fullscreenMeta.textContent = snapshot.hasTrack ? snapshot.title : "Letras a pantalla completa";
   els.fullscreenTitle.textContent = snapshot.hasTrack ? (privateMode ? "Canción de Suno" : snapshot.title) : "Sin canción";
   els.fullscreenArtist.textContent = snapshot.hasTrack ? (privateMode ? "SunoSync" : snapshot.artist) : "SunoSync";
@@ -1774,21 +1840,209 @@ function tintFromCover(url) {
   image.src = url;
 }
 
-function showOnboarding() {
-  state.onboardStep = 0;
+async function copyExtensionPath(silent = false) {
+  const path = state.snapshot?.extensionPath || "";
+  if (!path) return false;
+  const copied = await writeClipboard(path);
+  if (els.onboardCopyBadge) {
+    els.onboardCopyBadge.className = `onboard-pill ${copied ? "is-ok" : "is-wait"}`;
+    els.onboardCopyBadge.textContent = copied ? "Ruta copiada al portapapeles" : "Copia esta ruta";
+  }
+  if (copied && !silent) showSnackbar("Ruta de la extensión copiada");
+  return copied;
+}
+
+async function runOnboardAction(command, args, fallback) {
+  try {
+    await invoke(command, args);
+  } catch (error) {
+    showSnackbar(String(error || fallback));
+  }
+}
+
+function showOnboarding(startStep = 0) {
+  state.onboardStep = Math.max(0, Math.min(ONBOARDING_TITLES.length - 1, startStep));
+  state.onboardCopiedStep = false;
+  if (els.onboardCopyBadge) {
+    els.onboardCopyBadge.className = "onboard-pill is-ok";
+    els.onboardCopyBadge.textContent = "Ruta lista";
+  }
   renderOnboarding();
-  els.onboarding.hidden = false;
+  setOverlay(els.onboarding, true);
+}
+
+function setOnboardingPath(path) {
+  if (!els.onboardExtPath) return;
+  els.onboardExtPath.innerHTML = escapeHtml(String(path || "")).replaceAll("\\", "\\<wbr>");
+}
+
+function renderOnboardingBrowser() {
+  const guide = BROWSER_GUIDES[state.onboardBrowser] || BROWSER_GUIDES.chrome;
+  if (els.onboardBrowsers) {
+    for (const tab of els.onboardBrowsers.querySelectorAll("[data-browser]")) {
+      const selected = tab.dataset.browser === state.onboardBrowser;
+      tab.classList.toggle("is-selected", selected);
+      tab.setAttribute("aria-pressed", selected ? "true" : "false");
+    }
+  }
+  if (els.onboardBrowserSteps) {
+    els.onboardBrowserSteps.replaceChildren(
+      ...guide.steps.map(([title, body], idx) => {
+        const li = document.createElement("li");
+        li.className = "onboard-step-item";
+        const num = document.createElement("span");
+        num.className = "onboard-step-num";
+        num.textContent = String(idx + 1);
+        const copy = document.createElement("div");
+        const strong = document.createElement("strong");
+        strong.textContent = title;
+        const p = document.createElement("p");
+        p.textContent = body;
+        copy.append(strong, p);
+        li.append(num, copy);
+        return li;
+      }),
+    );
+  }
+  if (els.onboardOpenExtPage) {
+    setButtonLabel(els.onboardOpenExtPage, `Abrir extensiones de ${guide.name}`);
+  }
+  const previewUrl = document.querySelector("#onboard-preview-url");
+  if (previewUrl) previewUrl.textContent = guide.url;
+  if (els.onboardExtPath) {
+    setOnboardingPath(state.snapshot?.extensionPath || "Preparando carpeta…");
+  }
+}
+
+function renderOnboardingThemes() {
+  if (!els.onboardThemes) return;
+  const themes = THEMES.filter((theme) => !theme.exclusive || privateMenuAllowed());
+  els.onboardThemes.replaceChildren(
+    ...themes.map((theme) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "onboard-theme-btn";
+      button.classList.toggle("is-selected", theme.id === state.theme);
+      button.style.setProperty("--swatch-a", theme.a);
+      button.style.setProperty("--swatch-b", theme.b);
+      button.innerHTML = `<span class="onboard-theme-preview" aria-hidden="true"><i></i><i></i><i></i></span><span class="onboard-theme-name">${escapeHtml(theme.name)}</span>`;
+      button.addEventListener("click", async () => {
+        await savePatch({ theme: theme.id });
+        renderOnboardingThemes();
+      });
+      return button;
+    }),
+  );
+}
+
+function updateOnboardingLive() {
+  const snap = state.snapshot;
+  if (!snap) return;
+
+  if (els.onboardAutoList) {
+    const bridgeOk = String(snap.bridge || "").includes("activo");
+    const extExtracted = snap.extractedExtensionVersion && snap.extractedExtensionVersion !== "no extraída";
+    const rows = [
+      [
+        "Puente local",
+        bridgeOk ? "Activo en 127.0.0.1:47831" : (snap.bridge || "Iniciando…"),
+        bridgeOk,
+      ],
+      [
+        "Extensión preparada",
+        extExtracted ? `Extraída automáticamente (v${snap.extractedExtensionVersion})` : "Extrayendo archivos…",
+        Boolean(extExtracted),
+      ],
+      [
+        "Discord integrado",
+        "Application ID de SunoSync listo sin configurar nada",
+        true,
+      ],
+    ];
+    els.onboardAutoList.replaceChildren(
+      ...rows.map(([title, detail, ok]) => {
+        const li = document.createElement("li");
+        li.className = "onboard-auto-item";
+        const icon = document.createElement("span");
+        icon.className = "notice-icon";
+        icon.innerHTML = iconMarkup(ok ? "spark" : "refresh");
+        const copy = document.createElement("div");
+        const strong = document.createElement("strong");
+        strong.textContent = title;
+        const p = document.createElement("p");
+        p.textContent = detail;
+        copy.append(strong, p);
+        const pill = document.createElement("span");
+        pill.className = `onboard-pill ${ok ? "is-ok" : "is-wait"}`;
+        pill.textContent = ok ? "Automático" : "En curso";
+        li.append(icon, copy, pill);
+        return li;
+      }),
+    );
+  }
+
+  if (els.onboardExtPath && snap.extensionPath) {
+    setOnboardingPath(snap.extensionPath);
+    if (state.onboardStep === 1 && !state.onboardCopiedStep && !els.onboarding.hidden) {
+      state.onboardCopiedStep = true;
+      void copyExtensionPath(true);
+    }
+  }
+
+  if (els.onboardExtPill && els.onboardExtText) {
+    const connected = snap.lastReport && snap.lastReport !== "Nunca";
+    els.onboardExtPill.className = `onboard-pill ${connected ? "is-ok" : "is-wait"}`;
+    els.onboardExtPill.textContent = connected ? "Conectada" : "Esperando";
+    els.onboardExtText.textContent = connected
+      ? `Extensión conectada (v${snap.extensionVersion || APP_VERSION}). ¡Ya puedes escuchar en Suno!`
+      : "Cuando la cargues y abras Suno, aparecerá aquí conectada al instante.";
+  }
+
+  if (els.onboardDiscordPill && els.onboardDiscordText) {
+    const discordText = String(snap.discord || "");
+    const ok = discordText.includes("conectado") || discordText.includes("Publicado");
+    const waiting = discordText && discordText !== "Discord en espera"
+      ? discordText
+      : "Deja Discord abierto en segundo plano y tu canción aparecerá sola.";
+    els.onboardDiscordPill.className = `onboard-pill ${ok ? "is-ok" : "is-wait"}`;
+    els.onboardDiscordPill.textContent = ok ? "Conectado" : "En espera";
+    els.onboardDiscordText.textContent = ok
+      ? "Discord detectado y listo para publicar lo que escuchas."
+      : waiting;
+  }
 }
 
 function renderOnboarding() {
-  const step = ONBOARDING[state.onboardStep];
-  els.onboardCount.textContent = `${state.onboardStep + 1} de ${ONBOARDING.length}`;
-  els.onboardTitle.textContent = step[0];
-  els.onboardBody.textContent = step[1];
+  const step = state.onboardStep;
+  els.onboardCount.textContent = `Paso ${step + 1} de ${ONBOARDING_TITLES.length}`;
+  els.onboardTitle.textContent = ONBOARDING_TITLES[step];
+  if (els.onboardStepper) {
+    [...els.onboardStepper.children].forEach((bar, index) => {
+      bar.classList.toggle("is-done", index < step);
+      bar.classList.toggle("is-active", index === step);
+    });
+  }
+  for (const panel of document.querySelectorAll("[data-onboard-panel]")) {
+    panel.hidden = Number(panel.dataset.onboardPanel) !== step;
+  }
+  if (els.onboardBack) els.onboardBack.disabled = step === 0;
+  if (els.onboardNext) {
+    els.onboardNext.textContent = step >= ONBOARDING_TITLES.length - 1 ? "Empezar" : "Continuar";
+  }
+  if (step === 1) {
+    renderOnboardingBrowser();
+    if (!state.onboardCopiedStep && state.snapshot?.extensionPath) {
+      state.onboardCopiedStep = true;
+      void copyExtensionPath(true);
+    }
+  } else if (step === 3) {
+    renderOnboardingThemes();
+  }
+  updateOnboardingLive();
 }
 
 async function finishOnboarding() {
-  els.onboarding.hidden = true;
+  setOverlay(els.onboarding, false);
   await savePatch({ onboardingCompleted: true });
 }
 
@@ -2129,7 +2383,9 @@ function bindUi() {
       showRepairFeedback(String(error || "No se pudo recargar la extensión."));
     }
   });
-  els.repairOpenExtensions?.addEventListener("click", () => invoke("open_browser_extensions"));
+  els.repairOpenExtensions?.addEventListener("click", () =>
+    runOnboardAction("open_browser_extensions", { browser: null }, "No se pudo abrir la página de extensiones del navegador"),
+  );
   els.repairCopy?.addEventListener("click", () => {
     const text = state.lastRepairReport?.reportText || "";
     if (!text) {
@@ -2258,7 +2514,9 @@ function bindUi() {
       showSnackbar(String(error || "No se pudo extraer la extensión."));
     }
   });
-  document.querySelector("#developer-browser-extensions").addEventListener("click", () => invoke("open_browser_extensions"));
+  document.querySelector("#developer-browser-extensions").addEventListener("click", () =>
+    runOnboardAction("open_browser_extensions", { browser: null }, "No se pudo abrir la página de extensiones del navegador"),
+  );
   document.querySelector("#developer-bridge").addEventListener("click", () => invoke("restart_bridge"));
   document.querySelector("#developer-extension").addEventListener("click", () => invoke("open_extension_folder"));
   document.querySelector("#developer-manifest").addEventListener("click", async () => {
@@ -2321,14 +2579,50 @@ function bindUi() {
     }
     els.loadAbout.disabled = false;
   });
-  els.replayOnboarding.addEventListener("click", showOnboarding);
+  els.replayOnboarding.addEventListener("click", () => showOnboarding(0));
+  els.openExtensionGuide?.addEventListener("click", () => showOnboarding(1));
+  els.repairOpenGuide?.addEventListener("click", () => {
+    setOverlay(els.repairDialog, false);
+    showOnboarding(1);
+  });
+  els.onboardBrowsers?.addEventListener("click", (event) => {
+    const tab = event.target.closest("[data-browser]");
+    if (!tab) return;
+    state.onboardBrowser = tab.dataset.browser;
+    renderOnboardingBrowser();
+  });
+  els.onboardCopyPath?.addEventListener("click", () => copyExtensionPath(false));
+  els.onboardOpenExtPage?.addEventListener("click", async () => {
+    await copyExtensionPath(true);
+    await runOnboardAction(
+      "open_browser_extensions",
+      { browser: state.onboardBrowser },
+      "No se pudo abrir la página de extensiones del navegador",
+    );
+  });
+  els.onboardOpenFolder?.addEventListener("click", () =>
+    runOnboardAction("open_extension_folder", undefined, "No se pudo abrir la carpeta de la extensión"),
+  );
+  els.onboardOpenSuno?.addEventListener("click", () =>
+    runOnboardAction("open_external", { url: "https://suno.com" }, "No se pudo abrir Suno"),
+  );
+  els.onboardLaunchDiscord?.addEventListener("click", () =>
+    runOnboardAction("launch_discord", undefined, "No se pudo abrir Discord"),
+  );
+  els.onboardTestDiscord?.addEventListener("click", async () => {
+    try {
+      showSnackbar(await invoke("test_discord"));
+    } catch (error) {
+      showSnackbar(String(error || "Discord no respondió"));
+    }
+  });
   document.querySelector("#onboard-skip").addEventListener("click", finishOnboarding);
   document.querySelector("#onboard-back").addEventListener("click", () => {
     state.onboardStep = Math.max(0, state.onboardStep - 1);
     renderOnboarding();
   });
   document.querySelector("#onboard-next").addEventListener("click", () => {
-    if (state.onboardStep >= ONBOARDING.length - 1) finishOnboarding();
+    if (state.onboardStep >= ONBOARDING_TITLES.length - 1) finishOnboarding();
     else {
       state.onboardStep += 1;
       renderOnboarding();
@@ -2488,7 +2782,9 @@ function bindUi() {
     }
   });
   els.openExtensionFolder.addEventListener("click", () => invoke("open_extension_folder"));
-  els.openBrowserExtensions.addEventListener("click", () => invoke("open_browser_extensions"));
+  els.openBrowserExtensions.addEventListener("click", () =>
+    runOnboardAction("open_browser_extensions", { browser: null }, "No se pudo abrir la página de extensiones del navegador"),
+  );
   els.copyDiagnostics.addEventListener("click", () => {
     const snap = state.snapshot;
     copyText(

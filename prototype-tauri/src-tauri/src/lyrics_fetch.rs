@@ -1,6 +1,6 @@
 use crate::lyrics::{
-    LyricLine, clip_is_sample, clip_prompt_and_duration, clip_style, lines_from_clip_prompt,
-    parse_lrc, parse_plain,
+    LyricLine, LyricWord, clip_is_sample, clip_prompt_and_duration, clip_style,
+    lines_from_clip_prompt, parse_lrc, parse_plain,
 };
 use crate::settings::local_data_dir;
 use crate::track::valid_identifier;
@@ -16,6 +16,7 @@ use std::{
 const USER_AGENT: &str = crate::version::USER_AGENT;
 const MAX_BODY: usize = 2 * 1024 * 1024;
 const MAX_CACHE: usize = 256;
+const CACHE_VERSION: u8 = 2;
 
 #[derive(Clone)]
 pub struct FallbackLyrics {
@@ -27,7 +28,11 @@ pub struct FallbackLyrics {
 #[serde(rename_all = "PascalCase")]
 struct CachedLine {
     time: f64,
+    #[serde(default)]
+    end: f64,
     text: String,
+    #[serde(default)]
+    words: Vec<LyricWord>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -36,6 +41,8 @@ struct CachedResult {
     lines: Vec<CachedLine>,
     source_label: String,
     is_estimated: bool,
+    #[serde(default)]
+    cache_version: u8,
 }
 
 fn client() -> &'static reqwest::Client {
@@ -166,39 +173,49 @@ fn lyrics_from_clip_json(json: &str, duration_seconds: i32) -> Option<FallbackLy
 async fn fetch_lrclib(title: &str, artist: &str, duration_seconds: i32) -> Option<FallbackLyrics> {
     let title = title.trim();
     let artist = artist.trim();
-    if title.is_empty() || artist.is_empty() {
+    if title.is_empty() {
         return None;
     }
 
     let mut plain = None;
-    if let Some(found) = lrclib_get(title, artist, duration_seconds, true).await {
-        if !found.lines.is_empty() && !found.status.contains("estimada") {
-            return Some(found);
+    if !artist.is_empty() {
+        if let Some(found) = lrclib_get(title, artist, duration_seconds, true).await
+            && accept_lrclib(found, &mut plain)
+        {
+            return plain;
         }
-        if !found.lines.is_empty() {
-            plain = Some(found);
+        if duration_seconds > 0
+            && duration_seconds <= 3600
+            && let Some(found) = lrclib_get(title, artist, duration_seconds, false).await
+            && accept_lrclib(found, &mut plain)
+        {
+            return plain;
+        }
+        if let Some(found) = lrclib_search(title, Some(artist), duration_seconds).await
+            && accept_lrclib(found, &mut plain)
+        {
+            return plain;
         }
     }
-    if duration_seconds > 0
-        && duration_seconds <= 3600
-        && let Some(found) = lrclib_get(title, artist, duration_seconds, false).await
-    {
-        if !found.lines.is_empty() && !found.status.contains("estimada") {
-            return Some(found);
-        }
-        if plain.is_none() && !found.lines.is_empty() {
-            plain = Some(found);
-        }
-    }
-    if let Some(found) = lrclib_search(title, artist, duration_seconds).await {
-        if !found.lines.is_empty() && !found.status.contains("estimada") {
-            return Some(found);
-        }
-        if plain.is_none() && !found.lines.is_empty() {
-            plain = Some(found);
-        }
+    if let Some(found) = lrclib_search(title, None, duration_seconds).await {
+        accept_lrclib(found, &mut plain);
     }
     plain
+}
+
+/// Devuelve `true` cuando la candidata ya es una letra sincronizada válida.
+fn accept_lrclib(found: FallbackLyrics, plain: &mut Option<FallbackLyrics>) -> bool {
+    if found.lines.is_empty() {
+        return false;
+    }
+    if !found.status.contains("estimada") {
+        *plain = Some(found);
+        return true;
+    }
+    if plain.is_none() {
+        *plain = Some(found);
+    }
+    false
 }
 
 async fn lrclib_get(
@@ -219,28 +236,109 @@ async fn lrclib_get(
     lyrics_from_lrclib_json(&body, duration_seconds)
 }
 
-async fn lrclib_search(title: &str, artist: &str, duration_seconds: i32) -> Option<FallbackLyrics> {
-    let url = format!(
-        "https://lrclib.net/api/search?track_name={}&artist_name={}",
-        urlencoding(title),
-        urlencoding(artist)
+async fn lrclib_search(
+    title: &str,
+    artist: Option<&str>,
+    duration_seconds: i32,
+) -> Option<FallbackLyrics> {
+    let mut url = format!(
+        "https://lrclib.net/api/search?track_name={}",
+        urlencoding(title)
     );
+    if let Some(artist) = artist.filter(|artist| !artist.trim().is_empty()) {
+        url.push_str(&format!("&artist_name={}", urlencoding(artist)));
+    }
     let body = get_text(&url, None).await?;
     let value: Value = serde_json::from_str(&body).ok()?;
     let items = value.as_array()?;
-    let mut plain = None;
-    for item in items.iter().take(8) {
+    pick_lrclib_candidate(items, title, artist.unwrap_or(""), duration_seconds)
+}
+
+fn pick_lrclib_candidate(
+    items: &[Value],
+    title: &str,
+    artist: &str,
+    duration_seconds: i32,
+) -> Option<FallbackLyrics> {
+    let wanted_title = normalize_match(title);
+    let wanted_artist = normalize_match(artist);
+    let mut best: Option<(f64, FallbackLyrics)> = None;
+    for item in items.iter().take(24) {
         let Some(found) = lyrics_from_lrclib_value(item, duration_seconds) else {
             continue;
         };
-        if !found.status.contains("estimada") {
-            return Some(found);
+        let candidate_title =
+            normalize_match(item.get("trackName").and_then(Value::as_str).unwrap_or(""));
+        let candidate_artist =
+            normalize_match(item.get("artistName").and_then(Value::as_str).unwrap_or(""));
+        let mut score = 0.0;
+        if !candidate_title.is_empty() && !wanted_title.is_empty() {
+            if candidate_title == wanted_title {
+                score += 6.0;
+            } else if candidate_title.contains(&wanted_title)
+                || wanted_title.contains(&candidate_title)
+            {
+                score += 3.0;
+            } else {
+                continue;
+            }
         }
-        if plain.is_none() {
-            plain = Some(found);
+        if !candidate_artist.is_empty() && !wanted_artist.is_empty() {
+            if candidate_artist == wanted_artist {
+                score += 4.0;
+            } else if candidate_artist.contains(&wanted_artist)
+                || wanted_artist.contains(&candidate_artist)
+            {
+                score += 2.0;
+            }
+        }
+        let item_duration = match item.get("duration") {
+            Some(Value::Number(number)) => number.as_f64().unwrap_or(0.0),
+            Some(Value::String(text)) => text.trim().parse::<f64>().unwrap_or(0.0),
+            _ => 0.0,
+        };
+        if duration_seconds > 0 && item_duration > 0.0 {
+            let difference = (item_duration - duration_seconds as f64).abs();
+            if difference <= 2.0 {
+                score += 5.0;
+            } else if difference <= 6.0 {
+                score += 3.0;
+            } else if difference <= 15.0 {
+                score += 1.0;
+            } else {
+                score -= 3.0;
+            }
+        }
+        if found.status.contains("estimada") {
+            score -= 2.0;
+        } else {
+            score += 4.0;
+        }
+        if best
+            .as_ref()
+            .is_none_or(|(best_score, _)| score > *best_score)
+        {
+            best = Some((score, found));
         }
     }
-    plain
+    best.filter(|(score, _)| *score > 0.0)
+        .map(|(_, found)| found)
+}
+
+fn normalize_match(text: &str) -> String {
+    text.to_lowercase()
+        .chars()
+        .map(|character| {
+            if character.is_alphanumeric() {
+                character
+            } else {
+                ' '
+            }
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn lyrics_from_lrclib_json(json: &str, duration_seconds: i32) -> Option<FallbackLyrics> {
@@ -332,9 +430,9 @@ fn cached_lines(key: &str) -> Option<FallbackLyrics> {
         .filter(|line| !line.text.trim().is_empty())
         .map(|line| LyricLine {
             start: line.time,
-            end: line.time,
+            end: line.end.max(line.time),
             text: line.text.clone(),
-            words: Vec::new(),
+            words: line.words.clone(),
         })
         .collect();
     if lines.is_empty() {
@@ -369,7 +467,9 @@ fn store_cache(key: &str, found: &FallbackLyrics) {
                 .iter()
                 .map(|line| CachedLine {
                     time: line.start,
+                    end: line.end,
                     text: line.text.clone(),
+                    words: line.words.clone(),
                 })
                 .collect(),
             source_label: found
@@ -379,6 +479,7 @@ fn store_cache(key: &str, found: &FallbackLyrics) {
                 .unwrap_or("Suno")
                 .to_string(),
             is_estimated: found.status.contains("estimada"),
+            cache_version: CACHE_VERSION,
         },
     );
     if cache_writable().lock().map(|flag| *flag).unwrap_or(false) {
@@ -410,5 +511,94 @@ fn save_disk_cache(cache: &HashMap<String, CachedResult>) {
     {
         let _ = fs::remove_file(&path);
         let _ = fs::rename(&temporary, &path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lrclib_candidate_prefers_duration_and_synced() {
+        let items = vec![
+            serde_json::json!({
+                "trackName": "Canción",
+                "artistName": "Ari",
+                "duration": 260,
+                "syncedLyrics": "[00:01.00]Otra"
+            }),
+            serde_json::json!({
+                "trackName": "Cancion",
+                "artistName": "Suno Handle",
+                "duration": 123,
+                "syncedLyrics": "[00:01.00]Correcta"
+            }),
+        ];
+        let found = pick_lrclib_candidate(&items, "Cancion", "Suno Handle", 120).unwrap();
+        assert_eq!(found.lines[0].text, "Correcta");
+        assert!(!found.status.contains("estimada"));
+    }
+
+    #[test]
+    fn lrclib_candidate_skips_unrelated_title() {
+        let items = vec![serde_json::json!({
+            "trackName": "Otra canción",
+            "artistName": "Ari",
+            "duration": 120,
+            "syncedLyrics": "[00:01.00]No"
+        })];
+        assert!(pick_lrclib_candidate(&items, "Cancion", "Ari", 120).is_none());
+    }
+
+    #[test]
+    fn lrclib_candidate_prefers_plain_over_nothing() {
+        let items = vec![serde_json::json!({
+            "trackName": "Cancion",
+            "artistName": "Ari",
+            "duration": 120,
+            "plainLyrics": "Una\nDos"
+        })];
+        let found = pick_lrclib_candidate(&items, "Cancion", "Ari", 120).unwrap();
+        assert!(found.status.contains("estimada"));
+        assert_eq!(found.lines.len(), 2);
+    }
+
+    #[test]
+    fn cached_result_reads_legacy_entries_without_words() {
+        let legacy: CachedResult = serde_json::from_str(
+            r#"{"Lines":[{"Time":1.0,"Text":"Hola"}],"SourceLabel":"LRCLIB","IsEstimated":false}"#,
+        )
+        .unwrap();
+        assert_eq!(legacy.lines.len(), 1);
+        assert_eq!(legacy.cache_version, 0);
+        assert!(legacy.lines[0].words.is_empty());
+        assert_eq!(legacy.lines[0].end, 0.0);
+    }
+
+    #[test]
+    fn cached_result_roundtrips_words_and_end() {
+        let found = FallbackLyrics {
+            lines: crate::lyrics::parse_lrc("[00:01.00]<00:01.00>Hola <00:01.50>mundo"),
+            status: "Letra sincronizada · LRCLIB".into(),
+        };
+        let entry = CachedResult {
+            lines: found
+                .lines
+                .iter()
+                .map(|line| CachedLine {
+                    time: line.start,
+                    end: line.end,
+                    text: line.text.clone(),
+                    words: line.words.clone(),
+                })
+                .collect(),
+            source_label: "LRCLIB".into(),
+            is_estimated: false,
+            cache_version: CACHE_VERSION,
+        };
+        let json = serde_json::to_string(&entry).unwrap();
+        let back: CachedResult = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.lines[0].words.len(), 2);
+        assert!((back.lines[0].end - 2.3).abs() < 0.001);
     }
 }

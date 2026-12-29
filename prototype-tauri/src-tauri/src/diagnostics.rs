@@ -143,7 +143,10 @@ pub fn build_connection_report(input: ReportInputs) -> ConnectionReport {
     );
 
     let checks = vec![discord_check, id_check, port_check, extension_check];
-    let error_count = checks.iter().filter(|check| check.status == "error").count();
+    let error_count = checks
+        .iter()
+        .filter(|check| check.status == "error")
+        .count();
     let warn_count = checks.iter().filter(|check| check.status == "warn").count();
     let ok = error_count == 0 && warn_count == 0;
 
@@ -159,7 +162,10 @@ pub fn build_connection_report(input: ReportInputs) -> ConnectionReport {
 
     let checked_at = timeutil::rfc3339_localish();
     let mut lines = vec![
-        format!("SunoSync {} · Diagnóstico de conexión", version::APP_VERSION),
+        format!(
+            "SunoSync {} · Diagnóstico de conexión",
+            version::APP_VERSION
+        ),
         format!("Fecha: {checked_at}"),
         format!("Sistema: {}", std::env::consts::OS),
         format!(
@@ -235,7 +241,7 @@ fn build_extension_check(
                     label: "Extensión conectada".into(),
                     status: "warn".into(),
                     detail: format!(
-                        "La extensión del navegador está en v{live_clean} y la app en v{}. Pulsa «Recargar extensión».",
+                        "La extensión del navegador está en v{live_clean} y la app en v{}. Actualízala desde la tienda o pulsa «Recargar extensión» si la cargaste descomprimida.",
                         extension::APP_VERSION
                     ),
                 };

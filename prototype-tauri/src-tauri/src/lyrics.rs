@@ -1,12 +1,14 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 const MAX_LINES: usize = 400;
 const MAX_WORDS: usize = 4000;
+const LINE_BREAK_GAP: f64 = 0.8;
+const MAX_WORDS_PER_LINE: usize = 16;
 pub const MUSIC_NOTE: &str = "♪";
 const INSTRUMENTAL_GAP: f64 = 0.85;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LyricWord {
     pub start: f64,
@@ -124,7 +126,9 @@ fn parse_value(root: &Value) -> Vec<LyricLine> {
         .unwrap_or(root);
     let mut lines = parse_lines(root);
     if lines.is_empty() {
-        lines = group_words(parse_words(root, &["aligned_words", "alignedWords"]));
+        let mut words = parse_words(root, &["aligned_words", "alignedWords"]);
+        fill_sparse_word_ends(&mut words, None);
+        lines = group_words(words);
     }
     fill_ends(&mut lines);
     lines
@@ -139,10 +143,14 @@ fn parse_lines(root: &Value) -> Vec<LyricLine> {
         if lines.len() >= MAX_LINES {
             break;
         }
-        let Some(start) = read_seconds(item, &["start_s", "startS"]) else {
+        let Some(start) = read_seconds(item, &["start_s", "startS", "start"]) else {
             continue;
         };
-        let words = parse_words(item, &["words"]);
+        let end = read_seconds(item, &["end_s", "endS", "end"])
+            .filter(|end| *end > start)
+            .unwrap_or(start);
+        let mut words = parse_words(item, &["words"]);
+        fill_sparse_word_ends(&mut words, (end > start).then_some(end));
         let mut text = read_text(item, &["text", "word"]);
         if text.trim().is_empty() && !words.is_empty() {
             text = join_words(&words);
@@ -153,7 +161,7 @@ fn parse_lines(root: &Value) -> Vec<LyricLine> {
         }
         lines.push(LyricLine {
             start,
-            end: start,
+            end,
             text,
             words,
         });
@@ -173,20 +181,39 @@ fn parse_words(root: &Value, names: &[&str]) -> Vec<LyricWord> {
         if item.get("success").and_then(Value::as_bool) == Some(false) {
             continue;
         }
-        let Some(start) = read_seconds(item, &["start_s", "startS"]) else {
+        let Some(start) = read_seconds(item, &["start_s", "startS", "start"]) else {
             continue;
         };
-        let mut end = read_seconds(item, &["end_s", "endS"]).unwrap_or(start + 0.12);
-        if end <= start {
-            end = start + 0.12;
-        }
+        let end = read_seconds(item, &["end_s", "endS", "end"])
+            .filter(|end| *end > start)
+            .unwrap_or(start);
         let text = clean_lyric(&read_text(item, &["word", "text"]));
         if text.is_empty() || text.len() > 80 {
             continue;
         }
         words.push(LyricWord { start, end, text });
     }
+    words.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.end.total_cmp(&b.end)));
     words
+}
+
+fn fill_sparse_word_ends(words: &mut [LyricWord], line_end: Option<f64>) {
+    for index in 0..words.len() {
+        let start = words[index].start;
+        if words[index].end > start {
+            continue;
+        }
+        let next = words
+            .get(index + 1)
+            .map(|word| word.start)
+            .filter(|next| *next > start);
+        let fallback = if index + 1 == words.len() {
+            line_end.filter(|end| *end > start).unwrap_or(start + 0.12)
+        } else {
+            start + 0.12
+        };
+        words[index].end = next.unwrap_or(fallback);
+    }
 }
 
 fn group_words(mut words: Vec<LyricWord>) -> Vec<LyricLine> {
@@ -196,7 +223,7 @@ fn group_words(mut words: Vec<LyricWord>) -> Vec<LyricLine> {
     for word in words {
         if let Some(previous) = current.last() {
             let gap = word.start - previous.end;
-            if current.len() >= 14 || gap > 0.55 {
+            if current.len() >= MAX_WORDS_PER_LINE || gap > LINE_BREAK_GAP {
                 flush_line(&mut lines, &mut current);
             }
         }
@@ -234,12 +261,19 @@ fn flush_line(lines: &mut Vec<LyricLine>, current: &mut Vec<LyricWord>) {
 
 pub(crate) fn fill_ends(lines: &mut [LyricLine]) {
     for index in 0..lines.len() {
+        let start = lines[index].start;
         let next_start = lines.get(index + 1).map(|line| line.start);
-        let word_end = lines[index].words.last().map(|word| word.end);
-        lines[index].end = word_end
+        let explicit = (lines[index].end > start).then_some(lines[index].end);
+        let word_end = lines[index]
+            .words
+            .last()
+            .map(|word| word.end)
+            .filter(|end| *end > start);
+        lines[index].end = explicit
+            .or(word_end)
             .or(next_start)
-            .unwrap_or(lines[index].start + 4.0)
-            .max(lines[index].start + 0.2);
+            .unwrap_or(start + 4.0)
+            .max(start + 0.2);
     }
 }
 
@@ -280,7 +314,7 @@ fn is_section_header(text: &str) -> bool {
 }
 
 fn ends_line(word: &str) -> bool {
-    word.ends_with(['.', '!', '?', ';'])
+    word.ends_with(['.', '!', '?', ';', '…'])
 }
 
 fn join_words(words: &[LyricWord]) -> String {
@@ -359,18 +393,46 @@ pub fn parse_lrc(lrc: &str) -> Vec<LyricLine> {
         if stamps.is_empty() {
             continue;
         }
-        let mut text = raw.to_string();
+        let mut remaining = raw.to_string();
         for stamp in &stamps {
-            text = text.replace(&stamp.raw, "");
+            remaining = remaining.replace(&stamp.raw, "");
         }
-        let text = clean_lyric(text.trim());
-        let text = if text.is_empty() { "♪".into() } else { text };
+        let (plain, token_words) = split_lrc_words(&remaining);
+        let plain = clean_lyric(&plain);
+        let text = if plain.is_empty() {
+            if token_words.is_empty() {
+                MUSIC_NOTE.into()
+            } else {
+                let words: Vec<LyricWord> = token_words
+                    .iter()
+                    .map(|word| LyricWord {
+                        start: word.start,
+                        end: 0.0,
+                        text: word.text.clone(),
+                    })
+                    .collect();
+                join_words(&words)
+            }
+        } else {
+            plain
+        };
+        let anchor = stamps[0].seconds;
         for stamp in stamps {
+            let start = (stamp.seconds - offset_seconds).max(0.0);
+            let shift = stamp.seconds - anchor;
+            let words = token_words
+                .iter()
+                .map(|word| LyricWord {
+                    start: (word.start + shift - offset_seconds).max(0.0),
+                    end: 0.0,
+                    text: word.text.clone(),
+                })
+                .collect();
             lines.push(LyricLine {
-                start: (stamp.seconds - offset_seconds).max(0.0),
-                end: (stamp.seconds - offset_seconds).max(0.0),
+                start,
+                end: start,
                 text: text.clone(),
-                words: Vec::new(),
+                words,
             });
         }
         if lines.len() >= MAX_LINES {
@@ -378,8 +440,81 @@ pub fn parse_lrc(lrc: &str) -> Vec<LyricLine> {
         }
     }
     lines.sort_by(|left, right| left.start.total_cmp(&right.start));
+    fill_word_ends(&mut lines);
     fill_ends(&mut lines);
     lines
+}
+
+struct LrcWordToken {
+    start: f64,
+    text: String,
+}
+
+fn split_lrc_words(text: &str) -> (String, Vec<LrcWordToken>) {
+    let mut plain = String::new();
+    let mut tokens: Vec<LrcWordToken> = Vec::new();
+    let mut cursor = 0usize;
+    let mut search = 0usize;
+    while let Some(open_rel) = text[search..].find('<') {
+        let open = search + open_rel;
+        let Some(close_rel) = text[open + 1..].find('>') else {
+            break;
+        };
+        let close = open + 1 + close_rel;
+        let inner = &text[open + 1..close];
+        let Some(start) = parse_lrc_stamp(inner.trim()) else {
+            search = open + 1;
+            continue;
+        };
+        let segment = &text[cursor..open];
+        if !segment.is_empty() {
+            plain.push_str(segment);
+            if let Some(last) = tokens.last_mut() {
+                last.text.push_str(segment);
+            }
+        }
+        tokens.push(LrcWordToken {
+            start,
+            text: String::new(),
+        });
+        cursor = close + 1;
+        search = cursor;
+    }
+    let tail = &text[cursor..];
+    if !tail.is_empty() {
+        plain.push_str(tail);
+        if let Some(last) = tokens.last_mut() {
+            last.text.push_str(tail);
+        }
+    }
+    let tokens = tokens
+        .into_iter()
+        .map(|token| LrcWordToken {
+            start: token.start,
+            text: clean_lyric(&token.text),
+        })
+        .filter(|token| !token.text.is_empty())
+        .collect();
+    (plain, tokens)
+}
+
+fn fill_word_ends(lines: &mut [LyricLine]) {
+    for index in 0..lines.len() {
+        let next_line_start = lines.get(index + 1).map(|line| line.start);
+        let word_count = lines[index].words.len();
+        for word_index in 0..word_count {
+            let start = lines[index].words[word_index].start;
+            let next_word_start = lines[index]
+                .words
+                .get(word_index + 1)
+                .map(|word| word.start);
+            let end = next_word_start
+                .or(next_line_start)
+                .filter(|end| *end > start)
+                .unwrap_or(start + 0.8);
+            lines[index].words[word_index].end = end.max(start + 0.05);
+        }
+    }
 }
 
 struct LrcStamp {
@@ -629,5 +764,52 @@ mod tests {
         assert!(!clip_is_sample(
             r#"{"metadata":{"type":"gen","task":"cover"}}"#
         ));
+    }
+
+    #[test]
+    fn lrc_reads_enhanced_word_timestamps() {
+        let lines = parse_lrc("[00:04.00]<00:04.00>Hola <00:04.60>mundo\n[00:07.00]Adiós");
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].text, "Hola mundo");
+        assert_eq!(lines[0].words.len(), 2);
+        assert!((lines[0].words[0].start - 4.0).abs() < 0.001);
+        assert!((lines[0].words[0].end - 4.6).abs() < 0.001);
+        assert!((lines[0].words[1].start - 4.6).abs() < 0.001);
+        assert!((lines[0].words[1].end - 7.0).abs() < 0.001);
+        assert!(lines[1].words.is_empty());
+        assert!(lines.iter().any(|line| !line.words.is_empty()));
+    }
+
+    #[test]
+    fn lrc_offset_moves_words_too() {
+        let lines = parse_lrc("[offset:500]\n[00:02.00]<00:02.00>Uno <00:02.50>dos");
+        assert_eq!(lines.len(), 1);
+        assert!((lines[0].start - 1.5).abs() < 0.001);
+        assert!((lines[0].words[0].start - 1.5).abs() < 0.001);
+        assert!((lines[0].words[1].start - 2.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn aligned_lines_keep_explicit_end_and_fill_word_ends() {
+        let json = r#"{
+            "aligned_lyrics": [
+                {
+                    "start_s": 1.0,
+                    "end_s": 2.5,
+                    "text": "Uno dos",
+                    "words": [
+                        {"word": "Uno", "start_s": 1.0},
+                        {"word": "dos", "start_s": 1.6}
+                    ]
+                },
+                {"start_s": 5.0, "end_s": 6.0, "text": "Tres"}
+            ]
+        }"#;
+        let lines = parse_aligned(json);
+        assert_eq!(lines.len(), 2);
+        assert!((lines[0].end - 2.5).abs() < 0.001);
+        assert!((lines[0].words[0].end - 1.6).abs() < 0.001);
+        assert!((lines[0].words[1].end - 2.5).abs() < 0.001);
+        assert!((lines[1].end - 6.0).abs() < 0.001);
     }
 }

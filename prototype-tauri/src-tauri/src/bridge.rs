@@ -1,6 +1,9 @@
 use crate::track::{TrackInfo, valid_identifier};
 use serde_json::Value;
-use std::{collections::VecDeque, sync::{Arc, Mutex}};
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Mutex},
+};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
@@ -176,6 +179,19 @@ async fn handle_client(
 
     if !origin.as_deref().is_some_and(is_extension_origin) {
         write_response(&mut stream, 403, "Forbidden", "", None).await?;
+        return Ok(());
+    }
+    // La extensión publicada en Chrome Web Store / Edge Add-ons no lleva el
+    // token incrustado. Solo puede emparejarse desde un origen de extensión
+    // válido; una página web normal no supera el filtro de Origin ni el CORS.
+    if method == "POST" && path == "/pair" {
+        let body = serde_json::json!({
+            "ok": true,
+            "token": config.token,
+            "version": crate::version::APP_VERSION,
+        })
+        .to_string();
+        write_response(&mut stream, 200, "OK", &body, Some(&cors)).await?;
         return Ok(());
     }
     if token
@@ -379,4 +395,108 @@ async fn write_response(
     response.push_str(body);
     stream.write_all(response.as_bytes()).await?;
     stream.flush().await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BridgeConfig, handle_client, is_extension_origin, valid_bridge_command};
+    use std::{
+        collections::VecDeque,
+        sync::{Arc, Mutex},
+    };
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::{TcpListener, TcpStream},
+        time::timeout,
+    };
+
+    async fn bridge_request(origin: Option<&str>, path: &str, token: Option<&str>) -> String {
+        let token_value = "ab".repeat(32);
+        let config = BridgeConfig {
+            token: token_value,
+            theme: Arc::new(Mutex::new("rose".into())),
+            commands: Arc::new(Mutex::new(VecDeque::new())),
+        };
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.expect("listener");
+        let address = listener.local_addr().expect("address");
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.expect("accept");
+            handle_client(stream, config, tx).await.expect("handle");
+        });
+
+        let mut client = TcpStream::connect(address).await.expect("connect");
+        let valid_paths = ["/command", "/pair"];
+        assert!(valid_paths.contains(&path), "ruta de prueba no soportada");
+        let method = if path == "/command" { "GET" } else { "POST" };
+        let mut request = format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n");
+        if let Some(origin) = origin {
+            request.push_str(&format!("Origin: {origin}\r\n"));
+        }
+        if let Some(token) = token {
+            request.push_str(&format!("X-SunoSync-Token: {token}\r\n"));
+        }
+        request.push_str("Connection: close\r\n\r\n");
+        client.write_all(request.as_bytes()).await.expect("write");
+        let mut response = Vec::new();
+        client.read_to_end(&mut response).await.expect("read");
+        timeout(std::time::Duration::from_secs(2), server)
+            .await
+            .expect("timeout")
+            .expect("join");
+        String::from_utf8_lossy(&response).into_owned()
+    }
+
+    #[tokio::test]
+    async fn pair_only_answers_extension_origins() {
+        let origin = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+        let ok = bridge_request(Some(origin), "/pair", None).await;
+        assert!(ok.starts_with("HTTP/1.1 200 OK"));
+        assert!(ok.contains(&format!("\"token\":\"{}\"", "ab".repeat(32))));
+        assert!(ok.contains(
+            "Access-Control-Allow-Origin: chrome-extension://abcdefghijklmnopabcdefghijklmnop"
+        ));
+
+        let web = bridge_request(Some("https://suno.com"), "/pair", None).await;
+        assert!(web.starts_with("HTTP/1.1 403 Forbidden"));
+
+        let missing = bridge_request(None, "/pair", None).await;
+        assert!(missing.starts_with("HTTP/1.1 403 Forbidden"));
+    }
+
+    #[tokio::test]
+    async fn commands_require_the_bridge_token() {
+        let origin = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+        let denied = bridge_request(Some(origin), "/command", None).await;
+        assert!(denied.starts_with("HTTP/1.1 401 Unauthorized"));
+
+        let allowed = bridge_request(Some(origin), "/command", Some(&"ab".repeat(32))).await;
+        assert!(allowed.starts_with("HTTP/1.1 200 OK"));
+        assert!(allowed.contains("\"command\":null"));
+    }
+
+    #[test]
+    fn accepts_only_real_chromium_extension_origins() {
+        assert!(is_extension_origin(
+            "chrome-extension://abcdefghijklmnopabcdefghijklmnop"
+        ));
+        assert!(!is_extension_origin(
+            "chrome-extension://abcdefghijklmnopabcdefghijklmno"
+        ));
+        assert!(!is_extension_origin(
+            "chrome-extension://abcdefghijklmnopqrstuvwxyzabcdef"
+        ));
+        assert!(!is_extension_origin("https://suno.com"));
+        assert!(!is_extension_origin("null"));
+        assert!(!is_extension_origin(""));
+    }
+
+    #[test]
+    fn validates_bridge_commands() {
+        assert!(valid_bridge_command("toggle-play"));
+        assert!(valid_bridge_command("next"));
+        assert!(valid_bridge_command("prev"));
+        assert!(valid_bridge_command("reload"));
+        assert!(!valid_bridge_command("rm -rf"));
+    }
 }

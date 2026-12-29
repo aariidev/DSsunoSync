@@ -22,7 +22,7 @@ Sin bots. Sin tokens. Solo Rich Presence local.
 ---
 
 SunoSync conecta lo que estás escuchando en [Suno](https://suno.com) con tu actividad de Discord.  
-La app vive en el escritorio, la extensión lee el reproductor del navegador y todo pasa por un puente local (`127.0.0.1`). Nadie más ve tu lista de reproducción.
+La app vive en el escritorio, la extensión lee el reproductor del navegador y todo pasa por un puente local (`127.0.0.1`). Nadie más ve tu lista de reproducción. La ventana recuerda su posición y se recentra sola si la guardada queda fuera de los monitores.
 
 Las letras palabra a palabra de [SunoAPI.org](https://sunoapi.org/) son opcionales. Si no hay clave, faltan identificadores o la respuesta no trae tiempos, SunoSync usa la letra sincronizada de LRCLIB; el texto plano estimado solo queda como último recurso.
 
@@ -58,27 +58,29 @@ En Linux, descarga `SunoSync-<versión>-x86_64.AppImage` o `SunoSync-<versión>-
 | Sistema | Windows 10 / 11 (x64) o Linux x86_64 |
 | Discord | App de escritorio abierta |
 | Navegador | Brave, Chrome o Edge |
-| Discord Dev Portal | Una Application ID propia |
+| Discord Dev Portal | Opcional: SunoSync ya trae su Application ID integrada |
 
 ### 2. Discord
 
-1. Crea una aplicación en el [Developer Portal](https://discord.com/developers/applications).
-2. Copia el **Application ID**.
-3. Pégalo en SunoSync y activa Rich Presence.
-4. Pulsa **Probar conexión** para comprobar el canal RPC.
+1. Abre Discord Desktop y déjalo en segundo plano.
+2. SunoSync ya incluye su propia **Application ID**, así que no hay que crear ninguna aplicación.
+3. Pulsa **Probar Discord** en Estado si quieres comprobar el canal RPC.
+4. Si prefieres usar tu propia Application ID, cámbiala en Configuración.
 
 No hace falta bot ni bot token.
 
 ### 3. Extensión
 
-1. Abre `brave://extensions`, `chrome://extensions` o `edge://extensions`.
-2. Activa **Modo de desarrollador**.
-3. **Cargar descomprimida** → elige la carpeta que abre SunoSync con **Configurar extensión**.
-4. En el popup de la extensión: **Conectar con SunoSync**.
-5. Permite el acceso local si el navegador lo pide.
-6. Recarga Suno y reproduce algo.
+1. En SunoSync abre la **Guía de extensión** (también aparece como segundo paso de la bienvenida).
+2. Elige **Chrome**, **Edge** o **Brave** y pulsa **Abrir extensiones de …**.
+3. Activa **Modo de desarrollador** y elige **Cargar descomprimida** (en Edge: **Cargar sin empaquetar**).
+4. Pega la ruta que SunoSync ya dejó copiada y acepta.
+5. En el popup de la extensión: **Conectar con SunoSync**.
+6. Permite el acceso local si el navegador lo pide y recarga Suno.
 
-SunoSync sincroniza los archivos de la extensión al iniciar y, desde la v1.1.7, el conector comprueba la versión de la app y se recarga automáticamente cuando hay archivos nuevos. Si actualizas desde una versión anterior a la v1.1.7, recarga la extensión manualmente una vez desde la página de extensiones para activar esta función.
+La guía muestra en vivo si la extensión ya está conectada y también abre la carpeta local. SunoSync mantiene los archivos de la extensión sincronizados y la copia local se recarga sola cuando hay archivos nuevos.
+
+La extensión también está preparada para publicarse en **Chrome Web Store** y **Microsoft Edge Add-ons**: la copia de tienda no lleva el token incrustado, sino que se empareja con la app local al abrirse. El paquete se genera con `Scripts/Package-Extension.ps1` y los pasos de subida están en [`BrowserExtension/STORE_PUBLISHING.md`](BrowserExtension/STORE_PUBLISHING.md).
 
 ---
 
@@ -98,9 +100,9 @@ Hay límite de longitud y limpieza automática (nada de saltos de línea ni cade
 **Temas:** Rosa noche, Lavanda, Océano, Atardecer, Bosque, Medianoche, Aurora, Cyberpunk, Brasas, Neón Tokio, Synthwave, Escarcha, Oro, Vino, Menta, Luna y Cobre.  
 Cada tema lleva su propia atmósfera animada: pétalos, burbujas, rayos de sol, hojas y luciérnagas, estrellas fugaces, auroras, rejillas de neón, brasas, sol synthwave, nieve, polvo dorado, bruma, polen, luna o chispas de cobre (Lucecitas to guapas es exclusivo de desarrollador). La portada de la canción aporta matices al resto y todas las animaciones respetan la preferencia de Windows para reducir el movimiento.
 
-**Letras palabra a palabra:** en Configuración → Letras sincronizadas pega tu clave de SunoAPI.org. Se guarda cifrada con DPAPI. Si no hay clave o Suno no expone el ID de tarea, SunoSync busca una letra sincronizada en LRCLIB antes de aceptar un texto plano estimado.
+**Letras palabra a palabra:** en Configuración → Letras sincronizadas pega tu clave de SunoAPI.org. Se guarda cifrada con DPAPI. Si no hay clave o Suno no expone el ID de tarea, SunoSync busca una letra sincronizada en LRCLIB antes de aceptar un texto plano estimado: lee también LRC mejorado con tiempos por palabra, conserva esos tiempos y los finales de línea en la caché, y si el artista de Suno no coincide busca por título y elige el resultado por duración, título y artista.
 
-**Letras en vivo:** la tarjeta de letras sigue el tema activo con brillo, línea anterior y siguiente, barra de progreso de la línea actual y palabras individuales que cambian de color, tamaño y halo. Un pulso rítmico derivado de la sincronización hace latir la palabra activa, la línea actual, la tarjeta de letras, la portada, la barra de progreso y la atmósfera del tema (también en el mini reproductor y en las letras flotantes), con destellos y un ecualizador animado en la cabecera. Las letras de SunoSync se encienden como un cartel de neón al abrir la app: primero «Suno», luego «Sync», con un parpadeo breve, brillo estable con respiración lenta y un destello que recorre la palabra cada pocos segundos. El logo nuevo (`Assets/SunoSync.png`) aparece en la pantalla principal, en la esquina superior izquierda junto a «SunoSync», en el instalador, en el actualizador y en los avisos de actualización. La extensión envía la posición cada ~70 ms y el reloj interno compensa la latencia de captura, las pausas y los seeks; las animaciones respetan la preferencia de movimiento reducido de Windows.
+**Letras en vivo:** la tarjeta de letras sigue el tema activo con brillo, línea anterior y siguiente, barra de progreso de la línea actual y palabras individuales que cambian de color, tamaño y halo. Las listas de letras del reproductor y de pantalla completa animan la entrada de las líneas y destacan la activa con una barra luminosa y un fondo del color del tema. Un pulso rítmico derivado de la sincronización hace latir la palabra activa, la línea actual, la tarjeta de letras, la portada, la barra de progreso y la atmósfera del tema (también en el mini reproductor y en las letras flotantes), con destellos y un ecualizador animado en la cabecera. Las letras de SunoSync se encienden como un cartel de neón al abrir la app: primero «Suno», luego «Sync», con un parpadeo breve, brillo estable con respiración lenta y un destello que recorre la palabra cada pocos segundos. El logo nuevo (`Assets/SunoSync.png`) aparece en la pantalla principal, en la esquina superior izquierda junto a «SunoSync», en el instalador, en el actualizador y en los avisos de actualización. La extensión envía la posición cada ~70 ms y el reloj interno compensa la latencia de captura, las pausas y los seeks; las animaciones respetan la preferencia de movimiento reducido de Windows.
 
 **Aarideev About:** carga tus repos públicos de GitHub, con descripción, lenguaje, estrellas y accesos al código / README.
 
@@ -155,8 +157,9 @@ SunoSync-<versión>-amd64.deb.sha256
 
 El popup te dice si la app está viva, si hay permiso local, si Suno está enviando datos y qué canción va ahora (con progreso).
 
-Si SunoSync no está abierto, reintenta el último reporte con backoff. No guarda historial de canciones.  
-Desde la v1.1.7, los archivos y la extensión se actualizan automáticamente junto a la app. Si vienes de una versión anterior, recarga la extensión una vez desde la página de extensiones para activar la actualización automática; esta comprobación se realiza cada cinco minutos.
+Si SunoSync no está abierto, reintenta el último reporte con backoff. No guarda historial de canciones.
+
+La extensión funciona en Chrome, Edge y Brave. La copia local que prepara SunoSync lleva el token del puente incrustado; la versión que se publique en las tiendas pide el token al puente local (`POST http://127.0.0.1:47831/pair`), que solo atiende a orígenes de extensión Chromium y nunca a páginas web, y lo guarda en `chrome.storage.local`. La copia local sigue actualizándose automáticamente junto a la app; la de tienda se actualiza desde el navegador.
 
 ### Menú Ari Developer (opcional)
 
@@ -223,6 +226,7 @@ Si están, el workflow firma la app y el instalador con SHA-256. Si no, el workf
 - Sin bot, sin bot token, sin servidor propio de estado.
 - La actividad solo llega a tu Discord Desktop por IPC local.
 - La extensión solo necesita acceso a páginas de Suno y al loopback.
+- El puente local solo acepta peticiones con origen de extensión; una página web no puede leer el token ni enviar canciones.
 - Con SunoAPI.org: se envían clave + IDs de tarea/audio por HTTPS para las letras. **No se sube audio.**
 - Sin SunoAPI.org: LRCLIB recibe título, artista y duración.
 - La clave se guarda cifrada con DPAPI en tu usuario de Windows. Nunca va en la extensión ni en el repo.
@@ -232,7 +236,8 @@ Si están, el workflow firma la app y el instalador con SHA-256. Si no, el workf
 ## Límites conocidos
 
 - Si Suno cambia Media Session o el reproductor, la detección puede fallar hasta actualizar la extensión.
-- Extensión cargada como descomprimida → a veces hay que pulsar **Recargar**.
+- La extensión cargada como descomprimida a veces pide pulsar **Recargar**; la Guía de extensión y el popup muestran el estado al momento.
+- La publicación en Chrome Web Store y Edge Add-ons requiere las cuentas de desarrollador; hasta entonces la guía instala la copia local extraída en cualquier navegador Chromium.
 - Discord solo muestra portadas HTTPS públicas.
 - Hace falta Discord Desktop, en Windows o en Linux.
 
